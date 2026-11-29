@@ -107,7 +107,8 @@ var AETools = (function () {
             if (id === "compositionInfo" && raw === "") { return reply(compositionFields()); }
             if (id === "savedButtonList" && raw === "") { return reply(["ok"].concat(savedButtonRows())); }
             if (id === "ping") { return reply(["ok", "Connected", app.version, app.buildNumber, $.os]); }
-            if ((id === "sourceComp" || id === "trimAbove" || id === "trimBelow") && raw === "") { raw = "0"; }
+            if ((id === "sourceComp" || id === "trimAbove" || id === "trimBelow" || id === "sequence") && raw === "") { raw = "0"; }
+            if (id === "trimKeys" && raw === "") { raw = "0,0"; }
             if (id === "align" && /^[0-2]$/.test(raw)) {
                 raw = ((raw === "2" || (raw === "0" && activeComp().selectedLayers.length > 1)) ? "1" : "0") + ",0";
             }

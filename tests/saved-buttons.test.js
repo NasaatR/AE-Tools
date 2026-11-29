@@ -138,3 +138,34 @@ test("position animation remains on the saved group and one origin-based fit nul
   assert.equal(control.shy,true);assert.equal(top.parent,control);assert.equal(bottom.parent,control);
   assert.deepEqual([...control.transform["ADBE Scale"].value],[300,300]);assert.equal(top.transform["ADBE Position"].isTimeVarying,true);
 });
+
+test("saved button cache invalidates on project file switch or missing revision, and fit skips audio / single-key layers safely",()=>{
+  const s=studio();Object.assign(s.comp,{width:1280,height:720});
+  const audio=new s.Layer(s.comp,"Audio");
+  audio.property=n=>n==="ADBE Transform Group"?{property:()=>null}:audio.fx;
+  const oneKey=new s.Layer(s.comp,"SingleKey");
+  oneKey.transform["ADBE Position"].numKeys=1;
+  oneKey.transform["ADBE Position"].setValue=()=>{throw Error("setValue illegal when numKeys > 0");};
+  const origCopy=s.Layer.prototype.copyToComp;
+  s.Layer.prototype.copyToComp=function(comp){
+    origCopy.call(this,comp);
+    const copied=comp.layer(1);
+    if(this===audio) copied.property=n=>n==="ADBE Transform Group"?{property:()=>null}:copied.fx;
+    if(this===oneKey){copied.transform["ADBE Position"].numKeys=1;copied.transform["ADBE Position"].setValue=()=>{throw Error("setValue illegal when numKeys > 0");};}
+  };
+  try{
+    assert.equal(s.run("saveLayers")[0],"ok");
+    const h=s.handle();
+    const d=s.project.activeItem=new s.CompItem("UHD");Object.assign(d,{width:3840,height:2160});
+    assert.equal(s.run("recallSaved",h)[0],"ok");
+    const [kCopy,aCopy,helper]=d.stack;
+    assert.equal(kCopy.parent,helper);assert.equal(aCopy.parent,undefined);
+  }finally{s.Layer.prototype.copyToComp=origCopy;}
+
+  // Cache invalidates when project file changes at the same revision
+  s.project.file={fsName:"C:\\A.aep"};
+  assert.equal(s.run("savedButtonList").length,6);
+  s.project.file={fsName:"C:\\B.aep"};
+  s.items.length=0;
+  assert.deepEqual(s.run("savedButtonList"),["ok"]);
+});

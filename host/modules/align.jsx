@@ -19,8 +19,8 @@ register("align", function (args) {
         var parent = basis(layer.parent), a = tr.property("ADBE Anchor Point").valueAtTime(time,false);
         var s = tr.property("ADBE Scale").valueAtTime(time,false), p = pos.valueAtTime(time,false);
         var r = tr.property("ADBE Rotate Z").valueAtTime(time,false)*Math.PI/180;
-        var sourceAspect = layer.source ? layer.source.pixelAspect : comp.pixelAspect;
-        var parentAspect = layer.parent && layer.parent.source ? layer.parent.source.pixelAspect : comp.pixelAspect;
+        var sourceAspect = (layer.source && layer.source.pixelAspect) || comp.pixelAspect || 1;
+        var parentAspect = (layer.parent && layer.parent.source && layer.parent.source.pixelAspect) || comp.pixelAspect || 1;
         var sx = s[0]/100, sy = s[1]/100, cos = Math.cos(r), sin = Math.sin(r);
         var ax = sx*cos*sourceAspect/parentAspect, ay = sx*sin*sourceAspect;
         var bx = -sy*sin/parentAspect, by = sy*cos;
@@ -44,7 +44,7 @@ register("align", function (args) {
         }
         var pos = layer.property("ADBE Transform Group").property("ADBE Position");
         var channels = pos.dimensionsSeparated ? [pos.getSeparationFollower(0),pos.getSeparationFollower(1)] : [pos];
-        for (j=0; j<channels.length; j++) { if (channels[j].expressionEnabled && !ownedFaderChannel(channels[j])) { fail("Position is driven by an expression."); } }
+        for (j=0; j<channels.length; j++) { if (!channels[j] || (channels[j].expressionEnabled && !ownedFaderChannel(channels[j]))) { fail("Position is driven by an expression."); } }
         var det = parent[0]*parent[3]-parent[1]*parent[2];
         if (!isFinite(box[0]+box[1]+box[2]+box[3]+det) || Math.abs(det)<0.0000001) { fail("The layer bounds or parent scale cannot be resolved."); }
         var record={layer:layer, channels:channels, parent:parent, det:det, box:box};

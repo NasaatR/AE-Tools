@@ -25,10 +25,12 @@ register("anchor", function (args) {
         var old = anchor.value, scale = t.property("ADBE Scale").value;
         var rect = layer.sourceRectAtTime(comp.time, layer.matchName === "ADBE Vector Layer"), rad = t.property("ADBE Rotate Z").value * Math.PI / 180;
         var x = rect.left + rect.width * (point % 3) / 2, y = rect.top + rect.height * Math.floor(point / 3) / 2;
-        var dx = (x - old[0]) * scale[0] / 100, dy = (y - old[1]) * scale[1] / 100;
-        if (!isFinite(x + y + dx + dy + rad)) { fail("Invalid layer bounds."); }
+        var sourceAspect = (layer.source && layer.source.pixelAspect) || comp.pixelAspect || 1;
+        var parentAspect = (layer.parent && layer.parent.source && layer.parent.source.pixelAspect) || comp.pixelAspect || 1;
+        var dx = (x - old[0]) * scale[0] / 100 * sourceAspect, dy = (y - old[1]) * scale[1] / 100;
+        if (!isFinite(x + y + dx + dy + rad + sourceAspect + parentAspect)) { fail("Invalid layer bounds."); }
         if (x === old[0] && y === old[1]) { return; }
-        var offset = [dx * Math.cos(rad) - dy * Math.sin(rad), dx * Math.sin(rad) + dy * Math.cos(rad)];
+        var offset = [(dx * Math.cos(rad) - dy * Math.sin(rad)) / parentAspect, dx * Math.sin(rad) + dy * Math.cos(rad)];
         var channels = position.dimensionsSeparated ?
             [position.getSeparationFollower(0), position.getSeparationFollower(1)] : [position];
         for (var i = 0; i < channels.length; i++) {
@@ -43,7 +45,8 @@ register("anchor", function (args) {
 register("parent", function (args) {
     var comp = activeComp(), layers = selection(comp, true, true), steps = [], i;
     function plan(group) {
-        var centers = [], shared = group[0].parent, use3D = false, top = group[0], from = Infinity, to = -Infinity, j, l, r, transform, point;
+        var centers = [], owners = {}, topLevel = [], use3D = false, top = group[0], from = Infinity, to = -Infinity, j, l, r, transform, point, ancestor;
+        for (j = 0; j < group.length; j++) { owners[group[j].index] = true; }
         for (j = 0; j < group.length; j++) {
             l = group[j];
             if (l.index < top.index) { top = l; }
@@ -51,7 +54,9 @@ register("parent", function (args) {
             from = Math.min(from, edge.lo); to = Math.max(to, edge.hi);
             transform = l.property("ADBE Transform Group");
             if (!transform || !transform.property("ADBE Position")) { fail("Select layers with a Position property."); }
-            if (l.parent !== shared) { shared = null; }
+            ancestor = l.parent;
+            while (ancestor && !owners[ancestor.index]) { ancestor = ancestor.parent; }
+            if (!ancestor) { topLevel.push(l); }
             if (l.threeDLayer || !transform.property("ADBE Anchor Point")) { use3D = true; }
             point = [0, 0, 0];
             if (transform.property("ADBE Anchor Point")) {
@@ -63,8 +68,12 @@ register("parent", function (args) {
             }
             centers.push([point[0], point[1], point.length > 2 ? point[2] : 0]);
         }
+        var shared = topLevel.length ? topLevel[0].parent : null;
+        for (j = 1; j < topLevel.length; j++) {
+            if (topLevel[j].parent !== shared) { shared = null; break; }
+        }
         return function () {
-            var control = comp.layers.addNull(to-from), k, pos, center, sum = [];
+            var control = comp.layers.addNull(to-from), k, pos, center, sum = [], changed = [];
             try {
                 control.name = group.length === 1 ? group[0].name + " · Control" : "Selection · Control";
                 control.label = 9;
@@ -86,24 +95,16 @@ register("parent", function (args) {
                 pos.expression = "";
                 pos.setValue(center);
                 writeEdges(control,from,to,comp.frameDuration);
-                var owners = {}, ancestor, changed = [];
-                for (k=0;k<group.length;k++) { owners[group[k].index]=true; }
-                for (k=0;k<group.length;k++) {
-                    ancestor=group[k].parent;
-                    while (ancestor && !owners[ancestor.index]) { ancestor=ancestor.parent; }
-                    if (!ancestor) {
-                        changed.push([group[k],group[k].parent]);
-                        group[k].parent=control;
-                    }
+                for (k=0;k<topLevel.length;k++) {
+                    changed.push([topLevel[k],topLevel[k].parent]);
+                    topLevel[k].parent=control;
                 }
                 if (!edgesMatch(control,from,to,comp.frameDuration)) { writeEdges(control,from,to,comp.frameDuration); }
             } catch (err) {
                 var recovered=true;
-                if (changed) {
-                    for (k=changed.length-1;k>=0;k--) {
-                        try { if (changed[k][0].parent===control) { changed[k][0].parent=changed[k][1]; } }
-                        catch (restoreError) { recovered=false; }
-                    }
+                for (k=changed.length-1;k>=0;k--) {
+                    try { if (changed[k][0].parent===control) { changed[k][0].parent=changed[k][1]; } }
+                    catch (restoreError) { recovered=false; }
                 }
                 if (recovered) { try { control.remove(); } catch (removeError) { recovered=false; } }
                 if (!recovered) { fail(String(err)+" Use Undo to restore the selection."); }

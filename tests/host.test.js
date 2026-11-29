@@ -71,10 +71,15 @@ test("strict grammar rejects reserved identifiers and unquoted ES3 property form
     "a.class",
     "let x=3",
     "(x)=>x",
+    "a.forEach(fn)",
+    "a.map(fn)",
+    "a.trim()",
+    "Object.keys(a)",
+    "JSON.stringify(a)",
   ])
     assert.throws(() => checkES3(s, "test"));
   checkES3(
-    "var protectedRegion = {'default': 1}; protectedRegion['default'];",
+    "var protectedRegion = {'default': 1, keys: 2}; protectedRegion['default'] + protectedRegion.keys;",
     "test",
   );
 });
@@ -718,4 +723,123 @@ test("sorting a root with only folders and footage skips the composition depende
   assert.equal(s.run("sortItems")[0],"ok");
   assert.equal(root.children.find(f=>f.name==="07 BIN").children.some(f=>f.name==="Solids"),true);
   assert.equal(s.run("sortItems")[1],"Already up to date.");
+});
+
+test("anchor compensates non-square source and parent pixel aspect ratios under rotation",()=>{
+  const makeProps=(pos,rot=0)=>{
+    const p={
+      "ADBE Position":{value:pos.slice(),setValue(v){this.value=Array.from(v);}},
+      "ADBE Anchor Point":{value:[0,0],setValue(v){this.value=Array.from(v);}},
+      "ADBE Scale":{value:[100,100]},
+      "ADBE Rotate Z":{value:rot},
+    };
+    return p;
+  };
+  const propsA=makeProps([100,200],0);
+  const a=Object.assign(layer(1,0,3),{
+    source:{pixelAspect:1.5},
+    sourceRectAtTime:()=>({left:0,top:0,width:20,height:10}),
+    property:()=>({property:k=>propsA[k]}),
+  });
+  const s=session([a]);s.comp.pixelAspect=1;
+  assert.equal(s.run("anchor","4")[0],"ok");
+  assert.deepEqual(propsA["ADBE Anchor Point"].value,[10,5]);
+  assert.deepEqual(propsA["ADBE Position"].value,[115,205]);
+
+  const propsB=makeProps([100,200],90);
+  const b=Object.assign(layer(1,0,3),{
+    source:{pixelAspect:1.5},
+    parent:{source:{pixelAspect:1.5}},
+    sourceRectAtTime:()=>({left:0,top:0,width:20,height:10}),
+    property:()=>({property:k=>propsB[k]}),
+  });
+  const s2=session([b]);s2.comp.pixelAspect=1;
+  assert.equal(s2.run("anchor","4")[0],"ok");
+  assert.ok(Math.abs(propsB["ADBE Position"].value[0]-(100-5/1.5))<1e-8);
+  assert.ok(Math.abs(propsB["ADBE Position"].value[1]-215)<1e-8);
+});
+
+test("parent preserves an unselected shared root when a parent and its child are both selected",()=>{
+  const root=Object.assign(layer(1,0,5),{name:"Root",parent:null});
+  const make=(index,name,parent)=>Object.assign(layer(index,0,4),{
+    name,hasVideo:false,parent,
+    property:()=>({property:()=>({value:[0,0]})})
+  });
+  const parentLayer=make(2,"Parent",root), childLayer=make(3,"Child",parentLayer);
+  const s=session([parentLayer,childLayer]);
+  const position={expressionEnabled:true,valueAtTime:()=>[50,60],setValue(v){this.value=v;}};
+  let jumpedParent=null;
+  const control={
+    inPoint:0,outPoint:4,startTime:0,
+    moveBefore(){},
+    setParentWithJump(p){jumpedParent=p;this.parent=p;},
+    property:()=>({property:()=>position})
+  };
+  s.comp.layers={addNull(){[root,parentLayer,childLayer].forEach(l=>l.index++);return control;}};
+  assert.equal(s.run("parent","0")[0],"ok");
+  assert.equal(jumpedParent,root);
+  assert.equal(parentLayer.parent,control);
+  assert.equal(childLayer.parent,parentLayer);
+});
+
+test("source precomp preflights ambiguous folders and restores disjoint or reversed layer edges safely",()=>{
+  const src=Object.assign(new FootageItem(),{name:"clip",width:1920,height:1080,pixelAspect:1,frameRate:25,duration:10,hasVideo:true,mainSource:{isStill:false}});
+  let ip=5,op=8,st=0;
+  const l=Object.assign(new AVLayer(),{
+    index:1,name:"Shot",label:2,source:src,stretch:100,
+    get startTime(){return st;},set startTime(v){st=v;},
+    get inPoint(){return ip;},set inPoint(v){assert.ok(v<op,"inPoint must not cross outPoint");ip=v;},
+    get outPoint(){return op;},set outPoint(v){assert.ok(v>ip,"outPoint must not cross inPoint");op=v;},
+    replaceSource(next){this.source=next;ip=0;op=2;}
+  });
+  const s=session([l]);
+  const root=new FolderItem("root");
+  root.children.push({name:"02 COMPS"});
+  s.app.project.rootFolder=root;
+  s.app.project.items={addComp:()=>({layers:{add:()=>({})}})};
+  assert.match(s.run("sourceComp")[1],/Ambiguous project folder: 02 COMPS/);
+  assert.equal(s.counts.open,0);
+
+  root.children.length=0;
+  assert.equal(s.run("sourceComp")[0],"ok");
+  assert.deepEqual([l.inPoint,l.outPoint],[5,8]);
+});
+
+test("trimKeys supports selected properties, single-edge modes and skips unreadable custom properties",()=>{
+  const l=layer(1,0,10);
+  const pos={propertyType:1,matchName:"ADBE Position",numKeys:2,keyTime:k=>k===1?2:6};
+  const op={propertyType:1,matchName:"ADBE Opacity",numKeys:2,keyTime:k=>k===1?3:5};
+  const broken={propertyType:1,matchName:"CustomUI",get numKeys(){throw Error("unreadable");}};
+  l.selectedProperties=[op];
+  l.numProperties=2;
+  l.property=n=>n===1?{matchName:"ADBE Transform Group",numProperties:2,property:k=>k===1?pos:op}:n===2?broken:null;
+  const s=session([l]);
+  // Selected properties, In point only
+  assert.equal(s.run("trimKeys","1,1")[0],"ok");
+  assert.deepEqual([l.inPoint,l.outPoint],[3,10]);
+  // Selected properties, Out point only
+  assert.equal(s.run("trimKeys","1,2")[0],"ok");
+  assert.deepEqual([l.inPoint,l.outPoint],[3,5.04]);
+  // All properties (resets back to broader layer bounds first)
+  l.inPoint=0;l.outPoint=10;
+  assert.equal(s.run("trimKeys","0,0")[0],"ok");
+  assert.deepEqual([l.inPoint,l.outPoint],[2,6.04]);
+});
+
+test("sequence supports overlap in frames and rejects overlaps that meet or exceed a layer span",()=>{
+  const make=(index,a,b)=>{
+    let ip=a,op=b,st=a;
+    return {
+      index,stretch:100,
+      get inPoint(){return ip;},get outPoint(){return op;},
+      get startTime(){return st;},set startTime(v){ip+=v-st;op+=v-st;st=v;}
+    };
+  };
+  const a=make(1,0,2),b=make(2,0,1),c=make(3,0,2),s=session([a,b,c]);
+  // 25 frames = 1.0s >= b's 1.0s span -> rejected before Undo group
+  assert.match(s.run("sequence","25")[1],/Overlap must be shorter/);
+  assert.equal(s.counts.open,0);
+  // 10 frames = 0.4s overlap
+  assert.equal(s.run("sequence","10")[0],"ok");
+  assert.ok(Math.abs(a.inPoint-0)<1e-8 && Math.abs(b.inPoint-1.6)<1e-8 && Math.abs(c.inPoint-2.2)<1e-8);
 });

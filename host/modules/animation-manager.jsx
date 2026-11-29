@@ -214,7 +214,7 @@ register("editFader",function(args){
         var ctx=animationContext(l),r=animationInventory(ctx),i,j;
         if(!r.faders.length && (r.oldFaders.length || r.oldFields.length)){fail("Use Auto Fader to migrate this legacy effect, or remove it and apply a new fader.");}
         for(i=0;i<r.faders.length;i++){
-            var fx=ctx.effects.property(r.faders[i]);
+            var fx=ctx.effects.property(r.faders[i]), cueNames=[], cueTimes=[];
             for(j=0;j<faderFields.length;j++){
                 if(!(mask & (1<<Math.max(0,j-1)))){continue;}
                 var p=fx.property(faderFields[j]);
@@ -227,15 +227,24 @@ register("editFader",function(args){
                     if(!exists){
                         var driver=r.drivers.length?r.drivers[0].expression:"";
                         var base=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(driver);
-                        var duration=base?Number(base[j+1]):fx.property(faderFields[2+j]).value;
+                        var fallback=readAnimationControl(fx.property(faderFields[2+j]));
+                        var duration=base?Number(base[j+1]):(fallback?fallback.value:vals[2+j]);
                         var boundary=j?l.outPoint-duration:l.inPoint+duration;
-                        pendingCues(ctx.marks,[label],[boundary]);
-                        (function(name,time){steps.push(function(){
-                            var marker=new MarkerValue(name);marker.setParameters({aeToolsFader:"1"});ctx.marks.setValueAtTime(time,marker);
-                        });}(label,boundary));
+                        cueNames.push(label); cueTimes.push(boundary);
                     }
                 }
                 (function(p,v){steps.push(function(){p.setValue(v);});}(p,vals[j]));
+            }
+            if (cueNames.length) {
+                if (cueTimes.length===2 && Math.abs(cueTimes[0]-cueTimes[1])<0.00001) {
+                    fail("The restored In and Out markers would overlap on this layer.");
+                }
+                var added=pendingCues(ctx.marks,cueNames,cueTimes);
+                for (var c=0;c<added.length;c++) {
+                    (function(marks,name,time){steps.push(function(){
+                        var marker=new MarkerValue(name);marker.setParameters({aeToolsFader:"1"});marks.setValueAtTime(time,marker);
+                    });}(ctx.marks,added[c].name,added[c].time));
+                }
             }
         }
     }
@@ -245,12 +254,12 @@ register("editFader",function(args){
 function revealFrames(ctx,r,fd) {
     var code=r.start && r.start.expression || "", entry=/introFrames\s*=\s*(\d+)/.exec(code), exit=/exitFrames\s*=\s*(\d+)/.exec(code);
     var a=entry?Number(entry[1]):12,b=exit?Number(exit[1]):12;
-    for(var i=1;i<=ctx.marks.numKeys;i++){
+    for(var i=1;ctx.marks && i<=ctx.marks.numKeys;i++){
         var name=ctx.marks.keyValue(i).comment, t=ctx.marks.keyTime(i);
         if(name==="In"){a=Math.round((t-ctx.layer.inPoint)/fd);}
         if(name==="Out"){b=Math.round((ctx.layer.outPoint-fd-t)/fd);}
     }
-    return [r.entry?a:0,r.exit?b:0];
+    return [r.entry?Math.max(1,Math.min(600,a)):0,r.exit?Math.max(1,Math.min(600,b)):0];
 }
 catalog.editReveal={title:"Retime character reveal",params:[[0,2],[1,600],[1,600]]};
 register("editReveal",function(args){
@@ -259,7 +268,7 @@ register("editReveal",function(args){
         var ctx=animationContext(l),r=animationInventory(ctx), marks=ctx.marks;
         if(!r.reveals.length){return;}
         if(l.locked || r.reveals.length!==1){fail("Unlock the layer and select a single character reveal per layer.");}
-        var existing=r.reveals[0],newFrames=revealFrames(ctx,existing,fd), ends=[l.inPoint, l.outPoint-fd],moves=[], additions=[],j,k;
+        var existing=r.reveals[0],newFrames=revealFrames(ctx,existing,fd), ends=[l.inPoint, l.outPoint-fd],moves=[], moved={}, additions=[], planned=[], j, k;
         for(j=0;j<2;j++){
             if(args[0]!==2 && j!==args[0]){continue;}
             newFrames[j]=args[j+1];
@@ -273,12 +282,22 @@ register("editReveal",function(args){
                     if(tags.aeToolsReveal!=="1" || !cleanCue(m) || r.faders.length || r.oldFaders.length || (r.move[j] && r.move[j].animIndices.length)){
                         fail("Drag the shared or annotated "+label+" marker on the timeline to retime it.");
                     }
-                    moves.push(k);additions.push({time:t,mark:m});
-                } else if(Math.abs(marks.keyTime(k)-t)<0.00001){fail("Another marker occupies the requested reveal boundary.");}
+                    moves.push(k);moved[k]=true;additions.push({time:t,mark:m});planned.push(t);
+                }
             }
-            if(!found){var cue=new MarkerValue(label);cue.setParameters({aeToolsReveal:"1"});additions.push({time:t,mark:cue});}
+            if(!found){var cue=new MarkerValue(label);cue.setParameters({aeToolsReveal:"1"});additions.push({time:t,mark:cue});planned.push(t);}
         }
-        if(newFrames[0]*fd+newFrames[1]*fd>=ends[1]-ends[0]){fail("Choose shorter reveal phases to fit the layer.");}
+        var totalSpan=ends[1]-ends[0], both=newFrames[0]>0 && newFrames[1]>0;
+        if((both && (newFrames[0]+newFrames[1])*fd>=totalSpan-0.000001) ||
+            (!both && (newFrames[0]+newFrames[1])*fd>totalSpan+0.000001)){
+            fail("Choose shorter reveal phases to fit the layer.");
+        }
+        for(j=0;j<planned.length;j++){
+            for(k=1;k<=marks.numKeys;k++){
+                if(moved[k]){continue;}
+                if(Math.abs(marks.keyTime(k)-planned[j])<0.00001){fail("Another marker occupies the requested reveal boundary.");}
+            }
+        }
         if(!existing.start || !existing.start.canSetExpression){fail("Remove this incomplete character reveal and apply it again.");}
         steps.push(function(){
             var h; moves.sort(function(a,b){return b-a;});

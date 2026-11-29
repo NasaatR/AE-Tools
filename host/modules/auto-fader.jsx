@@ -150,7 +150,12 @@ register("autoFader", function (args) {
                         saved[j].p.expression=saved[j].code;
                         if (saved[j].code) { saved[j].p.expressionEnabled=saved[j].on; }
                     }
-                    for (j=addedMarks.length-1;j>=0;j--) { marks.removeKey(marks.nearestKeyIndex(addedMarks[j])); }
+                    for (j=addedMarks.length-1;j>=0;j--) {
+                        if (marks.numKeys) {
+                            var mk=marks.nearestKeyIndex ? marks.nearestKeyIndex(addedMarks[j]) : 0;
+                            if (mk && Math.abs(marks.keyTime(mk)-addedMarks[j])<0.00001) { marks.removeKey(mk); }
+                        }
+                    }
                     while (fx.numProperties>original) { fx.property(fx.numProperties).remove(); }
                     if (legacy && fx.property(faderName+" (1.4)")) { fx.property(faderName+" (1.4)").name=faderName; }
                 } catch (cleanupError) { fail(String(e)+" (cleanup: "+String(cleanupError)+")"); }

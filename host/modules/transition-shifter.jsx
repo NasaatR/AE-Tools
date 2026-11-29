@@ -19,10 +19,11 @@ function shifterBoundary(layer,cue,exit,fd) {
     var fx=layer.property("ADBE Effect Parade"), fader=fx && groupedFader(fx);
     if (!fader || fader.enabled===false) { return cue.time; }
     var tr=layer.property("ADBE Transform Group"), opacity=tr && tr.property("ADBE Opacity");
-    var flag=fader.property(exit?"Enable Out":"Enable In"), seconds=fader.property(exit?"Out seconds":"In seconds");
+    var flag=readAnimationControl(fader.property(exit?"Enable Out":"Enable In"));
+    var secondsProp=fader.property(exit?"Out seconds":"In seconds"), seconds=readAnimationControl(secondsProp);
     if (!ownedFaderChannel(opacity) || opacity.expressionEnabled===false || !flag || !flag.value || !seconds) { return cue.time; }
     var base=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(opacity.expression);
-    if (!base || seconds.numKeys || seconds.expressionEnabled && seconds.expression) {
+    if (!base || seconds.keys || (secondsProp.expressionEnabled && seconds.expression)) {
         fail("Layer "+layer.index+" has custom fader timing. Choose the marker target.");
     }
     var offset=(seconds.value-Number(base[exit?2:1]))*(exit?-1:1);

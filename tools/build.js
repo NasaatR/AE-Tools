@@ -8,18 +8,62 @@ const dest = path.join(root, "build/panel");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
+const es5Globals = new Set([
+  "JSON", "Promise", "Set", "Map", "WeakMap", "WeakSet", "Symbol", "Reflect", "Proxy",
+]);
+const es5Methods = new Set([
+  "forEach", "map", "filter", "reduce", "reduceRight", "every", "some", "find", "findIndex",
+  "includes", "flat", "flatMap", "from", "isArray", "at", "fill", "copyWithin",
+  "keys", "values", "entries", "assign", "create", "defineProperty", "defineProperties",
+  "freeze", "seal", "preventExtensions", "getOwnPropertyNames", "getPrototypeOf", "fromEntries", "hasOwn",
+  "trim", "trimStart", "trimEnd", "startsWith", "endsWith", "repeat", "padStart", "padEnd", "replaceAll", "codePointAt",
+  "bind", "isInteger", "isSafeInteger", "trunc", "sign", "cbrt", "hypot", "clz32",
+]);
+
 function checkES3(code, file) {
+  let ast;
   try {
-    acorn.parse(code, {
+    ast = acorn.parse(code, {
       ecmaVersion: 3,
       sourceType: "script",
       allowReserved: "never",
+      locations: true,
     });
   } catch (e) {
     throw new Error(file + ": " + e.message);
   }
+  (function walk(node, parent, key) {
+    if (!node || typeof node !== "object") return;
+    if (
+      node.type === "Identifier" &&
+      es5Globals.has(node.name) &&
+      !(parent && parent.type === "MemberExpression" && !parent.computed && key === "property") &&
+      !(parent && parent.type === "Property" && key === "key")
+    ) {
+      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 global " + node.name);
+    }
+    if (
+      node.type === "CallExpression" &&
+      node.callee &&
+      node.callee.type === "MemberExpression" &&
+      !node.callee.computed &&
+      node.callee.property &&
+      es5Methods.has(node.callee.property.name)
+    ) {
+      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 method ." + node.callee.property.name + "()");
+    }
+    for (const prop of Object.keys(node)) {
+      const child = node[prop];
+      if (Array.isArray(child)) {
+        for (const item of child) walk(item, node, prop);
+      } else if (child && typeof child === "object" && child.type) {
+        walk(child, node, prop);
+      }
+    }
+  })(ast, null, null);
 }
 function build() {
+  const pkg = JSON.parse(read("package.json"));
   const catalog = JSON.parse(read("panel/catalog.json"));
   const meta = {};
   for (const tool of catalog) {
@@ -74,12 +118,21 @@ function build() {
     const svg=read("panel/icons/"+file).trim();
     icons[id]=svg.replace(/<svg\b/, '<symbol id="ae-icon-'+id+'"').replace("</svg>","</symbol>");
   }
+  const glass = fs
+    .readdirSync(path.join(root, "panel/icons/glass"))
+    .filter((x) => x.endsWith(".webp"))
+    .sort()
+    .map((x) => path.basename(x, ".webp"));
   fs.writeFileSync(
     path.join(dest, "catalog.js"),
-    "window.CATALOG = " +
+    "window.PRODUCT_VERSION = " +
+      JSON.stringify(pkg.version) +
+      ";\nwindow.CATALOG = " +
       JSON.stringify(catalog) +
       ";\nwindow.GLYPHS = " +
       JSON.stringify(icons) +
+      ";\nwindow.GLASS_ICONS = " +
+      JSON.stringify(glass) +
       ";\n",
   );
   const shipped = fs.readFileSync(path.join(dest, "host.jsx"));

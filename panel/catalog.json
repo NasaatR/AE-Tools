@@ -81,7 +81,30 @@
     "title": "Trim to keys",
     "category": "Timeline",
     "icon": "diamond-minus",
-    "help": "Trim each layer to its animation keys across layer properties, keeping the last keyed frame."
+    "help": "Trim each layer to its animation keys across all or selected properties, keeping the last keyed frame.",
+    "params": [
+      {
+        "key": "scope",
+        "title": "Properties",
+        "type": "choice",
+        "choices": [
+          "All properties",
+          "Selected properties"
+        ],
+        "default": 0
+      },
+      {
+        "key": "edges",
+        "title": "Edges to trim",
+        "type": "choice",
+        "choices": [
+          "Both edges",
+          "In point only",
+          "Out point only"
+        ],
+        "default": 0
+      }
+    ]
   },
   {
     "id": "trimBelow",
@@ -114,7 +137,17 @@
     "title": "Sequence layers",
     "category": "Timeline",
     "icon": "list-start",
-    "help": "Arrange selected layers back to back in timeline order. The top selected layer stays in place. Each following layer begins when the previous one ends."
+    "help": "Arrange selected layers back to back in timeline order, with optional overlap in frames. The top selected layer stays in place.",
+    "params": [
+      {
+        "key": "overlap",
+        "title": "Overlap (frames)",
+        "type": "number",
+        "min": 0,
+        "max": 600,
+        "default": 0
+      }
+    ]
   },
   {
     "id": "sourceComp",

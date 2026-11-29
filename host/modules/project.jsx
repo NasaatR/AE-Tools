@@ -20,12 +20,34 @@ function sourceWrapperSpec(layer, comp) {
         aspect >= 0.01 && aspect <= 100 && duration > 0 && duration <= 10800 && rate >= 1 && rate <= 99)) { return null; }
     return {source:source, width:width, height:height, aspect:aspect, duration:duration, rate:rate};
 }
+function checkFolderChild(parent,name) {
+    var i,item,found=null;
+    for (i=1;parent && i<=parent.numItems;i++) {
+        item=parent.item(i);
+        if (item.name===name) {
+            if (found || !(item instanceof FolderItem)) { fail("Ambiguous project folder: "+name); }
+            found=item;
+        }
+    }
+    return found;
+}
 function sourceFolder() {
     return folderChild(folderChild(app.project.rootFolder,"02 COMPS"),"03 PRE COMPS");
+}
+function checkSourceFolder() {
+    var comps = checkFolderChild(app.project.rootFolder,"02 COMPS");
+    if (comps) { checkFolderChild(comps,"03 PRE COMPS"); }
 }
 function sourceCompLabel(inner, outer, previous, mode) {
     if (mode > 1) { inner.label = mode - 1; }
     outer.label = mode === 1 ? previous : inner.label;
+}
+function restoreEdges(layer, ip, op) {
+    var left = ip > op ? "outPoint" : "inPoint", right = left === "inPoint" ? "outPoint" : "inPoint";
+    var lo = Math.min(ip, op), hi = Math.max(ip, op);
+    if (lo < layer[left]) { layer[left] = lo; }
+    if (layer[right] !== hi) { layer[right] = hi; }
+    if (layer[left] !== lo) { layer[left] = lo; }
 }
 function wrapSourceStep(layer, spec, mode) {
     var name = layer.name, label = layer.label, start = layer.startTime, ip = layer.inPoint, op = layer.outPoint;
@@ -45,8 +67,7 @@ function wrapSourceStep(layer, spec, mode) {
             throw e;
         }
         if (layer.startTime !== start) { layer.startTime = start; }
-        if (layer.inPoint !== ip) { layer.inPoint = ip; }
-        if (layer.outPoint !== op) { layer.outPoint = op; }
+        restoreEdges(layer, ip, op);
         layer.name = name;
         sourceCompLabel(inner,layer,label,mode);
     };
@@ -71,8 +92,7 @@ function nativeSourceStep(comp, layers, mode) {
             if (comp.layer(i).source === inner) { outer = comp.layer(i); break; }
         }
         if (!outer) { fail("After Effects created the precomp but its timeline layer could not be located."); }
-        if (outer.inPoint !== low) { outer.inPoint = low; }
-        if (outer.outPoint !== high) { outer.outPoint = high; }
+        restoreEdges(outer, low, high);
         if (single) { outer.name = name; }
         sourceCompLabel(inner,outer,label,mode);
     };
@@ -85,6 +105,7 @@ register("sourceComp", function (args) {
         if (layer.locked) { fail("Unlock " + layer.name + " before creating its precomp."); }
         if (layer.matchName === "ADBE Camera Layer" || layer.matchName === "ADBE Light Layer") { scene = true; }
     }
+    checkSourceFolder();
     // A selected camera/light must travel with the selected scene, not into an isolated wrapper for each layer.
     if (scene) { return [nativeSourceStep(comp,layers,args[0])]; }
     for (i = 0; i < layers.length; i++) {

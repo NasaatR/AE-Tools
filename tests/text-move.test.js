@@ -771,3 +771,47 @@ test("whole-layer stagger reports a rejected start and rolls back earlier layers
   const response=s.run("transitionShifter","1,0,0,0,0,5,1");
   assert.equal(response[0],"error");assert.match(response[1],/stagger layer 3/);near(b.startTime,2);
 });
+
+test("grouped Text Motion with an extra selector is treated as edited and rebuilt cleanly on replace",()=>{
+  const fd=1/25,l=layer(fd),s=session(fd,[l]);
+  assert.equal(s.run("textMoveIn","0,0,24,30,10")[0],"ok");
+  const sels=l.anims.property("AE Tools · Move IN").property("ADBE Text Selectors");
+  sels.addProperty("ADBE Text Selector");
+  const inspected=s.run("inspectMotion","");
+  assert.equal(inspected[4],"edited");
+  assert.equal(s.run("textMotion","0,0,0,1,36,20,15",inspected.at(-1))[0],"ok");
+  assert.equal(s.run("inspectMotion","")[4],"0,1,36,20,15");
+});
+
+test("editFader rejects colliding restored In and Out markers before mutating controls",()=>{
+  const fd=1/25,l=footage(layer(fd)),s=session(fd,[l]);l.outPoint=4;
+  assert.equal(s.run("autoFader","0,20,20,100,0,0,24")[0],"ok");
+  // Manually disable both phases and delete both markers, then set baseIn=2, baseOut=2 collision on 4s layer
+  const fx=l.effects.property("AE Tools · Auto Fader");
+  fx.property("Enable In").setValue(0);fx.property("Enable Out").setValue(0);
+  l.marks.keys.length=0;
+  l.transform.property("ADBE Opacity").expression="// AE Tools Auto Fader 1.5\nvar baseIn=2, baseOut=2, axis=-2;\n";
+  const scope=s.run("inspectAnimations","").at(-1);
+  const res=s.run("editFader","1,0,20,20,100,0,0,24",scope);
+  assert.equal(res[0],"error");assert.match(res[1],/overlap/);
+  assert.equal(fx.property("Enable In").value,0);assert.equal(l.marks.numKeys,0);
+});
+
+test("editReveal allows full-layer single phase, clamps out-of-range markers and swaps In/Out times cleanly",()=>{
+  const fd=1/25,l=layer(fd),s=session(fd,[l]);l.outPoint=1; // 25 frames => last = 24*fd
+  assert.equal(s.run("textReveal","12,0,12")[0],"ok");
+  // Single phase spanning full 24 frames (matching textReveal)
+  const scope1=s.run("inspectAnimations","").at(-1);
+  assert.equal(s.run("editReveal","0,24,12",scope1)[0],"ok");
+  near(l.marks.key("In").time,24*fd);
+  // Out-of-bounds marker dragged before inPoint clamps to >= 1 in snapshot
+  l.marks.key("In").time=-0.5;
+  assert.equal(s.run("inspectAnimations","").at(-2),"1,0");
+  // Retime both phases onto swapped positions (In moves from 6 -> 10, Out moves from 10 -> 14)
+  l.outPoint=2;l.marks.keys.length=0;
+  assert.equal(s.run("removeMotion","3,2")[0],"ok");
+  assert.equal(s.run("textReveal","10,1,15")[0],"ok"); // In at 10*fd, Out at (49-15)*fd = 34*fd
+  const scope2=s.run("inspectAnimations","").at(-1);
+  assert.equal(s.run("editReveal","2,34,10",scope2)[0],"ok"); // In moves to 34*fd (old Out!), Out moves to 39*fd
+  near(l.marks.key("In").time,34*fd);near(l.marks.key("Out").time,39*fd);
+});

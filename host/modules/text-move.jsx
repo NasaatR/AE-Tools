@@ -114,7 +114,7 @@ function readMotion(ctx, exit, ownershipOnly) {
             travelData=readAnimationControl(slider);
             sideData=readAnimationControl(menu);
             staggerData=readAnimationControl(control.property(staggerField(exit)));
-            intact=!!(nativeAnim && anims.length===1 && amount && unit && slider && menu &&
+            intact=!!(nativeAnim && anims.length===1 && nativeAnim.property("ADBE Text Selectors").numProperties===1 && selectors.length===1 && amount && unit && slider && menu &&
                 expr.indexOf("function movementCurve(")>=0 && nativeAnim.property("ADBE Text Animator Properties").property("ADBE Text Opacity"));
             snapshot.push(control.name,travelData && travelData.value,sideData && sideData.value,staggerData && staggerData.value);
         }
@@ -193,7 +193,7 @@ function writeMotion(ctx, spec, args, control) {
     var menu=control.property(sideField), slider=control.property(travelField);
     var delta=args[2]-slider.value, k;
     if (delta && slider.numKeys) {
-        for (k=1;k<=slider.numKeys;k++) { slider.setValueAtKey(k,slider.keyValue(k)+delta); }
+        for (k=1;k<=slider.numKeys;k++) { slider.setValueAtKey(k,Math.max(0,Math.min(32000,slider.keyValue(k)+delta))); }
     } else if (!slider.numKeys) { slider.setValue(args[2]); }
     if (menu.value!==args[1]+1) { menu.setValue(args[1]+1); }
     var ref="thisLayer.effect("+expressionString(control.name)+")";

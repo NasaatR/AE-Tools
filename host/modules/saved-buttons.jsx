@@ -13,8 +13,11 @@ function folderChild(parent,name) {
 }
 function markedComp(item) { return item instanceof CompItem && savedPattern.exec(item.comment || ""); }
 var lastViewedComp=null;
+function projectFileKey(project) {
+    try { return (project && project.file && project.file.fsName) || ""; } catch (unavailable) { return ""; }
+}
 function compositionFields() {
-    var project=app.project, comp=project && project.activeItem;
+    var project=app.project, comp=project && project.activeItem, fileKey=projectFileKey(project);
     // A dock click can leave activeItem empty while the same composition viewer remains open.
     var viewer=null,compositionView=false;
     try {
@@ -22,23 +25,25 @@ function compositionFields() {
         compositionView=viewer && typeof ViewerType!=="undefined" && viewer.type===ViewerType.VIEWER_COMPOSITION;
     } catch (unavailableViewer) {}
     if (comp instanceof CompItem) {
-        lastViewedComp=compositionView ? {project:project,viewer:viewer,id:comp.id} : null;
-    } else if (!comp && compositionView && lastViewedComp && lastViewedComp.project===project && lastViewedComp.viewer===viewer) {
+        lastViewedComp=compositionView ? {project:project,file:fileKey,viewer:viewer,id:comp.id} : null;
+    } else if (!comp && compositionView && lastViewedComp && lastViewedComp.project===project && lastViewedComp.file===fileKey && lastViewedComp.viewer===viewer) {
         comp=project.itemByID(lastViewedComp.id);
     } else { lastViewedComp=null; }
     if (!(comp instanceof CompItem)) { return ["ok",0,0,0]; }
     return ["ok",comp.width,comp.height,comp.frameDuration>0 ? 1/comp.frameDuration : comp.frameRate];
 }
-var buttonCache={project:null,revision:-1,rows:null};
+var buttonCache={project:null,file:"",revision:-1,numItems:-1,rows:null};
 function savedButtonRows() {
     var project=app.project,i,item,m,rows=[];
     if (!project) { buttonCache.rows=null;return rows; }
-    if (buttonCache.rows && buttonCache.project===project && buttonCache.revision===project.revision) { return buttonCache.rows; }
-    for (i=1;i<=project.numItems;i++) {
+    var rev=project.revision, fileKey=projectFileKey(project), count=project.numItems;
+    if (buttonCache.rows && typeof rev==="number" && buttonCache.project===project &&
+        buttonCache.file===fileKey && buttonCache.revision===rev && buttonCache.numItems===count) { return buttonCache.rows; }
+    for (i=1;i<=count;i++) {
         item=project.item(i);m=markedComp(item);
         if (m) { rows.push(item.id,m[1],m[2],m[3],item.name); }
     }
-    buttonCache={project:project,revision:project.revision,rows:rows};
+    buttonCache={project:project,file:fileKey,revision:typeof rev==="number"?rev:-1,numItems:count,rows:rows};
     return rows;
 }
 function deselectLayers(comp) {
@@ -101,7 +106,8 @@ function saveButton(kind) {
     } else { graph=layerGraph(layers);title=layers[0].name+(layers.length>1?" + "+(layers.length-1):""); }
     return [function () {
         var bin=folderChild(app.project.rootFolder,"07 BIN"),folder=folderChild(bin,"AE Tools Buttons");
-        var preset=folder.items.addComp(title,comp.width,comp.height,comp.pixelAspect,comp.duration,comp.frameRate);
+        var rate=comp.frameDuration>0 ? 1/comp.frameDuration : comp.frameRate;
+        var preset=folder.items.addComp(title,comp.width,comp.height,comp.pixelAspect,comp.duration,rate);
         try {
             if (fxSpec) {
                 layers[0].copyToComp(preset);
@@ -175,30 +181,36 @@ function fitSavedLayers(preset,dest,layers,copies,offset) {
         for (i=0;i<copies.length;i++) {
             var original=layers[i],copy=copies[i];
             if (original.parent) { continue; }
-            var tr=copy.property("ADBE Transform Group"),pos=tr.property("ADBE Position"),scale=tr.property("ADBE Scale");
-            var rotation=tr.property("ADBE Rotate Z"),wasLocked=copy.locked;
+            var tr=copy.property("ADBE Transform Group");
+            var pos=tr && tr.property("ADBE Position"),scale=tr && tr.property("ADBE Scale"),rotation=tr && tr.property("ADBE Rotate Z");
+            if (!pos || !scale || !rotation) { continue; }
+            var wasLocked=copy.locked;
             copy.locked=false;
-            var direct=!pos.dimensionsSeparated && !pos.isTimeVarying && !scale.isTimeVarying &&
-                (sx===sy || (!rotation.isTimeVarying && rotation.value%180===0));
+            var staticPos=!pos.dimensionsSeparated && !pos.isTimeVarying && !pos.numKeys;
+            var staticScale=!scale.isTimeVarying && !scale.numKeys;
+            var staticRot=!rotation.isTimeVarying && !rotation.numKeys;
+            var direct=staticPos && staticScale && (sx===sy || (staticRot && rotation.value%180===0));
             var responsive=copy.adjustmentLayer && copy.matchName==="ADBE Vector Layer" &&
-                !pos.dimensionsSeparated && !scale.isTimeVarying && !rotation.isTimeVarying && rotation.value===0;
-            var xy=pos.value, sc=scale.value, nx=xy[0]*sx,ny=xy[1]*sy,fx=sx,fy=sy;
-            // A shape expression can already resize the path or center the layer in the new comp.
-            // Compare actual bounds before changing the copied transform, preserving responsive expressions.
-            if (responsive) {
-                var sample=Math.max(timelineEdges(original).lo,Math.min(timelineEdges(original).hi-preset.frameDuration,dest.time-offset));
-                var before=original.sourceRectAtTime(sample,true), after=copy.sourceRectAtTime(sample+offset,true);
-                if (before.width>0 && before.height>0 && after.width>0 && after.height>0) {
-                    var sourceTr=original.property("ADBE Transform Group");
-                    var sourceXY=sourceTr.property("ADBE Position").valueAtTime(sample,false);
-                    var sourceAnchor=sourceTr.property("ADBE Anchor Point").valueAtTime(sample,false);
-                    var ap=tr.property("ADBE Anchor Point").valueAtTime(sample+offset,false);
-                    fx*=before.width/after.width;fy*=before.height/after.height;
-                    nx=sx*sourceXY[0]+sc[0]/100*(sx*(before.left-sourceAnchor[0])-fx*(after.left-ap[0]));
-                    ny=sy*sourceXY[1]+sc[1]/100*(sy*(before.top-sourceAnchor[1])-fy*(after.top-ap[1]));
-                    if (pos.expressionEnabled) {
-                        var evaluated=pos.valueAtTime(sample+offset,false);
-                        if (Math.abs(nx-evaluated[0])<0.0001 && Math.abs(ny-evaluated[1])<0.0001) { direct=true; }
+                !pos.dimensionsSeparated && !pos.numKeys && staticScale && staticRot && rotation.value===0;
+            if (direct || responsive) {
+                var xy=pos.value, sc=scale.value, nx=xy[0]*sx,ny=xy[1]*sy,fx=sx,fy=sy;
+                // A shape expression can already resize the path or center the layer in the new comp.
+                // Compare actual bounds before changing the copied transform, preserving responsive expressions.
+                if (responsive) {
+                    var sample=Math.max(timelineEdges(original).lo,Math.min(timelineEdges(original).hi-preset.frameDuration,dest.time-offset));
+                    var before=original.sourceRectAtTime(sample,true), after=copy.sourceRectAtTime(sample+offset,true);
+                    if (before.width>0 && before.height>0 && after.width>0 && after.height>0) {
+                        var sourceTr=original.property("ADBE Transform Group");
+                        var sourceXY=sourceTr.property("ADBE Position").valueAtTime(sample,false);
+                        var sourceAnchor=sourceTr.property("ADBE Anchor Point").valueAtTime(sample,false);
+                        var ap=tr.property("ADBE Anchor Point").valueAtTime(sample+offset,false);
+                        fx*=before.width/after.width;fy*=before.height/after.height;
+                        nx=sx*sourceXY[0]+sc[0]/100*(sx*(before.left-sourceAnchor[0])-fx*(after.left-ap[0]));
+                        ny=sy*sourceXY[1]+sc[1]/100*(sy*(before.top-sourceAnchor[1])-fy*(after.top-ap[1]));
+                        if (pos.expressionEnabled) {
+                            var evaluated=pos.valueAtTime(sample+offset,false);
+                            if (Math.abs(nx-evaluated[0])<0.0001 && Math.abs(ny-evaluated[1])<0.0001) { direct=true; }
+                        }
                     }
                 }
             }
