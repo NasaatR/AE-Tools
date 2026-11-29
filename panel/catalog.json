@@ -144,7 +144,48 @@
         "title": "Overlap (frames)",
         "type": "number",
         "min": 0,
-        "max": 600,
+        "railMax": 120,
+        "max": 3600,
+        "default": 0,
+        "unit": "fr"
+      }
+    ]
+  },
+  {
+    "id": "freezeLastFrame",
+    "title": "Freeze last frame",
+    "category": "Timeline",
+    "icon": "snowflake",
+    "help": "Freeze each selected footage or nested comp layer on its last visible frame using Time Remapping and hold through the chosen end.",
+    "params": [
+      {
+        "key": "target",
+        "title": "Hold through",
+        "type": "choice",
+        "choices": [
+          "Composition end",
+          "Work area end",
+          "Keep out point"
+        ],
+        "default": 0
+      }
+    ]
+  },
+  {
+    "id": "reverseKeys",
+    "title": "Reverse keyframes",
+    "category": "Timeline",
+    "icon": "arrow-left-right",
+    "help": "Reverse keyframe timing, values, temporal ease and spatial tangents across selected properties (or selected keys when two or more are selected) or all keyed properties.",
+    "params": [
+      {
+        "key": "scope",
+        "title": "Properties",
+        "type": "choice",
+        "choices": [
+          "Selected properties",
+          "All keyed properties"
+        ],
         "default": 0
       }
     ]
@@ -159,7 +200,7 @@
       {
         "key": "label",
         "title": "Precomp label",
-        "type": "choice",
+        "type": "select",
         "choices": [
           "Composition default",
           "Keep layer label",
@@ -239,16 +280,20 @@
         "title": "Travel (px)",
         "type": "number",
         "min": 0,
-        "max": 1200,
-        "default": 24
+        "railMax": 1200,
+        "max": 32000,
+        "default": 24,
+        "unit": "px"
       },
       {
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
         "min": 0,
-        "max": 600,
-        "default": 0
+        "railMax": 600,
+        "max": 3600,
+        "default": 0,
+        "unit": "fr"
       },
       {
         "key": "delay",
@@ -256,7 +301,8 @@
         "type": "number",
         "min": 0,
         "max": 100,
-        "default": 10
+        "default": 10,
+        "unit": "%"
       },
       {
         "key": "motion",
@@ -284,6 +330,7 @@
         "min": 0,
         "max": 100,
         "default": 5,
+        "unit": "%",
         "creationOnly": true
       }
     ]
@@ -322,16 +369,20 @@
         "title": "Travel (px)",
         "type": "number",
         "min": 0,
-        "max": 1200,
-        "default": 24
+        "railMax": 1200,
+        "max": 32000,
+        "default": 24,
+        "unit": "px"
       },
       {
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
         "min": 0,
-        "max": 600,
-        "default": 0
+        "railMax": 600,
+        "max": 3600,
+        "default": 0,
+        "unit": "fr"
       },
       {
         "key": "delay",
@@ -339,7 +390,8 @@
         "type": "number",
         "min": 0,
         "max": 100,
-        "default": 10
+        "default": 10,
+        "unit": "%"
       },
       {
         "key": "motion",
@@ -367,6 +419,7 @@
         "min": 0,
         "max": 100,
         "default": 5,
+        "unit": "%",
         "creationOnly": true
       }
     ]
@@ -383,8 +436,10 @@
         "title": "Intro duration (frames)",
         "type": "number",
         "min": 1,
-        "max": 240,
-        "default": 12
+        "railMax": 240,
+        "max": 600,
+        "default": 12,
+        "unit": "fr"
       },
       {
         "key": "exit",
@@ -401,8 +456,10 @@
         "title": "Exit duration (frames)",
         "type": "number",
         "min": 1,
-        "max": 240,
-        "default": 12
+        "railMax": 240,
+        "max": 600,
+        "default": 12,
+        "unit": "fr"
       }
     ]
   },
@@ -459,16 +516,20 @@
         "title": "Travel (px)",
         "type": "number",
         "min": 0,
-        "max": 1200,
-        "default": 24
+        "railMax": 1200,
+        "max": 32000,
+        "default": 24,
+        "unit": "px"
       },
       {
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
         "min": 0,
-        "max": 600,
-        "default": 0
+        "railMax": 600,
+        "max": 3600,
+        "default": 0,
+        "unit": "fr"
       },
       {
         "key": "delay",
@@ -476,7 +537,8 @@
         "type": "number",
         "min": 0,
         "max": 100,
-        "default": 10
+        "default": 10,
+        "unit": "%"
       },
       {
         "key": "motion",
@@ -504,6 +566,7 @@
         "min": 0,
         "max": 100,
         "default": 5,
+        "unit": "%",
         "creationOnly": true
       }
     ]
@@ -561,16 +624,20 @@
         "title": "Travel (px)",
         "type": "number",
         "min": 0,
+        "railMax": 1200,
         "max": 32000,
-        "default": 24
+        "default": 24,
+        "unit": "px"
       },
       {
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
         "min": 0,
-        "max": 600,
-        "default": 0
+        "railMax": 600,
+        "max": 3600,
+        "default": 0,
+        "unit": "fr"
       },
       {
         "key": "delay",
@@ -578,7 +645,8 @@
         "type": "number",
         "min": 0,
         "max": 100,
-        "default": 10
+        "default": 10,
+        "unit": "%"
       }
     ]
   },
@@ -633,28 +701,34 @@
         "key": "inTime",
         "title": "In duration (s)",
         "min": 1,
+        "railMax": 120,
         "max": 600,
         "default": 20,
-        "displayScale": 10
+        "displayScale": 10,
+        "unit": "s"
       },
       {
         "key": "outTime",
         "title": "Out duration (s)",
         "min": 1,
+        "railMax": 120,
         "max": 600,
         "default": 20,
-        "displayScale": 10
+        "displayScale": 10,
+        "unit": "s"
       },
       {
         "key": "ease",
         "title": "Ease (%)",
         "min": 0,
         "max": 100,
-        "default": 100
+        "default": 100,
+        "unit": "%"
       },
       {
         "key": "motion",
         "title": "Directional movement",
+        "type": "switch",
         "choices": [
           "Off",
           "On"
@@ -676,8 +750,10 @@
         "key": "travel",
         "title": "Travel (px)",
         "min": 0,
-        "max": 2000,
-        "default": 75
+        "railMax": 2000,
+        "max": 32000,
+        "default": 75,
+        "unit": "px"
       },
       {
         "key": "travelUnit",
@@ -695,6 +771,7 @@
         "min": 0,
         "max": 100,
         "default": 5,
+        "unit": "%",
         "creationOnly": true
       }
     ]
@@ -719,6 +796,7 @@
       {
         "key": "shiftTarget",
         "title": "Shift target",
+        "type": "choice",
         "choices": [
           "In transition",
           "Out transition",
@@ -730,6 +808,7 @@
       {
         "key": "staggerTarget",
         "title": "Stagger target",
+        "type": "choice",
         "choices": [
           "Layers",
           "In transitions",
@@ -740,6 +819,7 @@
       {
         "key": "alignTarget",
         "title": "Align target",
+        "type": "select",
         "choices": [
           "In transition start",
           "In transition end",
@@ -753,6 +833,7 @@
       {
         "key": "order",
         "title": "Layer order",
+        "type": "choice",
         "choices": [
           "Ascending",
           "Descending",
@@ -765,8 +846,10 @@
         "key": "frames",
         "title": "Frame step",
         "min": 1,
+        "railMax": 120,
         "max": 10000,
-        "default": 1
+        "default": 1,
+        "unit": "fr"
       },
       {
         "key": "later",

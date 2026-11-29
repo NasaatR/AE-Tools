@@ -14,7 +14,7 @@ const DockIcons=(()=>{
     anchor:["crosshair","frame"],align:["scan","frame"],parent:["group","workflow"],
     trimKeys:["scissors","key-round"],trimBelow:["scissors-line-dashed","arrow-down"],
     trimAbove:["scissors-line-dashed","arrow-up"],workArea:["crop","frame"],
-    sequence:["list-ordered","list-start"],sourceComp:["frame","group"],trimComp:["frame","scissors"],
+    sequence:["list-ordered","list-start"],freezeLastFrame:["frame","panel-top-dashed"],reverseKeys:["key-round","arrow-down-up"],sourceComp:["frame","group"],trimComp:["frame","scissors"],
     folders:["folder-input","layout-grid"],sortItems:["folders","list-ordered"],
     textMoveIn:["text-cursor-input","arrow-right"],textMoveOut:["type","arrow-left"],
     textMoveBoth:["arrow-down-up","type"],textReveal:["baseline","type"],

@@ -843,3 +843,135 @@ test("sequence supports overlap in frames and rejects overlaps that meet or exce
   assert.equal(s.run("sequence","10")[0],"ok");
   assert.ok(Math.abs(a.inPoint-0)<1e-8 && Math.abs(b.inPoint-1.6)<1e-8 && Math.abs(c.inPoint-2.2)<1e-8);
 });
+
+test("freezeLastFrame samples last visible frame safely, avoids empty terminal key, holds and rolls back on clamp",()=>{
+  function makeRemap(keys){
+    return {
+      expression:"",expressionEnabled:false,
+      get numKeys(){return keys.length;},
+      keyTime:k=>keys[k-1].time,keyValue:k=>keys[k-1].value,
+      keyInInterpolationType:k=>keys[k-1].inInterp,keyOutInterpolationType:k=>keys[k-1].outInterp,
+      setValueAtTime(t,v){
+        const idx=keys.findIndex(x=>Math.abs(x.time-t)<1e-6);
+        if(idx>=0){keys[idx].value=v;}else{keys.push({time:t,value:v,inInterp:6612,outInterp:6612});keys.sort((a,b)=>a.time-b.time);}
+      },
+      nearestKeyIndex:t=>{let best=1,d=Infinity;keys.forEach((x,i)=>{if(Math.abs(x.time-t)<d){d=Math.abs(x.time-t);best=i+1;}});return best;},
+      setInterpolationTypeAtKey(k,i,o){keys[k-1].inInterp=i;keys[k-1].outInterp=o;},
+      removeKey(k){keys.splice(k-1,1);},
+      valueAtTime:t=>t,
+      _keys:keys
+    };
+  }
+  const src=Object.assign(new FootageItem(),{name:"shot.mov",hasVideo:true,duration:4,frameRate:25,frameDuration:1/25,mainSource:{isStill:false}});
+  const keys=[];let tr=null,enabled=false,op=4,ip=0,st=0,stretch=100;
+  const clip=Object.defineProperties(new AVLayer(),Object.getOwnPropertyDescriptors({
+    index:1,name:"Shot",source:src,canSetTimeRemapEnabled:true,
+    get timeRemapEnabled(){return enabled;},
+    set timeRemapEnabled(v){
+      enabled=v;
+      if(v){stretch=100;keys.splice(0,keys.length,{time:st,value:0,inInterp:6612,outInterp:6612},{time:st+4,value:4,inInterp:6612,outInterp:6612});tr=makeRemap(keys);}
+      else{keys.length=0;tr=null;}
+    },
+    get stretch(){return stretch;},set stretch(v){stretch=v;},
+    get startTime(){return st;},get inPoint(){return ip;},
+    get outPoint(){return op;},set outPoint(v){op=v;},
+    property:name=>name==="ADBE Time Remapping"?tr:null
+  }));
+  const s=session([clip]);
+  s.comp.duration=10;s.comp.workAreaStart=0;s.comp.workAreaDuration=6;
+  // Mode 0: Composition end -> freezes at last visible frame 3.96s (never terminal 4.0s!), holds and extends to 10s
+  assert.equal(s.run("freezeLastFrame","0")[0],"ok");
+  assert.equal(enabled,true);
+  assert.equal(op,10);
+  assert.equal(keys.length,2);
+  assert.ok(Math.abs(keys[1].time-3.96)<1e-6);
+  assert.ok(Math.abs(keys[1].value-3.96)<1e-6);
+  assert.equal(keys[1].outInterp,6614);
+
+  // Mode 1: Work area end when layer ends at 2s; Mode 2: Keep out point
+  const stillSrc=Object.assign(new FootageItem(),{name:"still.png",hasVideo:true,duration:10,mainSource:{isStill:true}});
+  const stillLayer=Object.assign(new AVLayer(),{index:2,name:"Still",source:stillSrc,canSetTimeRemapEnabled:true,inPoint:0,outPoint:3,stretch:100});
+  s.comp.selectedLayers=[stillLayer];
+  assert.match(s.run("freezeLastFrame","0")[1],/Still images/);
+  assert.equal(s.counts.open,1); // Undo count did not increment for rejected still
+
+  // Rollback if AE refuses outPoint extension
+  let clamped=false;
+  const badKeys=[];let badTr=null,badEnabled=false,badOp=2,badStretch=50;
+  const badLayer=Object.defineProperties(new AVLayer(),Object.getOwnPropertyDescriptors({
+    index:3,name:"Clamped",source:src,canSetTimeRemapEnabled:true,
+    get timeRemapEnabled(){return badEnabled;},
+    set timeRemapEnabled(v){badEnabled=v;if(v){badStretch=100;badKeys.splice(0,badKeys.length,{time:0,value:0,inInterp:6612,outInterp:6612},{time:2,value:4,inInterp:6612,outInterp:6612});badTr=makeRemap(badKeys);}else{badKeys.length=0;badTr=null;}},
+    get stretch(){return badStretch;},set stretch(v){badStretch=v;},
+    get startTime(){return 0;},get inPoint(){return 0;},
+    get outPoint(){return badOp;},set outPoint(v){if(v>2&&!clamped){clamped=true;badOp=3;}else{badOp=v;}},
+    property:name=>name==="ADBE Time Remapping"?badTr:null
+  }));
+  s.comp.selectedLayers=[badLayer];
+  assert.equal(s.run("freezeLastFrame","0")[0],"error");
+  assert.equal(badEnabled,false);
+  assert.equal(badOp,2);
+  assert.equal(badStretch,50);
+});
+
+test("reverseKeys reverses selected keys and all properties while swapping temporal ease and inverting spatial tangents",()=>{
+  function makeProp(matchName,initial,isSpatial,selectedKeys=[]){
+    const keys=initial.map(k=>({...k}));
+    return {
+      propertyType:1,matchName,canVaryOverTime:true,isSpatial,selectedKeys,
+      get numKeys(){return keys.length;},
+      keyTime:k=>keys[k-1].time,keyValue:k=>keys[k-1].value,
+      keyInInterpolationType:k=>keys[k-1].inInterp,keyOutInterpolationType:k=>keys[k-1].outInterp,
+      keyInTemporalEase:k=>keys[k-1].inEase,keyOutTemporalEase:k=>keys[k-1].outEase,
+      keyInSpatialTangent:k=>keys[k-1].inTan,keyOutSpatialTangent:k=>keys[k-1].outTan,
+      getSpatialAutoBezierAtKey:k=>keys[k-1].autoBezier,getSpatialContinuousAtKey:k=>keys[k-1].cont,
+      keyRoving:k=>keys[k-1].roving,keyLabel:k=>keys[k-1].label,
+      setValueAtTime(t,v){
+        const idx=keys.findIndex(x=>Math.abs(x.time-t)<1e-6);
+        if(idx>=0){keys[idx].value=v;}else{keys.push({time:t,value:v});keys.sort((a,b)=>a.time-b.time);}
+      },
+      nearestKeyIndex:t=>{let best=1,d=Infinity;keys.forEach((x,i)=>{if(Math.abs(x.time-t)<d){d=Math.abs(x.time-t);best=i+1;}});return best;},
+      setInterpolationTypeAtKey(k,i,o){keys[k-1].inInterp=i;keys[k-1].outInterp=o;},
+      setTemporalEaseAtKey(k,i,o){keys[k-1].inEase=i;keys[k-1].outEase=o;},
+      setSpatialTangentsAtKey(k,i,o){keys[k-1].inTan=i;keys[k-1].outTan=o;},
+      setSpatialAutoBezierAtKey(k,v){keys[k-1].autoBezier=v;},
+      setSpatialContinuousAtKey(k,v){keys[k-1].cont=v;},
+      setRovingAtKey(k,v){keys[k-1].roving=v;},
+      setLabelAtKey(k,v){keys[k-1].label=v;},
+      removeKey(k){keys.splice(k-1,1);},
+      _keys:keys
+    };
+  }
+  const pos=makeProp("ADBE Position",[
+    {time:0,value:[100,200],inInterp:6612,outInterp:6613,inEase:[10],outEase:[30],inTan:[-10,0],outTan:[25,-5],autoBezier:false,cont:true,roving:false,label:1},
+    {time:1,value:[300,400],inInterp:6613,outInterp:6614,inEase:[50],outEase:[70],inTan:[-20,10],outTan:[0,0],autoBezier:true,cont:false,roving:false,label:2},
+    {time:2,value:[500,600],inInterp:6614,outInterp:6612,inEase:[80],outEase:[90],inTan:[5,5],outTan:[-15,0],autoBezier:false,cont:false,roving:false,label:3}
+  ],true,[1,3]);
+  const op=makeProp("ADBE Opacity",[
+    {time:0,value:0,inInterp:6612,outInterp:6613,inEase:[0],outEase:[25],roving:false,label:4},
+    {time:1,value:100,inInterp:6613,outInterp:6612,inEase:[60],outEase:[0],roving:false,label:5}
+  ],false,[]);
+  const l=layer(1,0,5);
+  l.selectedProperties=[pos];
+  l.numProperties=1;
+  l.property=n=>n===1?{matchName:"ADBE Transform Group",numProperties:2,property:k=>k===1?pos:op}:null;
+  const s=session([l]);
+  // Mode 0: Selected properties, honors selectedKeys [1, 3] on pos while leaving key 2 untouched
+  assert.equal(s.run("reverseKeys","0")[0],"ok");
+  assert.deepEqual(pos._keys.map(k=>k.value),[[500,600],[300,400],[100,200]]);
+  assert.deepEqual([...pos._keys[0].inTan],[15,0]); // negated old key3 outTan [-15,0]
+  assert.deepEqual([...pos._keys[0].outTan],[-5,-5]); // negated old key3 inTan [5,5]
+  assert.deepEqual(pos._keys[0].inEase,[90]);
+  assert.deepEqual(pos._keys[0].outEase,[80]);
+  assert.equal(pos._keys[0].label,3);
+  assert.equal(op._keys[0].value,0); // Opacity wasn't selected
+
+  // Single selected key rejects cleanly
+  pos.selectedKeys=[2];
+  assert.match(s.run("reverseKeys","0")[1],/at least two keyframes/);
+
+  // Mode 1: All keyed properties reverses both pos and op
+  assert.equal(s.run("reverseKeys","1")[0],"ok");
+  assert.deepEqual(op._keys.map(k=>k.value),[100,0]);
+  assert.deepEqual(pos._keys.map(k=>k.value),[[100,200],[300,400],[500,600]]);
+});

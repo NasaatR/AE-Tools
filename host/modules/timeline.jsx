@@ -38,42 +38,62 @@ function trimNeighbor(direction, overlap) {
 }
 register("trimBelow", function (args) { return trimNeighbor(1,args[0]===1); });
 register("trimAbove", function (args) { return trimNeighbor(-1,args[0]===1); });
+var timelinePropertyGroups = [
+    "ADBE Transform Group", "ADBE Text Properties", "ADBE Root Vectors Group",
+    "ADBE Effect Parade", "ADBE Mask Parade", "ADBE Time Remapping", "ADBE Audio Group",
+    "ADBE Camera Options Group", "ADBE Light Options Group", "ADBE Material Options Group",
+    "ADBE Layer Styles", "ADBE Extrsn Options Group", "ADBE Plane Options Group",
+    "ADBE Layer Overrides", "ADBE MTrackers"
+];
+function scanLayerProperties(layer, selectedOnly, visitor) {
+    function walk(p) {
+        if (!p || p.matchName === "ADBE Marker") { return; }
+        if (p.propertyType == PropertyType.PROPERTY) {
+            visitor(p);
+        } else {
+            for (var k = 1; k <= p.numProperties; k++) { walk(p.property(k)); }
+        }
+    }
+    var seen = {}, j, p;
+    if (selectedOnly) {
+        var sel = layer.selectedProperties || [];
+        for (j = 0; j < sel.length; j++) { walk(sel[j]); }
+        return;
+    }
+    for (j = 1; j <= layer.numProperties; j++) {
+        p = layer.property(j);
+        if (p) { seen[p.matchName] = true; walk(p); }
+    }
+    for (j = 0; j < timelinePropertyGroups.length; j++) {
+        if (!seen[timelinePropertyGroups[j]]) { walk(layer.property(timelinePropertyGroups[j])); }
+    }
+}
+function findKeyAtTime(prop, targetTime, eps) {
+    var k;
+    if (prop.nearestKeyIndex) {
+        try {
+            k = prop.nearestKeyIndex(targetTime);
+            if (k >= 1 && k <= prop.numKeys && Math.abs(prop.keyTime(k) - targetTime) <= eps) { return k; }
+        } catch (nearestErr) {}
+    }
+    for (k = 1; k <= prop.numKeys; k++) {
+        if (Math.abs(prop.keyTime(k) - targetTime) <= eps) { return k; }
+    }
+    return 0;
+}
 register("trimKeys", function (args) {
     var comp = activeComp(), layers = selection(comp, true, true), fd = comp.frameDuration, steps = [], found = false;
     var selectedOnly = args[0] === 1, edgeMode = args[1];
-    // Layers expose several top-level groups only by match name, including Transform and Contents.
-    var named = ["ADBE Transform Group", "ADBE Text Properties", "ADBE Root Vectors Group",
-        "ADBE Effect Parade", "ADBE Mask Parade", "ADBE Time Remapping", "ADBE Audio Group",
-        "ADBE Camera Options Group", "ADBE Light Options Group", "ADBE Material Options Group",
-        "ADBE Layer Styles", "ADBE Extrsn Options Group", "ADBE Plane Options Group",
-        "ADBE Layer Overrides", "ADBE MTrackers"];
-    function scan(p, range) {
-        if (!p || p.matchName === "ADBE Marker") { return; }
-        if (p.propertyType == PropertyType.PROPERTY) {
+    for (var i = 0; i < layers.length; i++) {
+        var layer = layers[i], range = { first: Infinity, last: -Infinity };
+        scanLayerProperties(layer, selectedOnly, function (p) {
             try {
                 if (p.numKeys > 0) {
                     range.first = Math.min(range.first, p.keyTime(1));
                     range.last = Math.max(range.last, p.keyTime(p.numKeys));
                 }
             } catch (unreadableProp) {}
-        } else {
-            for (var k = 1; k <= p.numProperties; k++) { scan(p.property(k), range); }
-        }
-    }
-    for (var i = 0; i < layers.length; i++) {
-        var layer = layers[i], range = { first: Infinity, last: -Infinity }, seen = {}, j, p;
-        if (selectedOnly) {
-            var sel = layer.selectedProperties || [];
-            for (j = 0; j < sel.length; j++) { scan(sel[j], range); }
-        } else {
-            for (j = 1; j <= layer.numProperties; j++) {
-                p = layer.property(j);
-                if (p) { seen[p.matchName] = true; scan(p, range); }
-            }
-            for (j = 0; j < named.length; j++) {
-                if (!seen[named[j]]) { scan(layer.property(named[j]), range); }
-            }
-        }
+        });
         if (range.first === Infinity) { continue; }
         var edges = timelineEdges(layer);
         var a = edgeMode === 2 ? edges.lo : Math.max(edges.lo, Math.floor(range.first / fd + 0.000001) * fd);
@@ -157,4 +177,231 @@ register("trimComp", function () {
             fail("After Effects did not trim the active composition. Check its work area.");
         }
     }];
+});
+register("freezeLastFrame", function (args) {
+    var comp = activeComp(), layers = selection(comp, true, false), fd = comp.frameDuration, eps = fd * 0.0001;
+    var targetMode = args[0] || 0, edits = [];
+    var holdInterp = typeof KeyframeInterpolationType !== "undefined" ? KeyframeInterpolationType.HOLD : 6614;
+    var linearInterp = typeof KeyframeInterpolationType !== "undefined" ? KeyframeInterpolationType.LINEAR : 6612;
+    function planFreeze(layer) {
+        if (!layer.canSetTimeRemapEnabled) {
+            fail("Freeze last frame supports footage and nested composition layers.");
+        }
+        var src = layer.source;
+        if (!src || !(src instanceof FootageItem || src instanceof CompItem) || !src.hasVideo) {
+            fail("Select video or nested composition layers.");
+        }
+        if (src instanceof FootageItem && src.mainSource && src.mainSource.isStill) {
+            fail("Still images do not have motion frames to freeze.");
+        }
+        if (layer.outPoint - layer.inPoint < fd - eps) {
+            fail("Layer " + layer.index + " must span at least one frame.");
+        }
+        var wasEnabled = !!layer.timeRemapEnabled;
+        var existingRemap = layer.property("ADBE Time Remapping");
+        if (wasEnabled && (!existingRemap || (existingRemap.expressionEnabled && existingRemap.expression))) {
+            fail("Time Remapping on " + layer.name + " has an expression and was preserved.");
+        }
+        var lastVisible = layer.outPoint - fd;
+        var srcFd = (src.frameDuration && src.frameDuration > 0) ? src.frameDuration :
+            (src.frameRate > 0 ? 1 / src.frameRate : fd);
+        var maxValid = src.duration > srcFd ? src.duration - srcFd : Math.max(0, src.duration - fd * 0.5);
+        var rawHold = wasEnabled ? existingRemap.valueAtTime(lastVisible, true) :
+            (lastVisible - layer.startTime) * (100 / layer.stretch);
+        var holdVal = Math.max(0, Math.min(maxValid, rawHold));
+        if (!isFinite(holdVal)) { fail("Could not sample the last visible frame on " + layer.name + "."); }
+        var targetOut = targetMode === 1 ? Math.max(layer.outPoint, comp.workAreaStart + comp.workAreaDuration) :
+            targetMode === 2 ? layer.outPoint : Math.max(layer.outPoint, comp.duration);
+        if (targetOut > 10800) { fail("Target out point exceeds the maximum timeline length."); }
+        var oldOut = layer.outPoint, oldStretch = layer.stretch, savedKeys = [], k;
+        if (wasEnabled && existingRemap) {
+            for (k = 1; k <= existingRemap.numKeys; k++) {
+                savedKeys.push({
+                    time: existingRemap.keyTime(k),
+                    value: existingRemap.keyValue(k),
+                    inInterp: existingRemap.keyInInterpolationType ? existingRemap.keyInInterpolationType(k) : linearInterp,
+                    outInterp: existingRemap.keyOutInterpolationType ? existingRemap.keyOutInterpolationType(k) : linearInterp
+                });
+            }
+        }
+        edits.push({
+            apply: function () {
+                if (!wasEnabled) { layer.timeRemapEnabled = true; }
+                var tr = layer.property("ADBE Time Remapping");
+                if (!tr) { fail("After Effects did not expose Time Remapping on " + layer.name + "."); }
+                var idx;
+                for (idx = tr.numKeys; idx >= 1; idx--) {
+                    if (tr.keyTime(idx) >= lastVisible - eps) { tr.removeKey(idx); }
+                }
+                tr.setValueAtTime(lastVisible, holdVal);
+                var holdKey = findKeyAtTime(tr, lastVisible, eps);
+                if (!holdKey) { fail("Could not set the freeze keyframe on " + layer.name + "."); }
+                if (tr.setInterpolationTypeAtKey) {
+                    var inType = tr.keyInInterpolationType ? tr.keyInInterpolationType(holdKey) : linearInterp;
+                    tr.setInterpolationTypeAtKey(holdKey, inType, holdInterp);
+                }
+                if (targetOut > layer.outPoint + eps) {
+                    layer.outPoint = targetOut;
+                    if (!nearTime(layer.outPoint, targetOut, fd)) {
+                        fail("After Effects could not extend layer " + layer.index + " to the target end.");
+                    }
+                }
+            },
+            restore: function () {
+                layer.outPoint = oldOut;
+                if (!wasEnabled) {
+                    layer.timeRemapEnabled = false;
+                    layer.stretch = oldStretch;
+                    return;
+                }
+                var tr = layer.property("ADBE Time Remapping"), idx;
+                for (idx = tr.numKeys; idx >= 1; idx--) { tr.removeKey(idx); }
+                for (idx = 0; idx < savedKeys.length; idx++) {
+                    var s = savedKeys[idx];
+                    tr.setValueAtTime(s.time, s.value);
+                    var keyIdx = findKeyAtTime(tr, s.time, eps);
+                    if (keyIdx && tr.setInterpolationTypeAtKey) {
+                        tr.setInterpolationTypeAtKey(keyIdx, s.inInterp, s.outInterp);
+                    }
+                }
+            }
+        });
+    }
+    var i;
+    for (i = 0; i < layers.length; i++) { planFreeze(layers[i]); }
+    var steps = commitEdits(edits);
+    steps.message = "Froze last frame on " + layers.length + (layers.length === 1 ? " layer." : " layers.");
+    return steps;
+});
+register("reverseKeys", function (args) {
+    var comp = activeComp(), layers = selection(comp, true, true), fd = comp.frameDuration, eps = fd * 0.0001;
+    var selectedOnly = args[0] === 0, edits = [], singleSelected = 0, propCount = 0;
+    var visited = [];
+    function alreadyVisited(prop) {
+        for (var v = 0; v < visited.length; v++) { if (visited[v] === prop) { return true; } }
+        visited.push(prop);
+        return false;
+    }
+    function captureKey(prop, keyIndex) {
+        var entry = {
+            index: keyIndex,
+            time: prop.keyTime(keyIndex),
+            value: prop.keyValue(keyIndex),
+            inInterp: prop.keyInInterpolationType ? prop.keyInInterpolationType(keyIndex) : undefined,
+            outInterp: prop.keyOutInterpolationType ? prop.keyOutInterpolationType(keyIndex) : undefined,
+            inEase: null,
+            outEase: null,
+            isSpatial: false,
+            inTan: null,
+            outTan: null,
+            spatialAuto: undefined,
+            spatialCont: undefined,
+            roving: undefined,
+            label: undefined
+        };
+        try {
+            if (prop.keyInTemporalEase && prop.keyOutTemporalEase) {
+                entry.inEase = prop.keyInTemporalEase(keyIndex);
+                entry.outEase = prop.keyOutTemporalEase(keyIndex);
+            }
+        } catch (noEase) {}
+        if (prop.isSpatial) {
+            entry.isSpatial = true;
+            try {
+                if (prop.keyInSpatialTangent && prop.keyOutSpatialTangent) {
+                    entry.inTan = prop.keyInSpatialTangent(keyIndex);
+                    entry.outTan = prop.keyOutSpatialTangent(keyIndex);
+                }
+                if (prop.getSpatialAutoBezierAtKey) { entry.spatialAuto = prop.getSpatialAutoBezierAtKey(keyIndex); }
+                if (prop.getSpatialContinuousAtKey) { entry.spatialCont = prop.getSpatialContinuousAtKey(keyIndex); }
+            } catch (noSpatial) {}
+        }
+        try { if (prop.keyRoving) { entry.roving = prop.keyRoving(keyIndex); } } catch (noRove) {}
+        try { if (prop.keyLabel) { entry.label = prop.keyLabel(keyIndex); } } catch (noLabel) {}
+        return entry;
+    }
+    function writeSnapshot(prop, targetTime, src, reversed) {
+        prop.setValueAtTime(targetTime, src.value);
+        var k = findKeyAtTime(prop, targetTime, eps);
+        if (!k) { fail("Could not write reversed keyframe at " + targetTime.toFixed(4) + " s."); }
+        if (prop.setInterpolationTypeAtKey && src.inInterp !== undefined && src.outInterp !== undefined) {
+            prop.setInterpolationTypeAtKey(k, reversed ? src.outInterp : src.inInterp, reversed ? src.inInterp : src.outInterp);
+        }
+        if (prop.setTemporalEaseAtKey && src.inEase && src.outEase) {
+            try { prop.setTemporalEaseAtKey(k, reversed ? src.outEase : src.inEase, reversed ? src.inEase : src.outEase); } catch (easeErr) {}
+        }
+        if (src.isSpatial && src.inTan && src.outTan && prop.setSpatialTangentsAtKey) {
+            try {
+                if (reversed) {
+                    var revIn = [], revOut = [], d;
+                    for (d = 0; d < src.outTan.length; d++) { revIn.push((-src.outTan[d]) || 0); }
+                    for (d = 0; d < src.inTan.length; d++) { revOut.push((-src.inTan[d]) || 0); }
+                    prop.setSpatialTangentsAtKey(k, revIn, revOut);
+                } else {
+                    prop.setSpatialTangentsAtKey(k, src.inTan, src.outTan);
+                }
+                if (src.spatialAuto !== undefined && prop.setSpatialAutoBezierAtKey) { prop.setSpatialAutoBezierAtKey(k, src.spatialAuto); }
+                if (src.spatialCont !== undefined && prop.setSpatialContinuousAtKey) { prop.setSpatialContinuousAtKey(k, src.spatialCont); }
+            } catch (spatialErr) {}
+        }
+        if (src.roving !== undefined && prop.setRovingAtKey) {
+            try { prop.setRovingAtKey(k, src.roving); } catch (roveErr) {}
+        }
+        if (src.label !== undefined && prop.setLabelAtKey) {
+            try { prop.setLabelAtKey(k, src.label); } catch (labelErr) {}
+        }
+    }
+    function planProp(prop) {
+        if (!prop || alreadyVisited(prop) || !prop.canVaryOverTime || prop.numKeys < 2) { return; }
+        var rawSel = selectedOnly ? (prop.selectedKeys || []) : [];
+        if (selectedOnly && rawSel.length === 1) { singleSelected++; return; }
+        var indices = [], seenIdx = {}, k;
+        if (selectedOnly && rawSel.length >= 2) {
+            for (k = 0; k < rawSel.length; k++) {
+                if (rawSel[k] >= 1 && rawSel[k] <= prop.numKeys && !seenIdx[rawSel[k]]) {
+                    seenIdx[rawSel[k]] = true;
+                    indices.push(rawSel[k]);
+                }
+            }
+            indices.sort(function (a, b) { return a - b; });
+        } else {
+            for (k = 1; k <= prop.numKeys; k++) { indices.push(k); }
+        }
+        if (indices.length < 2) { return; }
+        var snap = [], times = [];
+        for (k = 0; k < indices.length; k++) {
+            var entry = captureKey(prop, indices[k]);
+            snap.push(entry);
+            times.push(entry.time);
+        }
+        propCount++;
+        edits.push({
+            apply: function () {
+                var n;
+                for (n = indices.length - 1; n >= 0; n--) { prop.removeKey(indices[n]); }
+                for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[snap.length - 1 - n], true); }
+            },
+            restore: function () {
+                var n, idx;
+                for (n = times.length - 1; n >= 0; n--) {
+                    idx = findKeyAtTime(prop, times[n], eps);
+                    if (idx) { prop.removeKey(idx); }
+                }
+                for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[n], false); }
+            }
+        });
+    }
+    for (var i = 0; i < layers.length; i++) {
+        scanLayerProperties(layers[i], selectedOnly, function (p) {
+            try { planProp(p); } catch (unreadableProp) {}
+        });
+    }
+    if (!edits.length) {
+        fail(selectedOnly ?
+            (singleSelected ? "Select at least two keyframes on a property to reverse." : "Select properties with at least two keyframes.") :
+            "No properties with two or more keyframes were found.");
+    }
+    var steps = commitEdits(edits);
+    steps.message = "Reversed keyframes on " + propCount + (propCount === 1 ? " property." : " properties.");
+    return steps;
 });
