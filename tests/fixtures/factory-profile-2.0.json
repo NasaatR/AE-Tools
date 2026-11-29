@@ -1,0 +1,140 @@
+{
+  "format": "AE Tools settings",
+  "schema": 1,
+  "productVersion": "1.9.0",
+  "appearance": {
+    "theme": "Dark",
+    "autoFit": true,
+    "detachedSettings": true,
+    "accent": "#00ff4c",
+    "tile": 16,
+    "height": 16,
+    "gap": 4,
+    "round": 6,
+    "font": 9,
+    "icon": 9,
+    "motion": true,
+    "family": "System",
+    "palettes": {
+      "Dark": {
+        "bg": "#191919",
+        "surface": "#212121",
+        "raised": "#363636",
+        "edge": "#404040",
+        "fg": "#d6d6d6",
+        "sub": "#616161",
+        "muted": "#959595"
+      },
+      "Light": {
+        "bg": "#f1f1f1",
+        "surface": "#fcfcfc",
+        "raised": "#e6e6e6",
+        "edge": "#c9c9c9",
+        "fg": "#242424",
+        "sub": "#535353",
+        "muted": "#686868"
+      }
+    }
+  },
+  "layout": {
+    "order": [
+      "anchor",
+      "align",
+      "parent",
+      "trimKeys",
+      "trimBelow",
+      "workArea",
+      "sequence",
+      "sourceComp",
+      "trimComp",
+      "folders",
+      "sortItems",
+      "textMoveIn",
+      "textMoveOut",
+      "textReveal",
+      "trimAbove",
+      "textMoveBoth",
+      "textMotion",
+      "removeMotion",
+      "autoFader",
+      "transitionShifter"
+    ],
+    "hidden": [],
+    "wide": [],
+    "favorites": []
+  },
+  "tools": {
+    "anchor": {
+      "point": 4
+    },
+    "align": {
+      "reference": 0,
+      "operation": 0
+    },
+    "parent": {
+      "mode": 0
+    },
+    "trimKeys": {},
+    "trimBelow": {},
+    "trimAbove": {},
+    "workArea": {},
+    "transitionShifter": {
+      "mode": 0,
+      "shiftTarget": 0,
+      "staggerTarget": 0,
+      "alignTarget": 0,
+      "order": 0,
+      "frames": 1,
+      "later": 0
+    },
+    "sequence": {},
+    "sourceComp": {
+      "label": 0
+    },
+    "trimComp": {},
+    "folders": {},
+    "sortItems": {},
+    "textMoveIn": {
+      "unit": 0,
+      "variant": 2,
+      "travel": 24,
+      "frames": 0,
+      "delay": 10,
+      "motion": 1
+    },
+    "textMoveOut": {
+      "unit": 0,
+      "variant": 2,
+      "travel": 24,
+      "frames": 0,
+      "delay": 10,
+      "motion": 1
+    },
+    "textMoveBoth": {
+      "unit": 0,
+      "variant": 2,
+      "travel": 24,
+      "frames": 0,
+      "delay": 10,
+      "motion": 1
+    },
+    "textReveal": {
+      "frames": 12,
+      "exit": 0,
+      "outFrames": 12
+    },
+    "removeMotion": {
+      "family": 0,
+      "phase": 2
+    },
+    "autoFader": {
+      "phases": 0,
+      "inTime": 20,
+      "outTime": 20,
+      "ease": 100,
+      "motion": 0,
+      "side": 0,
+      "travel": 75
+    }
+  }
+}

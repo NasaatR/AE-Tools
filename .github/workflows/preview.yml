@@ -1,61 +1,90 @@
-name: Package AE Tools preview
+name: Publish accepted 2.8 preview
 on:
   push:
     branches: [main]
-    paths: ['installer/preview-version', '.github/workflows/preview.yml']
+    paths: [installer/preview-version]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ae-tools-preview-2.8
+  cancel-in-progress: false
+
 jobs:
-  package:
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
       - run: npm test
       - run: npm run test:ui
-      - name: Sign, upgrade from 1.0 and publish 1.1
+      - name: Verify and publish the original handoff binaries
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = (Get-Content installer/preview-version).Trim()
-          if ($version -ne '1.1') { throw 'This workflow publishes the 1.1 motion preview only.' }
-          gh release view v1.1 --json tagName 2>$null
-          if ($LASTEXITCODE -eq 0) { throw 'Version 1.1 already exists; issued bytes are immutable.' }
-          $tool = "$env:RUNNER_TEMP/ZXPSignCmd.exe"
-          Invoke-WebRequest 'https://raw.githubusercontent.com/Adobe-CEP/CEP-Resources/ab5e4e3e53a42fad08e1225a22a991bb1ffe73f6/ZXPSignCMD/4.1.3/x64/ZXPSignCmd.exe' -OutFile $tool
-          if ((Get-FileHash $tool).Hash -ne 'FFC2223167225CE61D024EB463FC5AD1A1BE16133F99EF334A646F7311916C98') { throw 'Adobe signer hash mismatch.' }
-          $env:AETOOLS_CERT_PASSWORD = [Guid]::NewGuid().ToString('N')
-          Write-Output "::add-mask::$env:AETOOLS_CERT_PASSWORD"
-          $cert = "$env:RUNNER_TEMP/foundation.p12"
-          try {
-            & $tool -selfSignedCert US Local 'AE Tools' 'AE Tools Motion Preview 1.1' $env:AETOOLS_CERT_PASSWORD $cert
-            if ($LASTEXITCODE -ne 0) { throw 'Preview certificate creation failed.' }
-            $nsis = "${env:ProgramFiles(x86)}/NSIS/makensis.exe"
-            if (!(Test-Path $nsis)) { choco install nsis --yes --no-progress }
-            ./installer/package.ps1 -SignTool $tool -Certificate $cert -Nsis $nsis
-          } finally { Remove-Item $cert -ErrorAction SilentlyContinue }
-          $dir = "$env:APPDATA/Adobe/CEP/extensions/com.nasaat.aetools.panel"
-          if (Test-Path $dir) { throw 'Runner unexpectedly contains an existing installation.' }
-          $old = "$env:RUNNER_TEMP/AE-Tools-1.0-Setup.exe"
-          gh release download v1.0 --pattern AE-Tools-1.0-Setup.exe --dir $env:RUNNER_TEMP
-          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $old).Hash -ne '124e185ff649cc5c2f7b981db455fcf76fd94dfdd4c7f07da3d97a3d2e934b15') { throw '1.0 release mismatch.' }
-          $first = Start-Process $old -ArgumentList '/S' -Wait -PassThru
-          if ($first.ExitCode -ne 0 -or !(Test-Path "$dir/aetools-install.id")) { throw 'Could not establish 1.0 upgrade fixture.' }
-          foreach ($attempt in 1..2) {
-            $proc = Start-Process 'build/AE-Tools-1.1-Setup.exe' -ArgumentList '/S' -Wait -PassThru
-            if ($proc.ExitCode -ne 0) { throw "Installation failed: $($proc.ExitCode)" }
-            foreach ($f in Get-ChildItem 'build/signed' -Recurse -File) {
-              $relative = [IO.Path]::GetRelativePath((Resolve-Path 'build/signed').Path,$f.FullName)
-              if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash (Join-Path $dir $relative)).Hash) { throw "Installer changed $relative" }
+          if ((Get-Content installer/preview-version).Trim() -ne '2.8') { throw 'This workflow publishes the accepted 2.8 handoff only.' }
+          gh release view v2.8 --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'Version 2.8 is already published. Issued files are immutable.' }
+
+          $assets = @(
+            @{ Name = 'AE-Tools-2.8-Setup.exe'; Blob = '453ed0a862da42d49ffcf8d218aaa51a1bbb90b1'; SHA = '76b3af67c38d6d062af5f956c1857dc17bd10023e5a0a7e4977dc790d886c7b8' },
+            @{ Name = 'AE-Tools-2.8.zxp'; Blob = 'c7d44f43f9f439a4758fbe7c6177b44965a7126c'; SHA = 'e9a2764cfefbca2937bd0eeedcd75ddaba740bde1a90e87928b878232ae17f8d' }
+          )
+          $build = (Resolve-Path build).Path
+          foreach ($asset in $assets) {
+            $json = gh api "repos/$env:GITHUB_REPOSITORY/git/blobs/$($asset.Blob)"
+            if ($LASTEXITCODE -ne 0) { throw "Could not retrieve $($asset.Name)." }
+            $blob = $json | ConvertFrom-Json
+            if ($blob.sha -ne $asset.Blob -or $blob.encoding -ne 'base64') { throw 'Unexpected blob response.' }
+            $file = Join-Path $build $asset.Name
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($blob.content))
+            if ((Get-FileHash $file).Hash -ne $asset.SHA) { throw "Hash mismatch for $($asset.Name)." }
+          }
+
+          $signer = "$env:RUNNER_TEMP/ZXPSignCmd.exe"
+          Invoke-WebRequest 'https://raw.githubusercontent.com/Adobe-CEP/CEP-Resources/ab5e4e3e53a42fad08e1225a22a991bb1ffe73f6/ZXPSignCMD/4.1.3/x64/ZXPSignCmd.exe' -OutFile $signer
+          if ((Get-FileHash $signer).Hash -ne 'FFC2223167225CE61D024EB463FC5AD1A1BE16133F99EF334A646F7311916C98') { throw 'Adobe signer hash mismatch.' }
+          & $signer -verify "$build/AE-Tools-2.8.zxp" -certinfo
+          if ($LASTEXITCODE -ne 0) { throw 'ZXP verification failed.' }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory("$build/AE-Tools-2.8.zxp", "$build/signed")
+          function Compare-Payload($expected, $actual, $additional) {
+            $expectedFiles = @(Get-ChildItem $expected -Recurse -File -Force)
+            $actualFiles = @(Get-ChildItem $actual -Recurse -File -Force)
+            if ($actualFiles.Count -ne ($expectedFiles.Count + $additional)) { throw "Unexpected file count under $actual." }
+            foreach ($file in $expectedFiles) {
+              $relative = [IO.Path]::GetRelativePath($expected, $file.FullName)
+              if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash (Join-Path $actual $relative)).Hash) { throw "File differs: $relative." }
             }
           }
-          @('AE-Tools-1.1-Setup.exe','AE-Tools-1.1.zxp') | ForEach-Object { "$((Get-FileHash "build/$_").Hash.ToLower())  $_" } | Set-Content -Encoding ascii build/SHA256SUMS.txt
-          gh release create v1.1 build/AE-Tools-1.1-Setup.exe build/AE-Tools-1.1.zxp build/SHA256SUMS.txt --target $env:GITHUB_SHA --prerelease --title 'AE Tools 1.1 · Text Motion Preview' --notes-file installer/NOTES.md
+          Compare-Payload "$build/panel" "$build/signed" 2
+          node -e "const b=require('./tools/build'); b.checkES3(require('fs').readFileSync('build/signed/host.jsx','utf8'),'signed/host.jsx')"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged host syntax check failed.' }
+
+          $old = "$env:RUNNER_TEMP/AE-Tools-1.1-Setup.exe"
+          gh release download v1.1 --pattern AE-Tools-1.1-Setup.exe --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $old).Hash -ne 'b79694e416aa111094fd4a1d50543620edb4521a8345ab90c9ce105b679057fd') { throw '1.1 upgrade fixture mismatch.' }
+          $dir = "$env:APPDATA/Adobe/CEP/extensions/com.nasaat.aetools.panel"
+          if (Test-Path $dir) { throw 'Expected a clean runner for the upgrade test.' }
+          foreach ($setup in @($old, "$build/AE-Tools-2.8-Setup.exe", "$build/AE-Tools-2.8-Setup.exe")) {
+            $result = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw "Installer exited with code $($result.ExitCode)." }
+            if ($setup -eq $old) {
+              if (!(Test-Path "$dir/aetools-install.id")) { throw 'Could not establish the 1.1 upgrade fixture.' }
+            } else {
+              Compare-Payload "$build/signed" $dir 0
+            }
+          }
+          $assets | ForEach-Object { "$($_.SHA)  $($_.Name)" } | Set-Content -Encoding ascii "$build/SHA256SUMS.txt"
+          gh release create v2.8 "$build/AE-Tools-2.8-Setup.exe" "$build/AE-Tools-2.8.zxp" "$build/SHA256SUMS.txt" --target $env:GITHUB_SHA --prerelease --title 'AE Tools 2.8 Preview' --notes-file installer/NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.nasaat.aetools" ExtensionBundleVersion="1.1.0" ExtensionBundleName="AE Tools" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <ExtensionList><Extension Id="com.nasaat.aetools.panel" Version="1.1.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.nasaat.aetools" ExtensionBundleVersion="2.8.0" ExtensionBundleName="AE Tools" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExtensionList><Extension Id="com.nasaat.aetools.panel" Version="2.8.0"/><Extension Id="com.nasaat.aetools.settings" Version="2.8.0"/></ExtensionList>
   <ExecutionEnvironment>
     <HostList><Host Name="AEFT" Version="[25.0,27.99]"/></HostList>
     <LocaleList><Locale Code="All"/></LocaleList>
@@ -10,8 +10,17 @@
     <Resources><MainPath>./index.html</MainPath><ScriptPath>./host.jsx</ScriptPath></Resources>
     <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
     <UI><Type>Panel</Type><Menu>AE Tools</Menu><Geometry>
-      <Size><Width>380</Width><Height>560</Height></Size>
-      <MinSize><Width>210</Width><Height>160</Height></MinSize>
+      <Size><Height>560</Height><Width>380</Width></Size>
+      <MinSize><Height>160</Height><Width>210</Width></MinSize>
+    </Geometry></UI>
+  </DispatchInfo></Extension>
+  <Extension Id="com.nasaat.aetools.settings"><DispatchInfo>
+    <Resources><MainPath>./settings.html</MainPath></Resources>
+    <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
+    <UI><Type>Panel</Type><Menu>AE Tools Settings</Menu><Geometry>
+      <Size><Height>650</Height><Width>780</Width></Size>
+      <MaxSize><Height>2000</Height><Width>2400</Width></MaxSize>
+      <MinSize><Height>310</Height><Width>340</Width></MinSize>
     </Geometry></UI>
   </DispatchInfo></Extension></DispatchInfoList>
 </ExtensionManifest>

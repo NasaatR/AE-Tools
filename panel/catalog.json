@@ -4,7 +4,7 @@
     "title": "Move anchor",
     "category": "Layers",
     "icon": "scan",
-    "help": "Place anchors inside each layer’s source bounds. Static 2D transforms only.",
+    "help": "Place anchors inside each layer’s source bounds. 2D layers with static anchor, scale and rotation. Position can have keys or separated dimensions.",
     "params": [
       {
         "key": "point",
@@ -26,17 +26,52 @@
     ]
   },
   {
+    "id": "align",
+    "title": "Align layers",
+    "category": "Layers",
+    "icon": "crosshair",
+    "help": "Align visual bounds to the composition or the selected layers. The center button aligns both axes. Edge and axis buttons leave the other axis alone.",
+    "params": [
+      {
+        "key": "reference",
+        "title": "Align to",
+        "choices": [
+          "Composition",
+          "Selection"
+        ],
+        "default": 0
+      },
+      {
+        "key": "operation",
+        "title": "Alignment",
+        "choices": [
+          "Center layers",
+          "Align left",
+          "Center horizontally",
+          "Align right",
+          "Align top",
+          "Center vertically",
+          "Align bottom"
+        ],
+        "default": 0
+      }
+    ]
+  },
+  {
     "id": "parent",
     "title": "Parent to null",
     "category": "Layers",
-    "icon": "group",
-    "help": "Parent static, unparented 2D layers to a new controller.",
+    "icon": "null-object",
+    "help": "Place a green null immediately above the top selected layer, spanning the earliest in point through the latest out point.",
     "params": [
       {
         "key": "mode",
         "title": "Controllers",
         "type": "choice",
-        "choices": ["One for selection", "One per layer"],
+        "choices": [
+          "One for selection",
+          "One per layer"
+        ],
         "default": 0
       }
     ]
@@ -45,78 +80,126 @@
     "id": "trimKeys",
     "title": "Trim to keys",
     "category": "Timeline",
-    "icon": "key-round",
-    "help": "Trim each layer to its selected keyed properties, keeping the last keyed frame."
+    "icon": "diamond-minus",
+    "help": "Trim each layer to its animation keys across layer properties, keeping the last keyed frame."
   },
   {
     "id": "trimBelow",
     "title": "Trim to layer below",
     "category": "Timeline",
-    "icon": "scissors",
-    "help": "Trim each selected layer to its overlap with the layer directly underneath."
+    "icon": "trim-below",
+    "help": "Match both timeline edges to the layer directly below. Choose Overlap only in Tool options to trim without extending.",
+    "params": [
+      {
+        "key": "range",
+        "title": "Range",
+        "type": "choice",
+        "choices": [
+          "Match both edges",
+          "Overlap only"
+        ],
+        "default": 0
+      }
+    ]
   },
   {
     "id": "workArea",
     "title": "Set work area",
     "category": "Timeline",
-    "icon": "between-horizontal-start",
+    "icon": "panel-top-dashed",
     "help": "Set the work area to the combined span of the selected layers."
   },
   {
     "id": "sequence",
     "title": "Sequence layers",
     "category": "Timeline",
-    "icon": "list-ordered",
-    "help": "Place layers end to end in timeline order, starting at the top selection’s in point."
+    "icon": "list-start",
+    "help": "Arrange selected layers back to back in timeline order. The top selected layer stays in place. Each following layer begins when the previous one ends."
   },
   {
     "id": "sourceComp",
     "title": "Source precomp",
     "category": "Compositions",
-    "icon": "frame",
-    "help": "Wrap one video layer in a composition matching its interpreted source size, pixel aspect, FPS and duration."
+    "icon": "layers-2",
+    "help": "Wrap selected sources individually, keeping Time Remap on the timeline layer. Generated layers use native precompose. A selected camera or light moves inside with the whole selection.",
+    "params": [
+      {
+        "key": "label",
+        "title": "Precomp label",
+        "type": "choice",
+        "choices": [
+          "Composition default",
+          "Keep layer label",
+          "Slot 1",
+          "Slot 2",
+          "Slot 3",
+          "Slot 4",
+          "Slot 5",
+          "Slot 6",
+          "Slot 7",
+          "Slot 8",
+          "Slot 9",
+          "Slot 10",
+          "Slot 11",
+          "Slot 12",
+          "Slot 13",
+          "Slot 14",
+          "Slot 15",
+          "Slot 16"
+        ],
+        "default": 0
+      }
+    ]
   },
   {
     "id": "trimComp",
     "title": "Trim comp to work area",
     "category": "Compositions",
     "icon": "crop",
-    "help": "Run the native English AE command on the active composition. This changes the comp for all its uses."
+    "help": "Run the native AE work-area trim command on the active composition. This changes the comp for all its uses."
   },
   {
     "id": "folders",
     "title": "Create project folders",
     "category": "Project",
     "icon": "folders",
-    "help": "Create or reuse Comps, Footage, Graphics and Audio at the project root."
+    "help": "Create the numbered Render, Comps and Bin hierarchy with Pre Comps, Video, Audio and Stills subfolders."
   },
   {
     "id": "sortItems",
-    "title": "Sort selected items",
+    "title": "Sort project root",
     "category": "Project",
     "icon": "folder-input",
-    "help": "Move selected Project items into root folders by media type. Folder selections are refused."
+    "help": "File loose items and move extra top-level folders, including Solids, into 07 BIN with their contents intact."
   },
   {
     "id": "textMoveIn",
     "title": "Text move in",
     "category": "Animation",
-    "icon": "arrow-up",
-    "help": "Travel and fade into place. The final unit settles at Move IN END. Edit travel on the applied layer in Effect Controls. Preset 01 uses positive Y, 02 negative Y; each pairs direction with its reference order.",
+    "icon": "type-in",
+    "help": "Move and fade by line or word. A duration of 0 uses two seconds at the composition frame rate. Edit applied motion from Manage animations.",
     "params": [
       {
         "key": "unit",
         "title": "Animate by",
         "type": "choice",
-        "choices": ["Lines", "Words"],
+        "choices": [
+          "Lines",
+          "Words"
+        ],
         "default": 0
       },
       {
         "key": "variant",
         "title": "Motion preset",
         "type": "choice",
-        "choices": ["01 · From below", "02 · From above"],
-        "default": 0
+        "choices": [
+          "From below",
+          "From above",
+          "From left",
+          "From right"
+        ],
+        "default": 2
       },
       {
         "key": "travel",
@@ -130,9 +213,9 @@
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
-        "min": 1,
+        "min": 0,
         "max": 600,
-        "default": 30
+        "default": 0
       },
       {
         "key": "delay",
@@ -141,6 +224,34 @@
         "min": 0,
         "max": 100,
         "default": 10
+      },
+      {
+        "key": "motion",
+        "title": "Movement on new layers",
+        "choices": [
+          "Opacity only",
+          "Opacity + travel"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelUnit",
+        "title": "Distance unit",
+        "choices": [
+          "Pixels",
+          "Composition %"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelPercent",
+        "title": "Travel (% of composition)",
+        "min": 0,
+        "max": 100,
+        "default": 5,
+        "creationOnly": true
       }
     ]
   },
@@ -148,22 +259,30 @@
     "id": "textMoveOut",
     "title": "Text move out",
     "category": "Animation",
-    "icon": "arrow-down",
-    "help": "Travel and fade away between Move OUT START and Move OUT END. Edit travel on the applied layer in Effect Controls. Preset 01 uses positive Y, 02 negative Y; each pairs direction with its reference order.",
+    "icon": "type-out",
+    "help": "Move and fade by line or word. A duration of 0 uses two seconds at the composition frame rate. Edit applied motion from Manage animations.",
     "params": [
       {
         "key": "unit",
         "title": "Animate by",
         "type": "choice",
-        "choices": ["Lines", "Words"],
+        "choices": [
+          "Lines",
+          "Words"
+        ],
         "default": 0
       },
       {
         "key": "variant",
         "title": "Motion preset",
         "type": "choice",
-        "choices": ["01 · To bottom", "02 · To top"],
-        "default": 0
+        "choices": [
+          "To bottom",
+          "To top",
+          "To left",
+          "To right"
+        ],
+        "default": 2
       },
       {
         "key": "travel",
@@ -177,9 +296,9 @@
         "key": "frames",
         "title": "Duration (frames)",
         "type": "number",
-        "min": 1,
+        "min": 0,
         "max": 600,
-        "default": 30
+        "default": 0
       },
       {
         "key": "delay",
@@ -188,15 +307,43 @@
         "min": 0,
         "max": 100,
         "default": 10
+      },
+      {
+        "key": "motion",
+        "title": "Movement on new layers",
+        "choices": [
+          "Opacity only",
+          "Opacity + travel"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelUnit",
+        "title": "Distance unit",
+        "choices": [
+          "Pixels",
+          "Composition %"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelPercent",
+        "title": "Travel (% of composition)",
+        "min": 0,
+        "max": 100,
+        "default": 5,
+        "creationOnly": true
       }
     ]
   },
   {
     "id": "textReveal",
-    "title": "Marker text reveal",
+    "title": "Reveal text by character",
     "category": "Animation",
-    "icon": "baseline",
-    "help": "Reveal characters from layer start to IN END. Move the marker to retime. Optional exit uses OUT START and OUT END.",
+    "icon": "text-cursor-input",
+    "help": "Reveal characters in reading order by changing their opacity. The reveal finishes at the In marker. Enable Reverse reveal for an exit starting at Out.",
     "params": [
       {
         "key": "frames",
@@ -210,7 +357,10 @@
         "key": "exit",
         "title": "Exit animation",
         "type": "choice",
-        "choices": ["Off", "Reverse reveal"],
+        "choices": [
+          "Off",
+          "Reverse reveal"
+        ],
         "default": 0
       },
       {
@@ -222,5 +372,404 @@
         "default": 12
       }
     ]
+  },
+  {
+    "id": "trimAbove",
+    "title": "Trim to layer above",
+    "icon": "trim-above",
+    "category": "Timeline",
+    "help": "Match both timeline edges to the layer directly above. Choose Overlap only in Tool options to trim without extending.",
+    "params": [
+      {
+        "key": "range",
+        "title": "Range",
+        "type": "choice",
+        "choices": [
+          "Match both edges",
+          "Overlap only"
+        ],
+        "default": 0
+      }
+    ]
+  },
+  {
+    "id": "textMoveBoth",
+    "title": "Text move in + out",
+    "category": "Animation",
+    "icon": "type-both",
+    "help": "Apply a paired entry and reverse exit to selected text. Automatic timing fits short layers. A duration of 0 uses two seconds per phase.",
+    "params": [
+      {
+        "key": "unit",
+        "title": "Animate by",
+        "type": "choice",
+        "choices": [
+          "Lines",
+          "Words"
+        ],
+        "default": 0
+      },
+      {
+        "key": "variant",
+        "title": "Motion preset",
+        "type": "choice",
+        "choices": [
+          "Up → Down",
+          "Down → Up",
+          "Right → Left",
+          "Left → Right"
+        ],
+        "default": 2
+      },
+      {
+        "key": "travel",
+        "title": "Travel (px)",
+        "type": "number",
+        "min": 0,
+        "max": 1200,
+        "default": 24
+      },
+      {
+        "key": "frames",
+        "title": "Duration (frames)",
+        "type": "number",
+        "min": 0,
+        "max": 600,
+        "default": 0
+      },
+      {
+        "key": "delay",
+        "title": "Stagger (% of unit duration)",
+        "type": "number",
+        "min": 0,
+        "max": 100,
+        "default": 10
+      },
+      {
+        "key": "motion",
+        "title": "Movement on new layers",
+        "choices": [
+          "Opacity only",
+          "Opacity + travel"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelUnit",
+        "title": "Distance unit",
+        "choices": [
+          "Pixels",
+          "Composition %"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelPercent",
+        "title": "Travel (% of composition)",
+        "min": 0,
+        "max": 100,
+        "default": 5,
+        "creationOnly": true
+      }
+    ]
+  },
+  {
+    "id": "textMotion",
+    "title": "Manage animations",
+    "category": "Animation",
+    "icon": "sliders-horizontal",
+    "help": "Inspect, edit or remove AE Tools animations on the current timeline selection.",
+    "params": [
+      {
+        "key": "action",
+        "title": "Action",
+        "choices": [
+          "Apply or replace",
+          "Remove"
+        ],
+        "default": 0
+      },
+      {
+        "key": "scope",
+        "title": "Phase",
+        "choices": [
+          "In",
+          "Out",
+          "In + Out"
+        ],
+        "default": 0
+      },
+      {
+        "key": "unit",
+        "title": "Animate by",
+        "type": "choice",
+        "choices": [
+          "Lines",
+          "Words"
+        ],
+        "default": 0
+      },
+      {
+        "key": "variant",
+        "title": "Motion preset",
+        "type": "choice",
+        "choices": [
+          "Up → Down",
+          "Down → Up",
+          "Right → Left",
+          "Left → Right"
+        ],
+        "default": 0
+      },
+      {
+        "key": "travel",
+        "title": "Travel (px)",
+        "type": "number",
+        "min": 0,
+        "max": 32000,
+        "default": 24
+      },
+      {
+        "key": "frames",
+        "title": "Duration (frames)",
+        "type": "number",
+        "min": 0,
+        "max": 600,
+        "default": 0
+      },
+      {
+        "key": "delay",
+        "title": "Stagger (% of unit duration)",
+        "type": "number",
+        "min": 0,
+        "max": 100,
+        "default": 10
+      }
+    ]
+  },
+  {
+    "id": "removeMotion",
+    "title": "Remove animations",
+    "category": "Animation",
+    "icon": "eraser",
+    "help": "Clear AE Tools animation from selected layers. Choose a family and phase here to change the one-click action.",
+    "params": [
+      {
+        "key": "family",
+        "title": "Animation",
+        "choices": [
+          "All animations",
+          "Text Move",
+          "Auto Fader",
+          "Character Reveal"
+        ],
+        "default": 0
+      },
+      {
+        "key": "phase",
+        "title": "Remove phase",
+        "choices": [
+          "In",
+          "Out",
+          "In + Out"
+        ],
+        "default": 2
+      }
+    ]
+  },
+  {
+    "id": "autoFader",
+    "title": "Auto Fader",
+    "category": "Animation",
+    "icon": "blend",
+    "help": "Add a procedural fade with editable In and Out markers. Adjust timing, easing and optional directional movement in Effect Controls.",
+    "params": [
+      {
+        "key": "phases",
+        "title": "Enabled phases",
+        "choices": [
+          "In + Out",
+          "In only",
+          "Out only"
+        ],
+        "default": 0
+      },
+      {
+        "key": "inTime",
+        "title": "In duration (s)",
+        "min": 1,
+        "max": 600,
+        "default": 20,
+        "displayScale": 10
+      },
+      {
+        "key": "outTime",
+        "title": "Out duration (s)",
+        "min": 1,
+        "max": 600,
+        "default": 20,
+        "displayScale": 10
+      },
+      {
+        "key": "ease",
+        "title": "Ease (%)",
+        "min": 0,
+        "max": 100,
+        "default": 100
+      },
+      {
+        "key": "motion",
+        "title": "Directional movement",
+        "choices": [
+          "Off",
+          "On"
+        ],
+        "default": 0
+      },
+      {
+        "key": "side",
+        "title": "Entry from / exit to",
+        "choices": [
+          "Bottom",
+          "Top",
+          "Left",
+          "Right"
+        ],
+        "default": 0
+      },
+      {
+        "key": "travel",
+        "title": "Travel (px)",
+        "min": 0,
+        "max": 2000,
+        "default": 75
+      },
+      {
+        "key": "travelUnit",
+        "title": "Distance unit",
+        "choices": [
+          "Pixels",
+          "Composition %"
+        ],
+        "default": 1,
+        "creationOnly": true
+      },
+      {
+        "key": "travelPercent",
+        "title": "Travel (% of composition)",
+        "min": 0,
+        "max": 100,
+        "default": 5,
+        "creationOnly": true
+      }
+    ]
+  },
+  {
+    "id": "transitionShifter",
+    "title": "Transition Shifter",
+    "category": "Timeline",
+    "icon": "list-end",
+    "help": "Shift an In or Out transition or just its marker. Stagger layers or transitions, or align them to the playhead. Hold Shift on an arrow for five times the frame step.",
+    "params": [
+      {
+        "key": "mode",
+        "title": "Action",
+        "choices": [
+          "Shift",
+          "Stagger",
+          "Align"
+        ],
+        "default": 0
+      },
+      {
+        "key": "shiftTarget",
+        "title": "Shift target",
+        "choices": [
+          "In transition",
+          "Out transition",
+          "In marker",
+          "Out marker"
+        ],
+        "default": 0
+      },
+      {
+        "key": "staggerTarget",
+        "title": "Stagger target",
+        "choices": [
+          "Layers",
+          "In transitions",
+          "Out transitions"
+        ],
+        "default": 0
+      },
+      {
+        "key": "alignTarget",
+        "title": "Align target",
+        "choices": [
+          "In transition start",
+          "In transition end",
+          "In marker",
+          "Out transition start",
+          "Out transition end",
+          "Out marker"
+        ],
+        "default": 0
+      },
+      {
+        "key": "order",
+        "title": "Layer order",
+        "choices": [
+          "Ascending",
+          "Descending",
+          "Random",
+          "Selection order"
+        ],
+        "default": 0
+      },
+      {
+        "key": "frames",
+        "title": "Frame step",
+        "min": 1,
+        "max": 10000,
+        "default": 1
+      },
+      {
+        "key": "later",
+        "title": "Direction",
+        "choices": [
+          "Earlier",
+          "Later"
+        ],
+        "default": 0
+      }
+    ]
+  },
+  {
+    "id": "saveLayers",
+    "title": "Save selected layers",
+    "category": "Saved buttons",
+    "icon": "bookmark-plus",
+    "help": "Save the selected layers as a reusable button in this project. Select any parents and mattes needed by the group.",
+    "params": [
+      {
+        "key": "adapt",
+        "title": "Insert saved layers",
+        "choices": [
+          "Keep original size",
+          "Adapt to composition"
+        ],
+        "default": 1,
+        "creationOnly": true
+      }
+    ]
+  },
+  {
+    "id": "saveEffects",
+    "title": "Save selected effects",
+    "category": "Saved buttons",
+    "icon": "list-plus",
+    "help": "Select effect headings or their properties on one layer. Save them as a button, then click it to apply them to selected layers."
   }
 ]

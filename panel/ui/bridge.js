@@ -1,13 +1,14 @@
 /* Only an allowlisted command ID and validated integers cross into JSX. */
 window.AEBridge = (() => {
   const runtime = window.__adobe_cep__;
-  const ids = new Set(["ping", ...window.CATALOG.map((t) => t.id)]);
-  async function run(id, args = []) {
+  const ids = new Set(["compositionInfo","savedButtonList","recallSaved","ping", "animationSelection", "inspectMotion", "inspectAnimations", "editFader", "editReveal", ...window.CATALOG.map((t) => t.id)]);
+  async function run(id, args = [], scope = "") {
     if (!runtime)
       throw Error("Open AE Tools in After Effects to run this command.");
     if (!ids.has(id) || !args.every((x) => Number.isSafeInteger(x) && x >= 0))
       throw Error("Invalid command or parameter.");
-    const payload = "AETools.run('" + id + "','" + args.join(",") + "')";
+    if (scope && !/^\d+:\d+(,\d+)*:\d+$/.test(scope)) throw Error("Invalid selection.");
+    const payload = "AETools.run('" + id + "','" + args.join(",") + "','" + scope + "')";
     return new Promise((resolve, reject) => {
       runtime.evalScript(payload, (raw) => {
         try {

@@ -1,0 +1,170 @@
+// Only the dock commits preferences. The Settings panel sends a versioned edit
+// and keeps subsequent local input until the previous save is acknowledged.
+const SettingsWindow = (() => {
+  const mainId="com.nasaat.aetools.panel", childId="com.nasaat.aetools.settings";
+  const eventName="com.nasaat.aetools.preferences.1", cep=window.__adobe_cep__;
+  const child=cep?.getExtensionId?.()===childId || (location.search==="?view=settings" || location.pathname.endsWith("/settings.html"));
+  let popup, route="settings", sent=null, edits=0, ready=false, revision=0, active=false;
+  let closing=false, discardOffered=false, helloTimer, closeTimer;
+  let launch=0, displayedLaunch=-1;
+  let closed=false;
+  function acknowledgeClose() {
+    if (closed) return;
+    closed=true;
+    clearInterval(helloTimer);
+    if(closeTimer)clearTimeout(closeTimer);
+    closing=true;
+    setTimeout(finishClose,0);
+  }
+  function finishClose() { if (cep?.closeExtension) cep.closeExtension(); else window.close(); }
+  let changed=()=>{}, show=()=>{}, report=()=>{};
+  let confirmedIcons="", acknowledgedIcons={};
+  let transfer=0;
+  const partial=new Map(),chunkSize=12000;
+  function nativeEvent(data){
+    cep.dispatchEvent({type:eventName,scope:"APPLICATION",appId:"AEFT",extensionId:child?childId:mainId,data});
+  }
+  function send(msg) {
+    if (cep?.dispatchEvent) {
+      const from=child?childId:mainId, raw=JSON.stringify({...msg,from});
+      if(raw.length<=chunkSize){nativeEvent(raw);return;}
+      const token=++transfer, count=Math.ceil(raw.length/chunkSize);
+      for(let i=0;i<count;i++)nativeEvent(JSON.stringify({from,kind:"part",token,i,count,text:raw.slice(i*chunkSize,(i+1)*chunkSize)}));
+    } else (child?window.opener:popup)?.postMessage({channel:eventName,...msg},"*");
+  }
+  function unpack(m){
+    if(m.kind!=="part")return m;
+    if(!Number.isSafeInteger(m.token) || !Number.isInteger(m.count) || m.count<1 || m.count>48 ||
+       !Number.isInteger(m.i) || m.i<0 || m.i>=m.count || typeof m.text!=="string" || m.text.length>chunkSize)return;
+    let packet=partial.get(m.token);
+    if(!packet){
+      if(partial.size>=8)partial.delete(partial.keys().next().value);
+      packet={parts:new Array(m.count),received:0};partial.set(m.token,packet);
+    }
+    if(packet.parts.length!==m.count || packet.parts[m.i]!==undefined)return;
+    packet.parts[m.i]=m.text;
+    if(++packet.received!==m.count)return;
+    partial.delete(m.token);
+    const out=JSON.parse(packet.parts.join(""));return out.from===m.from?out:null;
+  }
+  function snapshot(extra={}) {
+    const state={...ToolState.data};
+    if(extra.ack)delete state.iconOverrides;
+    send({kind:"state",state,buttons:!extra.ack && window.DockIconsForSettings?.saved || undefined,...extra});
+  }
+  function flush() {
+    if (sent || !ready || !edits) return;
+    const state={...ToolState.data},icons=state.iconOverrides || {};
+    sent={seq:edits,base:revision,icons:{...icons}};
+    if(JSON.stringify(icons)===confirmedIcons)delete state.iconOverrides;
+    send({kind:"edit",seq:sent.seq,base:revision,state});
+  }
+  function receive(m) {
+    if (closed || !m || typeof m!=="object") return;
+    if (!child) {
+      if (m.kind==="hello") { active=true; snapshot({route,launch}); }
+      if (m.kind==="listening") {
+        active=true;
+        if (m.revision!==ToolState.data.revision) { active=false; snapshot({notify:true}); }
+      }
+      if (m.kind==="edit") {
+        if (m.base!==ToolState.data.revision) { snapshot({reject:"The dock changed. Reopen Settings to load its current values."}); return; }
+        const before=JSON.parse(JSON.stringify(ToolState.data));
+        ToolState.adopt({iconOverrides:ToolState.data.iconOverrides,...m.state,revision:m.base});
+        const error=ToolState.save();
+        if (error) { ToolState.adopt(before); snapshot({reject:error}); return; }
+        const next=ToolState.data;
+        const rebuild=before.appearance?.iconStyle!==next.appearance?.iconStyle || ["order","hidden","favorites","wide","params","iconOverrides","buttonColors","buttonNames"].some(k=>JSON.stringify(before[k])!==JSON.stringify(next[k]));
+        changed(rebuild); snapshot({ack:m.seq});
+      }
+      return;
+    }
+    if (m.kind!=="state" || !m.state) return;
+    if (m.notify && !closing) send({kind:"listening",revision:m.state.revision});
+    if (ready && m.route && displayedLaunch===m.launch && revision===m.state.revision && !m.ack && !m.reject) return;
+    if (m.reject) { ready=false; closing=false; discardOffered=false; clearTimeout(closeTimer); sent=null; report(m.reject); return; }
+    if (sent && m.ack!==sent.seq) return;
+    clearInterval(helloTimer);
+    acknowledgedIcons=m.state.iconOverrides || sent?.icons || acknowledgedIcons;
+    confirmedIcons=JSON.stringify(acknowledgedIcons);
+    const pending=sent && edits>sent.seq;
+    if (sent && !pending) edits=0;
+    sent=null; revision=m.state.revision; ready=true;
+    if (!pending) {
+      if(Array.isArray(m.buttons))window.DockIconsForSettings?.setSaved(m.buttons);
+      ToolState.adopt({iconOverrides:acknowledgedIcons,...m.state});
+      if (!m.ack) changed();
+      if (m.route && displayedLaunch!==m.launch) {
+        displayedLaunch=m.launch; show(m.route);
+      }
+      else if (!m.route && !m.ack) show("refresh");
+    }
+    flush();
+    if (closing && !sent && !edits) acknowledgeClose();
+  }
+  if (cep?.addEventListener) cep.addEventListener(eventName,e=>{
+    try {
+      const m=typeof e.data==="string"?JSON.parse(e.data):e.data;
+      if (m.from===(child?mainId:childId) && (!e.extensionId || e.extensionId===m.from)){
+        const message=unpack(m);if(message)setTimeout(()=>receive(message),0);
+      }
+    } catch (err) { report(err.message); }
+  });
+  else window.addEventListener("message",e=>{
+    if (e.source===(child?window.opener:popup) && e.data?.channel===eventName) receive(e.data);
+  });
+  return {
+    child,
+    get closing() { return closing; },
+    init(onChange,onShow,onError) {
+      changed=onChange; show=v=>{if (v!=="refresh") route=v;onShow(v);}; report=onError;
+      if (child) {
+        // Opening the dock from during a settings panel startup can synchronously
+        // re-enter AE while the dock is still opening this window.
+        let attempts=0;
+        function hello() {
+          if(ready || ++attempts>8) {
+            clearInterval(helloTimer);
+            if(!ready)report("Open the AE Tools dock, then click Settings to reconnect.");
+            return;
+          }
+          send({kind:"hello"});
+        }
+        window.addEventListener("pagehide",()=>{clearInterval(helloTimer);clearTimeout(closeTimer);closing=true;},{once:true});
+        helloTimer=setInterval(hello,350);hello();
+      }
+    },
+    save() {
+      if (child) { edits++; flush(); return ready?"":"Settings are waiting for the dock."; }
+      const error=ToolState.save();
+      // The OS close button can destroy a pane without a final message. Send
+      // at most one unacknowledged update to a window which is no longer open.
+      if (!error && active) { active=false; snapshot({notify:true}); }
+      return error;
+    },
+    open(view) {
+      route=view;launch++;
+      if (cep?.requestOpenExtension) cep.requestOpenExtension(childId,"");
+      else {
+        if (!popup || popup.closed) popup=window.open("index.html?view=settings","aeToolsSettings","popup,width=780,height=650,resizable=yes");
+        if (!popup) { report("Allow the settings window to open."); return; }
+        popup.focus();
+      }
+      // A warm window may already be listening. A cold window independently
+      // requests this same launch when its event listener becomes ready.
+      const requested=launch;
+      setTimeout(()=>{ if(requested===launch)snapshot({route,launch}); },0);
+    },
+    close() {
+      if (closing && !discardOffered) return;
+      if (!ready || (!edits && !sent) || discardOffered) { acknowledgeClose(); return; }
+      closing=true;flush();
+      closeTimer=setTimeout(()=>{
+        if(closing) {
+          discardOffered=true;
+          report("The dock has not confirmed the last change. Close again to discard pending edits.");
+        }
+      },1500);
+    }
+  };
+})();

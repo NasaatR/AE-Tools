@@ -1,4 +1,16 @@
-# Text motion · 1.1
+# Text motion
+
+**1.6** shares one Text Motion effect across both native animators. Each phase has its own travel, direction and stagger. Manage animations also handles Auto Fader and Character Reveal. The curve and reference comparison below still apply. When comparing, set travel and stagger in the grouped effect. Validate all four pairs in After Effects before recording visual acceptance.
+
+**1.5** permits inspection, removal or explicit rebuild of edited text animators. Repair identifies surviving phase information independently from expression integrity. The default Motion switch under Settings → Animation creates either opacity-only motion or the selected travel. The four reference variants and cubic remain unchanged.
+
+**1.4** adds a per-phase Side menu. All four entry and exit directions retain the same per-unit cubic and stagger. The four main-panel direction arrows set defaults for all three Move buttons. For a legacy rig, use Apply / replace to add a native dropdown. Remove text animation also removes an owned Marker Reveal and respects marker annotations and Auto Fader dependencies. Auto Fader uses the exact same authored cubic for whole-layer fades. The visual comparison against all four original FFX in AE remains pending.
+
+**1.3** defaults to two seconds measured from each layer edge, rounded by comp FPS. The Out selector reaches full influence on the last visible frame. A combined In + Out command fits automatic durations on short layers and can be managed from the main panel. New horizontal pairings mirror their travel on exit. In and Out remain independently editable, including vertical rigs from 1.1 and 1.2.
+
+In 1.2, new rigs use **In** at the end of the entry and **Out** at the start of the exit. The exit finishes on the last visible layer frame. Moving the layer out point retimes that endpoint. Existing 1.1 rigs keep their embedded expressions and marker names. The 1.1 comparison below remains the baseline. For a new rig, use the same frame numbers with the short marker names and set the OUT layer length before applying.
+
+## Version 1.1 baseline
 
 ## Reference intake
 
@@ -19,6 +31,23 @@ IN samples the live in point and its named end. The supplied OUT expressions use
 
 ## Host comparison for the receiving agent
 
-Use a disposable project. Put three visibly distinct lines of mixed-style text in a five-second layer, duplicate it for each reference and its AE Tools counterpart. On the original use the licensed toolbox as usual (or apply the FFX and establish the effect/marker it expects). Set the same physical offset, marker intervals, unit order and 10% delay on both. For OUT, compare matching normalized phase endpoints since the reference uses an exclusive out point. Compare position and opacity at 0%, 25%, the analytic midpoint above, 50%, 75% and 100%. Repeat with one line, word mode, paragraph soft wraps, RTL, zero travel, a shifted in point, 23.976/25/29.97/60 fps and multiple selected layers. Move one marker, change travel after application, Undo, save/reopen and toggle the relevant effect/animator. Record host version, expression engine, the exact observed difference and reference frames before changing the curve. Synthetic contract tests do not establish pixel-identical host output.
+Use a disposable six-second comp at 25 fps, display time starting at frame 0. Make a five-second point-text layer with three visibly distinct lines of mixed-style text and an in point at frame 12. Duplicate it into four FFX/AE Tools pairs. Keep matching transforms and turn off motion blur for the first comparison. Apply each FFX to its own selected layer using the licensed toolbox or Apply Animation Preset. Confirm that the preset's numbered effect is present and enabled and its expression selector runs. With a direct FFX application, add a layer marker with the exact comment `IN` or `OUT` at the frame below.
+
+On both sides, use Lines and 10% delay. Set AE Tools to 60 frames and 96 px travel. On the FFX, verify curve type 3, Random Start 0, and effective animator values of X = 0, Y = +96 px for 01 or −96 px for 02, and Opacity = 0% at full selector influence. Leave scale, rotation and tracking neutral. Confirm Style 1 for IN 01 and OUT 02 and Style 2 for IN 02 and OUT 01.
+
+| Phase | Reference timing | AE Tools timing | Shared inspection frames |
+|---|---|---|---|
+| IN | In at 12, `IN` marker at 72 | In at 12, Move IN END at 72 | 12, 27, 42, 57, 72 |
+| OUT | `OUT` marker at 77, exclusive out at 137 | Out at 138, Move OUT START at 77, Move OUT END at 137 | 77, 92, 107, 122, 136 |
+
+For OUT, extend the AE Tools layer through frame 137 before applying the command. That aligns both math endpoints at 137 while keeping the AE Tools endpoint visible to the renderer. At 137, check that the AE Tools text has faded to zero even though its layer is still active. Compare both layers at 136 as the last shared frame. Check the original preset again with both layers sharing the same exclusive out point if assessing export behavior, where the shipped endpoint conventions differ by one frame.
+
+Compare vertical displacement and opacity on the same frame with identical backgrounds. For the analytic check, a 60-frame phase with three rendered units gives each unit 50 frames and adds five frames per rank. The first moving unit reaches its parametric midpoint at frame 25.5625 on IN and 113.4375 on OUT. At that moment the expected hidden influence is about 24.125%. The nearest rendered frames are 26 and 113. At 96 px, selector differences below 0.34 percentage points correspond to about 0.33 px of travel under linear position scaling.
+
+Repeat with one line, word mode, paragraph soft wraps, RTL, zero travel, a shifted in point, 23.976/25/29.97/60 fps and multiple selected layers. Use the same phase length in frames within each pair and the same one-frame OUT alignment. Move one marker, change travel after application, Undo, save/reopen and toggle the relevant effect/animator. Record host version, expression engine, frame, unit, measured displacement/opacity and any expression error with paired reference frames before changing the curve.
+
+## Offline comparison of the supplied FFX
+
+A scalar evaluation of each embedded reference selector against the AE Tools selector covered 5,808 samples per preset at 23.976, 25, 29.97 and 60 fps, using 1, 3 and 8 simulated units, 10% delay and matched phase windows. The largest sampled absolute difference was 0.336335 percentage points of selector influence for each variant. The FFX solver uses five Newton steps and a `1e-3` tolerance on the x coordinate. AE Tools uses a safeguarded solver with twelve steps and a `1e-6` tolerance. The four variants use the same curve geometry and rank timing. Real AE layout, effect availability and rendered pixels remain unverified.
 
 [Adobe expression-selector example](https://helpx.adobe.com/after-effects/desktop/animating-text/text-animation-examples/examples-resources-text-animation.html) · [Text property match names](https://ae-scripting.docsforadobe.dev/matchnames/layer/textlayer/)

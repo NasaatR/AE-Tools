@@ -1,14 +1,255 @@
-# AE Tools · text motion preview 1.1
+# AE Tools · 2.8
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
 
+## GitHub integration
+
+Imported the full 2.8 source tree from the account B handoff. Its supplied 1.1 baseline matched the public commit byte-for-byte and was still the head of main at integration. The product source reproduces all 95 files in the original signed ZXP. The release workflow verifies the original installer and ZXP hashes before publication. The reference assets used for private comparisons remain in the handoff archive.
+
+## Account B 2.8 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
+
+The dock packs square tool footprints in either orientation. Auto-fit uses one side length for rows and columns. Fixed sizes wrap and scroll when needed. The former full-width flag promotes ordinary tools to larger squares. Oversized spatial controls keep the Comp/Sel text readable at small fixed sizes. The text direction pad is a square with four square actions. Align reference names remain visible with custom icons, fixed sizing and narrow docks. Existing settings and command IDs carry forward.
+
+Pending host commands release the current dock controls even after search, preferences or layout rebuilt the buttons. Align reuses transforms within the current operation across selected descendants. Root sorting evaluates composition dependencies only if loose compositions need classification. Whole-layer stagger checks the written start time and attempts batch recovery if AE rejects a write.
+
+83 automated tests passed and Chromium exercised 210–1000 px viewports, square hit areas, legacy wide tools, unequal saved dimensions, fixed and automatic sizing, custom reference overrides, pending-command recovery and detached settings. The 97 unpacked installer files matched the signed ZXP. The packaged JSX passed strict ES3 and the archived source rebuilt the payload. Actual AE 27/Windows installation and four-FFX playback remain pending.
+
+- `AE-Tools-2.8-Setup.exe` SHA-256 `76b3af67c38d6d062af5f956c1857dc17bd10023e5a0a7e4977dc790d886c7b8`
+- `AE-Tools-2.8.zxp` SHA-256 `e9a2764cfefbca2937bd0eeedcd75ddaba740bde1a90e87928b878232ae17f8d`
+- `host.jsx` SHA-256 `0cbb634bc374a1b3d09f1d94c82884aa86a5f156a98f8a20ec4ce912217a1a42`
+
+## Account B 2.7 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.6 source archive SHA-256 `cb53dda6627d3523e92fc6b8050bfa6f19f4b5c39d7ad1ee7b2ce1ab29834062`.
+
+The composition footer now reads an independent host command. A project-template listing or tile rendering error cannot mask a successful composition read. It uses comp frame duration, with a same-project / same-viewer fallback for temporary focus changes. Anchor no longer presents any of its nine actions as a selected toggle.
+
+Saved-button recalls adapt 2D root transforms to the destination dimensions by default, including previously saved buttons. Static items remain editable without a controller. A complex root can use a shared frame-fit null to preserve animation and internal relationships. Unrotated adjustment shapes compare path extents across both comps to avoid scaling a comp-responsive shape twice. Effects remain native copies. Different aspect ratios map X and Y independently. Set Save selected layers to Keep original size for pixel-exact insertion or for a 3D scene.
+
+New Text Move and Auto Fader creation defaults use 5% of the active comp width for horizontal travel or height for vertical travel. The host resolves the value on creation, keeping the existing FFX and editable pixel controls. An explicitly stored earlier pixel choice is preserved. Rebuilding from source reproduces the signed payload.
+
+81 automated checks passed. Chromium tests cover anchor action state, default/migrated units, saved buttons and independent metadata when listing templates fails. Simulated AE checks include UHD/portrait adjustment coverage, group placement, complex root parenting, viewer focus and four directions in four frame sizes. All 97 unpacked installer entries match the signed ZXP. ES3 gate passed on packaged host.jsx.
+
+Real Windows AE 27 acceptance remains open: switch compositions and viewer focus, paste a saved full-frame adjustment shape with a production effect at 720p and UHD, test both insert modes and Undo, then check Text In/Out and Auto Fader distance. Inherited four-FFX playback remains open.
+
+- `AE-Tools-2.7-Setup.exe` SHA-256 `70d548dd562618ce2ebc29793313714777d1cfa5ddca2b0d68cfbc83bbd73ec4`
+- `AE-Tools-2.7.zxp` SHA-256 `dbfc581d797d995d3a2f8341ca2e88451d118f64486807fd910b77fe4cd24d9d`
+- `host.jsx` SHA-256 `2f0b03d0438e55c8b2e3d116388a8dd298efd9dd4272631393bcd6514fe187e2`
+
+## Account B 2.6 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.5 source archive SHA-256 `83cfd1b014c09a1011d16f562bf35344638bfe6bc4b75c14b958ce93abca472e`.
+
+The footer follows the active composition. Anchor clears its visual choice after execution. New line icons cover Work Area, Source precomp and Transition Shifter. Source precomp stores its outputs in 02 COMPS/03 PRE COMPS. Anchor and Align preserve snapshots across a multi-layer write. Saved layers and effect sets use project-local template compositions in 07 BIN/AE Tools Buttons. Saved buttons use the existing icon editor. Native effect application uses the clipboard, preflights all destination layers and checks the appended effects. Project sorting excludes template references when calculating production composition depth.
+
+75 automated tests passed, including checks for internal parenting and mattes, multi-target effects, stale buttons, failure recovery, precomp folder placement and anchor rollback. Chromium checks passed, including composition metadata, anchor dispatch and reset, and editing a saved button in detached Settings. The signed payload and all 97 files unpacked from the Windows installer matched. Strict ES3 parsing used the extracted JSX. Installation and native AE 27 playback remain pending.
+
+Host acceptance: use a saved text/shape pair with parenting and a matte in a second composition at a nonzero playhead. Select two configured effects on one layer and apply the saved button to multiple target layers. Verify parameters and Undo with native and third-party effects. Reopen the project, verify button visibility, then switch projects. Check multi-layer Anchor and Align on animated separated dimensions. The previous AE 27 timing matrix and four-FFX playback comparison remain outstanding.
+
+- `AE-Tools-2.6-Setup.exe` SHA-256 `d5d1c43ac9602b9164ee8a0a65997ce02534c1d0211abee0b5ce5de8b32ef4bd`
+- `AE-Tools-2.6.zxp` SHA-256 `bfc1f5d2df7e974c76378a0103136952fc0cbd3c26b96bd1abe4b4c00886aed7`
+- `host.jsx` SHA-256 `4b0c57b1d86630d71cedcff48abf6d49e2f760595c81bcada8229d17da328f75`
+
+## Account B 2.5 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.4 archive SHA-256 `9038c42faaffbf1aff2aa243588c1ea5c097fa4c89d0ef9f9785675a64ff75c2`. The AE 27.0x78 report came from 2.3.0. Keep the Source precomp fix from 2.4.
+
+Parent creates the null with its intended duration, positions it above the selection and checks both timeline edges after positioning and parenting. Selected descendants keep a selected ancestor in grouped mode. Neighbor trim defaults to matching both original edges and offers the previous crop-only behavior in Tool options. No source-time sliding or automatic remap. An unavailable outside neighbor is reported in a mixed selection. Range writes read back the result; on failure the trim batch attempts to restore the prior edges. Work Area covers the visible selection in comp-local frames, stages legal start/duration writes, checks both properties and attempts recovery on mismatch. The time code now handles reversed edges in Parent, Trim to Keys, neighbor trims, Sequence, Work Area and whole-layer stagger. Anchor and Align accept reversed timing independently of their spatial limitations.
+
+71 automated tests passed, including six additional timing regressions that failed against the 2.4 build. Chromium panel checks passed at 210–925 px. Strict ES3 passed for the shipped JSX; the ZXP signature and its entries were checked and all 92 entries matched the unpacked EXE. The source archive was rebuilt and compared to the signed extension. Native Windows and AE 27 testing is pending. The supplied action log has no actual edge values, so it cannot confirm a specific native setter issue.
+
+Real-host acceptance: On a duplicate of the reported shot, compare both visible edges of a trimmed remapped layer with its controller at a nonzero playhead; repeat for a group and reverse stretch. Match a short layer to a longer neighbor, then switch to Overlap only. Set a single-frame work area near the end of a 23.976 or 29.97 composition, repeat the action and Undo. Check a source that cannot be extended. Four-reference FFX playback remains open.
+
+Research: AE scripting references for Layer, LayerCollection.addNull and CompItem.workAreaStart/workAreaDuration at ae-scripting.docsforadobe.dev. Adobe community reports describe start/duration setter interactions: https://community.adobe.com/bug-reports-528/workarea-start-point-1216493 and https://community.adobe.com/questions-529/workareastart-and-workareaduration-behaviour-in-extendscript-71626.
+
+- `AE-Tools-2.5-Setup.exe` SHA-256 `b3fd63da50d61543007fb1d8dc3c3c3954ba86f628165fbd7ce9f6f42826a3c4`
+- `AE-Tools-2.5.zxp` SHA-256 `892aeba0708758d13ac257cb199a05441ce74f61c05e4bf4ceee04240587686f`
+- `host.jsx` SHA-256 `d6f68ecd6ef94c985840ac76f853ef548acb5f3956b5f3239e518886ad983a93`
+
+## Account B 2.4 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.3 archive SHA-256 `48f4001d6e988973278d65b7fe5aea36fe21de03da2037c8ad896d5cc468a088`.
+
+The 2.3 preflight explicitly rejected Time Remap. Version 2.4 wraps the existing AV source without rebuilding the timeline layer or its remap property. The nested item uses the source clock. The outer layer keeps its original trims and start when replacing the source. Native precompose handles generated layers and values outside wrapper limits. Selecting a camera or light nests the entire selection in one composition. Cameras and lights no longer affect unselected outer layers. As with native precompose, expressions referencing a composition or neighboring layers can change context after moving attributes inside. Do not relink missing footage or disable a proxy during wrapping.
+
+The remap regression returned error on the released 2.3 source and passed on 2.4. All 65 automated tests and the Chromium interaction suite passed. Tests used a simulated AE object model. Source metadata, label modes, reverse stretch, retained remap keys/expression, still/audio sizing, native group selection and a simulated replacement failure were checked. The ZXP signature and entry digests passed. All 92 signed entries matched the extracted installer. The installed JSX passed strict ES3. A fresh build from the handoff reproduced the extension payload.
+
+Next real-host check on AE 27.0x78: duplicate a composition containing the reported retimed source. Compare the outer layer's Time Remap keys, interpolation and expression, layer bounds and rendered frames at the keys and between them before and after wrapping. Undo once. Also check a reversed source, a generated layer and a multi-layer selection. Native installation, this project and the four original FFX visual comparisons remain unverified here.
+
+- `AE-Tools-2.4-Setup.exe` SHA-256 `c0e1ca291dfd9c6baf45a207cba3c6339242d429849fba809b82f9fe6bd1248d`
+- `AE-Tools-2.4.zxp` SHA-256 `63b18f8f203eb5161a474ae39ed74b0b44eba83babf938deca3cbd806065e6c7`
+- `host.jsx` SHA-256 `32bf3bd7d63fa4191d0d5c59af4ea1c4cb80a7d694b6d4e0bdaf956f479a0959`
+
+## Account B 2.3 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.2 archive SHA-256 `d1da08207b51d264565ffa7c2fd4ced86bea2edc6c697bc1eb6882ea95afe944`.
+
+Settings → Icons displays all 20 tools and 25 individual controls as a visual canvas. Tile selection, suggestions, artwork search, drop-to-tile and independent ink/fill editing share stable preference IDs. The navigation uses square 16 px glyphs throughout. Default detached geometry is 780 × 650; narrower docks adapt without horizontal scrolling.
+
+61 automated tests and Chromium UI interactions passed, including canvas selection, tile drop, preserved settings and dimensions at 210, 340, 480 and 780 px. All 92 signed entries matched the extracted installer. ES3, ZXP signature and payload digests passed. A clean build from the archive reproduced the signed panel contents. Native AE 27 installation and earlier four-FFX comparisons remain open.
+
+- `AE-Tools-2.3-Setup.exe` SHA-256 `fc060d7f813e445de32f0ba84833d2dad3b3b0c7f182a10cab140ad07e7fa7f8`
+- `AE-Tools-2.3.zxp` SHA-256 `2cbc21da7b69706f49e45171448c364661d4d6203241f1f6e0aa872d24371c14`
+- `host.jsx` SHA-256 `1ad4fd7c09ce8e2651ba079522baee1ad8ca8bfe0fdbf251857f6c65e0243d0c`
+
+## Account B 2.2 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.1 archive SHA-256 `c0c084ac1257d76d33f5bbbe4d0154772e513ad04575daa58e07973a64501c3f`.
+
+Line is the factory style. Legacy Smoked falls back to Line and saved Frosted stays selected. The same settings key, extension IDs, imported art and action IDs carry forward. Each slot accepts a curated line variant, searchable built-in glyph/artwork or local image. Icon and button colors are independent and reset individually. Right-click honors the detached-settings preference. No After Effects scene or expression payload changed.
+
+61 automated tests and the Chromium interaction suite passed, including per-slot colors, the detached shortcut, migration, upload, recolor and restart. All 92 signed entries matched the extracted installer. Strict ES3 and the ZXP signature and digests passed. The archived source was rebuilt and compared to the signed payload. Native AE 27 installation and the earlier four-FFX comparison remain open.
+
+- `AE-Tools-2.2-Setup.exe` SHA-256 `f43a233f1939def0721b4745b847afcad57a920b44af6ab1cad05777703a8b4b`
+- `AE-Tools-2.2.zxp` SHA-256 `3b4a4ac39d74e67f838ada537af8a618a382a5f3517bf4581f7e6b7f542271f5`
+- `host.jsx` SHA-256 `1ad4fd7c09ce8e2651ba079522baee1ad8ca8bfe0fdbf251857f6c65e0243d0c`
+
+## Account B 2.1 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.0 archive SHA-256 `bbc581ea3ffe05a5231244455b10ed9e38694911430ead9d2e8a55a2011f2c64`.
+
+The dock now defaults to Frosted. Smoked and the original Line style are available in Settings → Icons. All twenty tools have dedicated generated artwork. Individual anchor positions, align commands and references, direction buttons and dock toolbar controls can be customized. Right-click opens the current slot. Images are normalized once and persist in the same versioned user preferences. Built-in choices and custom slot indicators are included in Copy settings. Image bytes and filenames stay local. Both artwork masters are in artwork/.
+
+61 automated tests and the Chromium interaction suite passed. Tests covered SVG upload, replacing a single button in an independent window, restart persistence, switching packs, isolated reset and chunked native event reconstruction. All 92 signed entries matched the extracted installer. The strict ES3 gate, package signature and digests passed. Rebuilding the full source archive reproduced the extension payload. Native AE 27 installation, Windows close timing and the four-reference FFX comparison remain open.
+
+- `AE-Tools-2.1-Setup.exe` SHA-256 `636ec8bb0a6c3cd1434682a63ccb2ae031c57d18bc93dfb62dc58c702df59f83`
+- `AE-Tools-2.1.zxp` SHA-256 `5d940f764f8b6142c8a595af0539c12f68fca86d5f15ee61d0b2bb65794033ba`
+- `host.jsx` SHA-256 `1ad4fd7c09ce8e2651ba079522baee1ad8ca8bfe0fdbf251857f6c65e0243d0c`
+
+## Account B 2.0 handoff
+
+Original account A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 1.9 source SHA-256 `924432965a6b144784a36c3f3581a6e54ab901e3584d2483fcbb28e2cf23dc94`. The supplied 1.9 settings export is the 2.0 factory profile. Its exact reference is in tests/fixtures/factory-profile-2.0.json. The extension IDs and the preferences storage schema remain stable. Existing saved appearance, layout and explicit tool settings take precedence. Fresh installs and scoped resets read the new defaults. Width and height can go down to 12 px so 16 px can be adjusted in both directions.
+
+The release passed 60 automated tests and the Chromium interaction suite. On a clean profile, Copy settings reproduced the reference with the new product version. Browser checks also covered update retention, scoped resets, Auto Fader travel and the three text presets. The ZXP signature and entry digests were verified. All 67 signed entries matched the extracted Windows installer. The final installed host passed the strict ES3 gate. Native Windows installation, the 1.9 Settings-close latency and four-reference visual comparison are still pending.
+
+- `AE-Tools-2.0-Setup.exe` SHA-256 `36c51c8f1242076846fff588002f0c79cb0aa661f97de80fca2ca617c6db37f3`
+- `AE-Tools-2.0.zxp` SHA-256 `673b4ba713062f5f6011a721d67a399e66ea961ea557da37b25994d17c95c8b7`
+- `host.jsx` SHA-256 `1ad4fd7c09ce8e2651ba079522baee1ad8ca8bfe0fdbf251857f6c65e0243d0c`
+
+## Account B 1.9 handoff
+
+Original Account A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 1.8 source archive SHA-256 `f4d5f4289b92af71831d7e772d9748e715cfe2cfe933fa70f3fc353aff9cc29b`.
+
+The owner observed intermittent delays on closing the native Windows dialog, a flash on the internal close and a delayed Layout launch. Layout, Manage and Transition Shifter now run as in-dock views. Detached Settings uses its existing extension ID with CEP Panel presentation, loads no JSX and can float or dock. Appearance can also open Settings inside the dock. Closed windows stop receiving preference broadcasts after one unacknowledged update. Tab and choice selection uses a filled surface. Animation defaults group timing and movement and hide irrelevant motion settings.
+
+Transition Shifter implements frame-based Shift, Stagger and Align. See README for marker names, active layer edges, fractional FPS and ordering. The suite covers legacy paired exit markers, metadata, current Auto Fader offsets, mixed layer types, descending, random and selection order, collision preflight, single Undo and recovery after a failed write. The tool was implemented independently using the owner's screenshots and the public feature descriptions at https://misterhorse.com/transition-shifter.
+
+Checks: 60 automated tests and the Chromium UI suite passed. The release's strict ES3 parse, package XML signature, entry digests and all 67 installer entries were verified. Rebuilding the archived sources reproduced the unsigned panel payload. Windows installation, native Settings closing latency/flicker, click order on an actual AE selection and playback with third-party presets still need AE 27. The four original FFX reference renders remain pending.
+
+- `AE-Tools-1.9-Setup.exe` SHA-256 `3d92d468c53c45d43a188fd661179a45b7bb85dc90f0fce306b0d4fe900dc4e1`
+- `AE-Tools-1.9.zxp` SHA-256 `b53bfe61b5ba1d5b6c8dd7c0eae9fae8f4e2e44e51d4d591b927f5cd1d612ed0`
+- `host.jsx` SHA-256 `b9c21a345222c6a8a36843eeadaa62c79656a759d1a962b34949b37289c4f877`
+
+## Account B 1.8 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 1.7 source SHA-256 `924bc55666dcaf7d4245978200948e800699d61bd1861944084ab5edf150f5fc`.
+
+The AE 27.0x78 report points to the settings decoder at line 1010 of the issued 1.7 host. The dock eraser now inventories text animator and effect ownership independently of editable parameter values. Manage reads each phase defensively and offers cleanup when settings are unavailable. Legacy recognition includes numbered copies and controls referenced by an identified animator even when an original-named effect still exists. Unidentified effects and artist markers with annotations are preserved.
+
+The native settings window has a themed entry page. Only the dock requests a native window launch. A ready message and a launch identifier resolve first-click delivery for cold and warm windows. Close avoids synchronous unload messaging and gives pending preference saves time to finish. The manager opens with one host inspection and avoids work on the hidden dock. Icons use inline SVG and keep fixed geometry during hover.
+
+53 automated tests and browser interactions passed. Two eraser regressions also ran against the released 1.7 host: it attempted six obsolete value reads and left two identifiable legacy effects behind in the respective fixtures. 1.8 passed both. The browser check covered single-click Details, the manager, and SVG bounds through hover at 125% scale. The native message exchange was simulated. All 67 signed entries matched the extracted NSIS payload. The XML signature, content digests and strict ES3 grammar of the extracted host were checked.
+
+Next in Windows AE: install over 1.7 with AE closed. On the reported text layer open Manage, close it, then remove both phases. Repeat with a mixed selection and an older project with individual effect controls. Verify one-click Settings/Manage, the native title-bar close button and hover on the user's display. The four-reference rendered comparison in docs/TEXT_MOTION.md remains open.
+
+- `AE-Tools-1.8-Setup.exe` SHA-256 `4ae9d1ec8ba6a9995600e677e3f937506cba41aa4e0b74aabac5a96088f62cc5`
+- `AE-Tools-1.8.zxp` SHA-256 `d0b0595216a4ebdbb2936d04ccfbdb7bc6151e5669c29fcfab7d1dd6eb85648f`
+- `host.jsx` SHA-256 `c8e69a230fc545b52e75cf5a5fb1b1dcad7cb48b1f095abf537b43c3f97759b0`
+
+## Account B 1.7 handoff
+
+Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. The direct parent is the B 1.6 source archive, SHA-256 `dd7d39a33510643bd878dcb30c4e54f334707f15d0b1052957735a9305eb06dc`.
+
+The 1.6 report cited a null reference at line 1160 of the shipped host while reading a Text Move phase. The manager now captures numeric parameter values during inspection and labels unreadable rigs as edited. Missing grouped controls and markers without parameters can be inspected and cleaned up. The modeless manager checks selection IDs between user actions. It follows new selections automatically when the form is clean and holds pending edits if the artist changes layers. Refresh discards the old draft. Copy error report includes a bounded error excerpt and the host environment when available.
+
+50 automated tests and the browser suite passed. Two regression scenarios failed with the released 1.6 host and passed with 1.7. The browser suite exercised actual UI interaction with a simulated host, selection changes, pending edits, recovery after an error and the copy fallback. The signed extension and the installer payload were compared. The shipped host passed the strict ES3 parse. The specific project in the screenshot and the original four-FFX comparison still require real AE verification.
+
+- `AE-Tools-1.7-Setup.exe` SHA-256 `079acad15e5382bd558747f9e54988d133d33b85663adfc1480e394338cdc9c5`
+- `AE-Tools-1.7.zxp` SHA-256 `86b82a1b165c7eaee41236b36ed06e325961ce7c6f112d1a20de0e846ee7139e`
+- `host.jsx` SHA-256 `a149aafef6840e399513530ab767f12466760d5ee4842243ead4eb1279cb9d0a`
+
+## Account B 1.6 handoff
+
+Original account A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Continued from the issued B 1.5 archive, SHA-256 `00976868bfa6098bb377eb9c0b7d9cec6531d1488c813ea254de9151b80d133a`. GitHub publication remains with account A.
+
+**Appearance and guide.** Factory controls measure 30 × 30 px with 3 px spacing, radius 6 px, icons 14 px and type 11 px. Both palettes keep neutral surfaces with green accent #67C887. Previous factory values migrate individually. Custom values, including zero and false, survive. The versioned JSON export includes effective appearance, stable tool-layout keys and tool defaults. Sliders support individual factory reset. The detached Guide covers installation, animation workflows and searchable tool descriptions.
+
+**Animation management.** The manager opens on all selected layers with independent filters for family and phase. Text Move now uses one six-control FFX per layer for both animators. Auto Fader keeps its existing schema. The eraser defaults to both phases across all families. The remover plans per layer before opening one Undo group and accounts for shared cues, legacy parameterized menus, renamed or orphaned identifiers, separated Position and pre-existing artist keyframes. Fully unidentifiable edits stay in place. Legacy keyed text controls can be removed explicitly or edited in Effect Controls. Scope-checked fader edits write only changed fields. Reveal timing respects annotated or shared markers.
+
+**Convention for new animation tools.** Group a family's parameters inside one identifiable effect per layer. Give each new family a manager entry and a phase-aware cleanup path. Verify partial removal, full removal and reapplication alongside artist keys and shared markers.
+
+**Validation.** 47 automated tests passed, including generated expressions, real FFX structure and simulated AE object-model operations. Browser checks include native clipboard copy/paste and fallback, individual slider resets, update migration, manager edits, separate settings and 210–925 px docks. The CEP manifest passed the v7 XSD. The signed ZXP was verified and all 66 signed tree entries matched the extracted Windows installer. Strict ES3 ran on the final installed JSX bytes. The installer is a real NSIS executable with no Authenticode signature. The ZXP uses a preview certificate.
+
+**Next real-host acceptance.** Install over 1.5 on Windows with AE closed. On a duplicate of the reported layer, use the eraser, then reapply paired Text Move. Check the legacy menu and expressions are gone, the two animators share the single Text Motion effect, and the effect and cues survive save/reopen and Undo. Test a mixed text/shape/footage selection with Auto Fader and numbered or annotated markers. Compare the four private FFX according to docs/TEXT_MOTION.md. These checks require After Effects.
+
+- `AE-Tools-1.6-Setup.exe` SHA-256 `855b9f76830d004166f50bb463e0bf9a107aa402e177363040b4a4c6d435eb6f`
+- `AE-Tools-1.6.zxp` SHA-256 `13692705e42e47db27da809b2a968835a1e581982dd3f90c82057fec1e168933`
+- `host.jsx` SHA-256 `c3aca07f124f8c446a5d100a9fd62f7192be8ab7002f1de006f596d7497c9799`
+
+## Account B 1.5 handoff
+
+Base on account A: `4158dc545c714d654a8ff7360e23343f19845ca3`. Continued locally from B 1.4 source SHA-256 `bbd318a26a5da6697bb5dee79de5b89dd03096268afbc4f31ee7c1fb338b2c4b`. The owner reported that 1.4 Anchor was satisfactory and Auto Fader seemed to work. Removing or managing an edited Move In failed. No GitHub writes.
+
+1.5 inventories tool-owned text components independently from rig completeness. Manage can read an incomplete phase, rebuild it or remove it. The main Remove button also clears owned marker orphans when possible. Exact ownership cannot be reconstructed if an artist removed every identifier. The new grouped fader is one checked-in reproducible FFX with eight controls. Its driver uses layer Opacity and Position with base keys and separated dimensions supported. The button preserves custom expressions on those channels and can consolidate eligible static, fade-only 1.4 rigs. The old renderer remains when the existing behavior cannot safely be reproduced.
+
+The Align pad has seven spatial actions and two explicit targets. Native radio controls support keyboard navigation. Neutral RGB channel values are the default for both themes. Each theme has editable surface, hover, border and text colors. The accent is shared. Animation defaults are directly accessible in modeless preferences. Sort project root moves extra root folders intact into BIN; existing folder contents stay together. Parent to Null uses an outlined AE-style null with a marked anchor.
+
+40 automated tests passed. They cover the existing commands, incomplete and renamed text rigs, scoped repair and cleanup, all seven alignments, subtree routing, the structured FFX, selection isolation, migration and expression output. The browser suite passed with live edits across two windows, independent animation defaults, exact neutral RGB values, exclusive radios, compact layout and orientation changes. The CEP manifest passed Adobe's v7 schema. The signed ZXP and the 65 files extracted from the Windows installer matched. Compiled host JSX passed strict ES3. Real Windows installation of 1.5, native rendering and the original four-FFX comparison remain pending. On AE 27, first check first-time grouped FFX registration and save/reopen, then use Manage and Remove on a copy of the reported edited 1.4 text layer.
+
+- `AE-Tools-1.5-Setup.exe` SHA-256 `37e5e5c0ae48b58b72f7bb129eaabf7b255ec15954194c4304aa784e1e527c89`
+- `AE-Tools-1.5.zxp` SHA-256 `a0080bc876df4c46340469229b0fb5e448a21a1e8c08f13b31a0b8158a424af7`
+- `host.jsx` SHA-256 `fb02e0d32a66ea05c5d069a559dd37b19210e1a0147df1e18b82aa3ea99be41a`
+
+## Account B 1.4 handoff
+
+Original Account A base commit `4158dc545c714d654a8ff7360e23343f19845ca3`. This is a local continuation of the issued B 1.3 source archive, SHA-256 `33257c792e38e67eac513498803bf137d6c059a642c378e26770950b44abb6ae`. Keep the original A/B handoff and its four private comparison presets separately. No GitHub publication was performed.
+
+The 19-tool panel includes a dock that repacks in either orientation, two-cell-by-two-cell Anchor and Center widgets, one-click text cleanup and a four-direction picker. Modeless preferences and the motion editor share a second stable CEP extension in the same bundle. The dock owns preference persistence and acknowledges modeless edits by revision. The project sorter reads the entire nesting graph and moves only direct children of project root. Native Auto Fader controls configure both phase durations, switches, ease, motion, travel and side. Fader and text can share the same In and Out markers. README covers timing and folder rules.
+
+Validation: 32 automated host/contract/expression tests. Browser interactions passed at 210–925 px, including live two-window appearance, persisted controls, text editing, direction routing and 2×2 tool footprints in portrait and landscape. Adobe ExtensionManifest v7 schema validated both extension descriptors. The final JSX and authored expressions passed the ES3 script/reserved-identifier gate. The NSIS installer was built and unpacked; its 57-file staged payload matched the signed ZXP byte-for-byte. The ZXP signature, manifest and file digests were independently verified.
+
+Windows installation of 1.4, the AE 27 modeless window and native effects still need host acceptance. In AE, try a 2D parented selection, a text layer plus an Auto Fader sharing its cues, and a loose comp referenced by a manually filed comp. Move the markers, change the fader duration and side, then save/reopen. Compare the four original FFX at the frames listed in docs/TEXT_MOTION.md. The host, expression and browser tests do not establish rendered FFX parity.
+
+- `AE-Tools-1.4-Setup.exe` SHA-256 `ab2ba1d79e9b60f4bcf3760d612579cad85ad64174be1230db6ad12e0040cfee`
+- `AE-Tools-1.4.zxp` SHA-256 `7476e6acd463430892ed1caba6ace0c270553b30c46a9868b0769acfd473356f`
+- `host.jsx` SHA-256 `4f25f86dbe4ee043fb2c747558f0931eb57239a79fa41324504d9aadc27a166c`
+
+## Account B 1.3 handoff
+
+The origin remains `4158dc545c714d654a8ff7360e23343f19845ca3`. The 1.2 source ZIP SHA-256 is `655187288d867e8367bf44a84d01b12f6d6293476ababca1f2edae589b492bb0`. The owner confirmed the 1.2 anchor command, parenting, trims and source precomp in AE. For 1.3, check the new null placement and range with nonadjacent selected layers, two-second timing at 24 and 50 fps, horizontal paired motion, and editor removal on a real 1.2 rig in AE 27. The four-preset render comparison remains open.
+
+The responsive workspace fits the dock by default. The new motion editor reads the selection and applies explicit phase-scoped edits or removal. The selection and motion snapshot are checked before a write. Both-phase automatic duration fits short layers. Preserved positive frame overrides continue to use frames. The new null sits above the selected stack and spans its time range. Trim above uses the same intersection rules as trim below. The default source-precomp label comes from the new comp.
+
+26 automated tests passed. Browser interactions and relative glyph sizes were checked at 210, 380 and 700 px with a simulated bridge for the motion editor. The 1.3 Windows EXE was built with NSIS 3.11. Its extracted tree matched the signed ZXP. The signature and payload digests were independently verified. The extracted host passed Acorn 8.15.0 ES3 script with allowReserved=never. Windows installation and 1.3 execution in real After Effects remain unverified.
+
+- `AE-Tools-1.3-Setup.exe` SHA-256 `b370f79f64ec6e99dd42af4710178d18a433510b76e7a186938d571cc8f2d97a`
+- `AE-Tools-1.3.zxp` SHA-256 `9ac26dc2d06630e1bbe7ef52fe87a30113be1b65211b1970fb4ff8c199a7ee7d`
+
+## Account B 1.2 handoff
+
+Origin release commit `4158dc545c714d654a8ff7360e23343f19845ca3`. The prior B source checkpoint hash is `2317892846e442ac60a262f02fa52989dc7cd0c580b84494551d2eecd6b36220`. The owner confirmed that 1.1 installed and opened in AE 27.0x78 on Windows. The reported failures affected ordinary shape layers, parenting, unselected keys and composition trimming.
+
+1.2 presents tool icons, a 3×3 anchor pad and a global Settings → Tool options list. It scans the whole layer for key trimming, uses native trim command 2360, handles static 2D anchor placement with keyed or separated Position, and creates a green native null at the selection's visual center. New text rigs add In and/or Out. The exit endpoint follows the last visible frame and existing 1.1 rigs retain their embedded expressions.
+
+20 automated tests passed, including shape objects independent of AVLayer inheritance, translated position keys, grouped parenting, nested shape keys, localized command dispatch and marker retiming. The browser suite passed at 210 and 380 px using Chrome for Testing headless shell 142.0.7444.59. Windows 1.2 installation and real-host behavior still require verification. Inspect the same shape with visible geometry, grouped layers at different positions, unselected opacity/shape keys, a nonzero work area and a trimmed text layer in the reported AE build. The four-FFX render comparison is still open.
+
+B built the Windows EXE with NSIS 3.11 and a preview-signed CEP payload. Linux ZXP signer source `fzlee/adobe-zxpsigncmd-linux` at `131aea81dceaa68f7e2f3187b5a8cbe0266f8763`. The certificate was created for this preview. An independent XMLDSig check verified the signature, manifest digest and every signed file. Every file extracted from the EXE matched the signed tree. Acorn 8.15.0 ES3 script / allowReserved=never passed on the packaged host.jsx. Use the supplied 1.2 artifacts for this version. The archived GitHub publication workflow remains scoped to the historical 1.1 release.
+
+- `AE-Tools-1.2-Setup.exe` SHA-256 `b83df4d7ee0301aff716db13536c35d2f8ad5e3cd1c54a2e8656bc5173be3325`
+- `AE-Tools-1.2.zxp` SHA-256 `f5c5fc522867b21bed80e8c5882bc2152ca0de0c3b786bd09f6794f9421968a5`
+- Packaged host JSX SHA-256 `1b839fe85aa43e0a62a2c02312c91ff28002140a09916806fdbc84b90b85ed73`
+
 ## Current implementation
 
-13 registered tools, including Text move in and Text move out. panel/catalog.json owns the metadata, host/core.jsx owns dispatch/preflight/Undo, host/modules contains isolated commands, host/expressions contains the authorable timing driver. tools/build.js emits a complete panel into build/panel, including host.jsx. The browser calls only fixed command IDs with integer parameters. Settings use a versioned local namespace; control previews and saved parameters make no scene edits. In a partial failure, stop and inspect the scope before Undo/retry.
+19 registered tools in 1.4, including Text move in and Text move out. panel/catalog.json owns the metadata, host/core.jsx owns dispatch/preflight/Undo, host/modules contains isolated commands, host/expressions contains the authorable timing driver. tools/build.js emits a complete panel into build/panel, including host.jsx. The browser calls only fixed command IDs with integer parameters. Settings use a versioned local namespace; control previews and saved parameters make no scene edits. In a partial failure, stop and inspect the scope before Undo/retry.
 
 ## Evidence and pending work
 
 npm test checks the actual emitted host ES3 with Acorn 8.15.0, script, allowReserved=never and negative controls. Contract tests exercise preflight, late invalid targets, Undo errors, source matching, endpoint timing and reruns. Browser tests cover narrow settings, search, favorites, layout and persisted zero/false. The Windows package workflow verifies the ZXP and matches installed bytes after both fresh install and same-version reinstall. Check the exact commit's Actions jobs for execution status. Browser evidence is separate from AE behavior.
+
+Account B resumed from `4158dc545c714d654a8ff7360e23343f19845ca3` on 2026-11-21. The incoming handoff ZIP SHA-256 is `04ab42f87ec662b9580ee932c33ed931ea1f34dce27d4720fdc4dac672a7821e`. All 16 automated tests passed. The emitted host JSX passed the strict ES3 gate and matches the supplied ZXP byte for byte (`bcdc90dbb1bfe119ce15a8a2c51c06cfb2ed6a39abee5797b240630457f150a7`). Local Chromium could not start under the Linux executor's socket restrictions. The offline four-preset comparison and exact Windows inspection frames are recorded in [TEXT_MOTION.md](docs/TEXT_MOTION.md). Real AE was unavailable. The B checkpoint updates these two documents only and uses the incoming 1.1 build.
 
 ## Previous verified foundation release
 

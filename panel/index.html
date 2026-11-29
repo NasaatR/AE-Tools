@@ -7,26 +7,13 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; connect-src 'none'"
     />
+    <meta name="color-scheme" content="dark light" />
+    <style>html { background: #191919; }</style>
     <title>AE Tools</title>
     <link rel="stylesheet" href="ui/panel.css" />
   </head>
   <body>
-    <header>
-      <div class="brand">
-        <i class="mark" aria-hidden="true"></i>
-        <h1>AE Tools</h1>
-      </div>
-      <div class="actions">
-        <button
-          id="layout"
-          title="Customize layout"
-          aria-label="Customize layout"
-        ></button
-        ><button id="settings" title="Settings" aria-label="Settings"></button>
-      </div>
-    </header>
-    <main id="workspace">
-      <div class="rail">
+    <header class="rail">
         <label class="search"
           ><span data-icon="search"></span
           ><input
@@ -41,12 +28,16 @@
           aria-label="Show favorites"
           aria-pressed="false"
         ></button>
-      </div>
+        <button id="layout" title="Customize layout" aria-label="Customize layout"></button>
+        <button id="settings" title="Settings" aria-label="Settings"></button>
+    </header>
+    <main id="workspace">
       <div id="groups"></div>
     </main>
     <footer>
       <span id="dot" aria-hidden="true"></span
-      ><output id="status" aria-live="polite">Opening panel…</output
+      >      <span id="compositionInfo">No active composition</span>
+      <output id="status" aria-live="polite">Opening panel…</output
       ><button id="report" title="Diagnostics">Details</button>
     </footer>
     <section
@@ -63,8 +54,11 @@
       <div id="sheetBody"></div>
     </section>
     <script src="catalog.js"></script>
+    <script src="ui/icon-library.js"></script>
     <script src="ui/state.js"></script>
     <script src="ui/bridge.js"></script>
+    <script src="ui/windows.js"></script>
+    <script src="ui/board.js"></script>
     <script src="ui/panel.js"></script>
   </body>
 </html>

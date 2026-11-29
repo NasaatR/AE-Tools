@@ -13,47 +13,213 @@ const path = require("node:path");
       errors = [];
     p.on("pageerror", (e) => errors.push(String(e)));
     p.on("requestfailed", (r) => errors.push(r.url()));
+    let w;
+    const btn=(page,name)=>page.getByRole("button",{name,exact:true});
+    async function preferences(label="Settings") {
+      const opened=p.waitForEvent("popup");
+      await btn(p,label).click();
+      w=await opened;
+      w.on("pageerror",e=>errors.push(String(e)));
+      await w.getByRole("heading",{name:label}).waitFor();
+      await w.waitForFunction(()=>document.getElementById("sheetBody").querySelector("button"));
+      return w;
+    }
+    async function closePrefs() {
+      const done=w.waitForEvent("close");
+      await w.keyboard.down("Escape").catch(e=>{if (!w.isClosed()) throw e;});
+      await done;
+    }
+    async function openOptions(title) {
+      await preferences();
+      await btn(w,"Tool options").click();
+      await btn(w,"Options for "+title).click();
+    }
     await p.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
-    assert.equal(await p.locator("article").count(), 13);
+    const factoryProfile=require("./fixtures/factory-profile-2.0.json");
+    factoryProfile.appearance.iconStyle="Line";
+    factoryProfile.layout.order.push("saveLayers","saveEffects");
+    for(const id of ["textMoveIn","textMoveOut","textMoveBoth","autoFader"])Object.assign(factoryProfile.tools[id],{travelUnit:1,travelPercent:5});
+    factoryProfile.tools.saveLayers={adapt:1};factoryProfile.tools.saveEffects={};
+    factoryProfile.tools.trimBelow.range=0;factoryProfile.tools.trimAbove.range=0;
+    async function exportedProfile(){
+      await w.evaluate(()=>{document.execCommand=()=>false;});
+      await btn(w,"Copy settings").click();
+      return JSON.parse(await w.getByRole("textbox",{name:"Settings JSON"}).inputValue());
+    }
+    await preferences();
+    assert.deepEqual(await exportedProfile(),{...factoryProfile,productVersion:"2.8.0"});
+    await btn(w,"Icons").click();
+    const pick=id=>w.locator('[data-edit-slot="'+id+'"]');
+    assert.equal(await w.locator(".tool-picker button").count(),22);
+    assert.equal(await w.locator("[data-edit-slot]").count(),45);
+    assert.equal(await w.locator(".icon-workspace select").count(),0);
+    for(const width of [210,340,480,780]){
+      await w.setViewportSize({width,height:650});
+      const bounds=await w.evaluate(()=>{
+        const sheet=document.getElementById("sheetBody"),sizes=[...document.querySelectorAll(".pref-tab .icon")].map(n=>n.getBoundingClientRect());
+        return {square:sizes.length===6 && sizes.every(r=>r.width===16 && r.height===16),fits:sheet.scrollWidth<=sheet.clientWidth+1,
+          lowestTool:Math.max(...Array.from(document.querySelectorAll(".tool-picker button"),n=>n.getBoundingClientRect().bottom))};
+      });
+      assert.ok(bounds.square && bounds.fits && bounds.lowestTool<650,JSON.stringify({width,bounds}));
+    }
+    await w.screenshot({path:"build/icon-canvas.png"});
+    await pick("sequence").evaluate(node=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>'],"circle.svg",{type:"image/svg+xml"}));
+      node.dispatchEvent(new DragEvent("drop",{dataTransfer:transfer,bubbles:true,cancelable:true}));
+    });
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="sequence"] img')?.naturalWidth>0);
+    assert.equal(await pick("sequence").getAttribute("aria-pressed"),"true");
+    await btn(w,"Use pack default").click();
+    await pick("parent").click();
+    await w.getByRole("searchbox",{name:"Find an icon"}).fill("ClipDrop");await btn(w,"Use ClipDrop · Save").click();
+    await p.waitForFunction(()=>document.querySelector('[data-id="parent"] img')?.getAttribute("src")==="icons/glass/clip-save.webp");
+    await btn(w,"Line").click();
+    await p.locator('[data-id="autoFader"] svg').waitFor();
+    await pick("direction.2").click();
+    await w.getByLabel("Custom icon file").setInputFiles({
+      name:"studio.svg",mimeType:"image/svg+xml",buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32"><rect width="64" height="32" fill="#f09"/></svg>')
+    });
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="direction.2"] img')?.naturalWidth>0);
+    await btn(w,"Icon color #62dc9c").click();
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="direction.2"] img')?.style.filter.includes("ae-ink-62dc9c"));
+    await closePrefs();await p.reload();
+    assert.ok(await p.locator('[data-icon-slot="direction.2"] img').getAttribute("src").then(v=>v.startsWith("data:image/webp;base64,")));
+    const iconPopup=p.waitForEvent("popup");
+    await p.locator('[data-icon-slot="direction.2"]').click({button:"right"});
+    w=await iconPopup;
+    await pick("direction.2").waitFor();assert.equal(await pick("direction.2").getAttribute("aria-pressed"),"true");
+    await btn(w,"Use pack default").click();await closePrefs();
+    await p.locator('[data-icon-slot="direction.2"] svg').waitFor();
+    await preferences();await btn(w,"Icons").click();
+    await pick("parent").click();
+    await btn(w,"Use pack default").click();
+    await w.locator(".icon-quick").getByRole("button",{name:"Use Group",exact:true}).click();
+    await btn(w,"Icon color #64cfff").click();
+    const fill=w.getByRole("textbox",{name:"Button color hex"});
+    await fill.fill("#234");await fill.press("Enter");
+    const parent=p.locator('[data-icon-slot="parent"]');
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="parent"]').style.backgroundColor==="rgb(34, 51, 68)");
+    assert.equal(await parent.locator("use").getAttribute("href"),"#ae-icon-group");
+    assert.equal(await parent.locator("svg").evaluate(el=>getComputedStyle(el).color),"rgb(100, 207, 255)");
+    assert.equal(await p.locator('[data-icon-slot="sequence"]').evaluate(el=>el.style.backgroundColor),"");
+    assert.equal(await btn(w,"Smoked").count(),0);
+    await pick("anchor.0").click();
+    await btn(w,"Icon color #df92ff").click();
+    const point=p.locator('[data-icon-slot="anchor.0"]');
+    await p.waitForFunction(()=>getComputedStyle(document.querySelector('[data-icon-slot="anchor.0"]'),"::before").backgroundColor==="rgb(223, 146, 255)");
+    await w.locator(".icon-quick").getByRole("button",{name:"Use Crosshair",exact:true}).click();await point.locator("svg").waitFor();
+    await btn(w,"Frosted").click();
+    await pick("autoFader").click();
+    await btn(w,"Icon color #ffba69").click();
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="autoFader"] img')?.style.filter.includes("ae-tint-ffba69"));
+    await w.locator(".button-color").filter({hasText:"Icon color"}).getByRole("button",{name:"Auto",exact:true}).click();
+    await p.waitForFunction(()=>document.querySelector('[data-icon-slot="autoFader"] img')?.style.filter==="");
+    await w.screenshot({path:"build/icon-editor.png"});
+    await closePrefs();
+    await p.reload();
+    assert.equal(await parent.locator("use").getAttribute("href"),"#ae-icon-group");
+    assert.equal(await parent.evaluate(el=>el.style.backgroundColor),"rgb(34, 51, 68)");
+    await p.evaluate(()=>{
+      const old=JSON.parse(JSON.stringify(ToolState.data));old.appearance.iconStyle="Smoked";
+      localStorage.setItem("com.nasaat.aetools.preferences.v1",JSON.stringify(old));
+    });
+    await p.reload();assert.equal(await p.locator("body").getAttribute("data-icon-style"),"Line");
+    assert.equal(await parent.locator("use").getAttribute("href"),"#ae-icon-group");
+    // A materialized 1.9 profile may explicitly choose an earlier factory value.
+    await p.evaluate(()=>{
+      const old=JSON.parse(JSON.stringify(ToolState.data));
+      Object.assign(old.appearance,{tile:30,height:31,autoFit:false,gap:0,motion:false,accent:"#67c887"});
+      old.appearance.palettes.Dark.surface="#252525";
+      old.params={autoFader:{travel:24},textMoveBoth:{variant:0},textMoveIn:{motion:0}};
+      old.order.reverse();old.hidden=["sequence"];old.favorites=["anchor"];old.wide=["parent"];
+      localStorage.setItem("com.nasaat.aetools.preferences.v1",JSON.stringify(old));
+    });
+    await p.reload();await preferences();
+    const upgraded=await exportedProfile();
+    assert.equal(upgraded.appearance.tile,30);assert.equal(upgraded.appearance.gap,0);
+    assert.equal(upgraded.appearance.autoFit,false);assert.equal(upgraded.appearance.motion,false);
+    assert.equal(upgraded.appearance.palettes.Dark.surface,"#252525");
+    assert.equal(upgraded.tools.autoFader.travelUnit,0);assert.equal(upgraded.tools.autoFader.travel,24);assert.equal(upgraded.tools.textMoveBoth.variant,0);
+    assert.equal(upgraded.tools.textMoveIn.motion,0);assert.equal(upgraded.tools.textMoveOut.variant,2);
+    assert.deepEqual(upgraded.layout,{order:[...factoryProfile.layout.order].reverse(),hidden:["sequence"],favorites:["anchor"],wide:["parent"]});
+    await btn(w,"Reset appearance").click();
+    assert.deepEqual((await exportedProfile()).appearance,factoryProfile.appearance);
+    await btn(w,"Animation").click();await btn(w,"Reset these defaults").click();
+    await btn(w,"Text In + Out").click();await btn(w,"Reset these defaults").click();
+    await btn(w,"Appearance").click();
+    const reset=await exportedProfile();
+    assert.equal(reset.tools.autoFader.travelUnit,1);assert.equal(reset.tools.autoFader.travelPercent,5);assert.equal(reset.tools.textMoveBoth.variant,2);
+    assert.equal(reset.tools.textMoveIn.motion,0);
+    await closePrefs();await p.evaluate(()=>localStorage.clear());await p.reload();
+    const migrated=await p.evaluate(()=>{
+      const old={...ToolState.data,layoutVersion:2,appearance:{...ToolState.data.appearance,tile:40,height:53,gap:0,icon:18,font:13,accent:"#e8bd84",motion:false}};
+      ToolState.adopt(old);const a={...ToolState.data.appearance};localStorage.clear();return a;
+    });
+    assert.equal(migrated.tile,16);assert.equal(migrated.height,53);assert.equal(migrated.gap,0);assert.equal(migrated.accent,"#00ff4c");assert.equal(migrated.motion,false);
+    await p.reload();
+    assert.equal(await p.locator("article").count(), 22);
+    assert.equal(await p.locator("article .lbl, .brand, .timing").count(), 0);
+    assert.equal(await p.locator('[data-id="anchor"] button').count(), 9);
     await p.screenshot({ path: "build/panel-dark.png" });
-    await p
-      .getByRole("button", { name: "Options for Marker text reveal" })
-      .click();
-    await p.getByRole("checkbox", { name: "Favorite" }).check();
-    await p
+    await openOptions("Reveal text by character");
+    await w.getByRole("checkbox", { name: "Favorite" }).check();
+    await w
       .getByRole("spinbutton", { name: "Intro duration (frames) exact value" })
       .fill("18");
-    await p.keyboard.press("Escape");
+    await closePrefs();
     await p.getByRole("button", { name: "Show favorites" }).click();
     assert.equal(await p.locator("article").count(), 1);
     await p
-      .getByRole("button", { name: "Marker text reveal", exact: true })
+      .getByRole("button", { name: "Reveal text by character", exact: true })
       .click();
     assert.match(
       await p.locator("textarea").inputValue(),
       /Open AE Tools in After Effects/,
     );
     await p.keyboard.press("Escape");
-    await p.getByRole("button", { name: "Settings", exact: true }).click();
-    await p.getByRole("button", { name: "Light", exact: true }).click();
-    await p
+    await preferences();
+    const factory={"Button size":16,"Grid gap":4,"Corner radius":6,"Icon size":9,"Text size":9};
+    for(const [name,value] of Object.entries(factory)){
+      const num=w.getByRole("spinbutton",{name:name+" (px) exact value"});
+      assert.equal(await num.inputValue(),String(value));assert.ok(Number(await num.getAttribute("min"))<value && Number(await num.getAttribute("max"))>value);
+      await num.fill(String(value-1));await w.getByRole("slider",{name:name+" (px)",exact:true}).dblclick();assert.equal(await num.inputValue(),String(value));
+    }
+    await btn(w,"Copy settings").click();
+    await w.getByText("Copied · ready to paste.").waitFor();
+    const recipient=await w.evaluateHandle(()=>{const field=document.createElement("textarea");document.body.append(field);field.focus();return field;});
+    await w.keyboard.press("Control+v");
+    const data=await recipient.evaluate(n=>JSON.parse(n.value));await recipient.evaluate(n=>n.remove());
+    await w.evaluate(()=>{document.execCommand=()=>false;});
+    await btn(w,"Copy settings").click();
+    const fallback=w.getByRole("textbox",{name:"Settings JSON"});
+    assert.equal((await fallback.inputValue()).length,await fallback.evaluate(n=>n.selectionEnd-n.selectionStart));
+    assert.equal(data.appearance.tile,16);assert.equal(data.appearance.accent,"#00ff4c");assert.equal(data.tools.textReveal.frames,18);
+    await btn(w,"Guide").click();await w.getByRole("searchbox",{name:"Search guide"}).fill("sequence");
+    assert.equal(await w.locator(".guide-item h3").first().textContent(),"Sequence layers");
+    await btn(w,"Appearance").click();
+    await w.getByRole("button", { name: "Light", exact: true }).click();
+    await w
       .getByRole("spinbutton", { name: "Grid gap (px) exact value" })
       .fill("0");
-    await p.getByRole("checkbox", { name: "Show button labels" }).uncheck();
+    await w.getByRole("checkbox", { name: "Interface motion" }).uncheck();
+    await p.waitForFunction(()=>document.body.classList.contains("light"));
+    await closePrefs();
     await p.reload();
-    assert.equal(await p.locator("body.light.no-labels").count(), 1);
+    assert.equal(await p.locator("body.light").count(), 1);
     assert.equal(
       await p.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue("--gap"),
       ),
       "0px",
     );
-    await p.getByRole("button", { name: "Customize layout" }).click();
-    await p.getByRole("button", { name: "Hide · Sequence layers" }).click();
-    await p
+    await btn(p,"Customize layout").click();
+    w=p;
+    await w.getByRole("button", { name: "Hide · Sequence layers" }).click();
+    await w
       .getByRole("button", { name: "Earlier · Trim to layer below" })
       .click();
-    await p.keyboard.press("Escape");
+    await btn(p,"Close").click();
     assert.equal(await p.locator('[data-id="sequence"]').count(), 0);
     assert.equal(
       await p
@@ -67,83 +233,263 @@ const path = require("node:path");
     await p.getByRole("searchbox").fill("source");
     assert.ok(await p.locator("[data-id=sourceComp]").isVisible());
     await p.setViewportSize({ width: 210, height: 260 });
-    await p.getByRole("button", { name: "Settings", exact: true }).click();
-    await p.getByRole("button", { name: "Reset appearance" }).click();
-    await p.locator("#sheetBody").evaluate((n) => (n.scrollTop = 0));
-    await p.screenshot({ path: "build/panel-settings-narrow.png" });
-    assert.equal(
-      await p.evaluate(
-        () =>
-          document.body.scrollWidth > innerWidth ||
-          document.getElementById("sheetBody").scrollWidth > innerWidth,
-      ),
-      false,
-    );
-    await p.keyboard.press("Escape");
+    await preferences();
+    await btn(w,"Reset appearance").click();
+    await w.locator("summary").filter({hasText:"Colors"}).click();
+    const color=w.getByRole("textbox",{name:"Background hex"});
+    await color.fill("#303030");
+    await p.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==="rgb(48, 48, 48)");
+    await color.fill("#363636");
+    await p.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==="rgb(54, 54, 54)");
+    await w.getByRole("button",{name:"Reset palette",exact:true}).click();
+    await p.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==="rgb(25, 25, 25)");
+    for (const key of ["bg","surface","raised","edge","fg","sub","muted"]) {
+      const hex=await p.evaluate(k=>getComputedStyle(document.body).getPropertyValue("--"+k).trim(),key);
+      assert.equal(hex.slice(1,3),hex.slice(3,5));assert.equal(hex.slice(1,3),hex.slice(5));
+    }
+    await btn(w,"Animation").click();
+    await btn(w,"On").click();
+    await btn(w,"Text In + Out").click();
+    await btn(w,"Opacity only").click();
+    await p.waitForFunction(()=>ToolState.data.params.autoFader?.motion===1 && ToolState.data.params.textMoveBoth?.motion===0);
+    await btn(w,"Appearance").click();
+    await w.screenshot({path:"build/panel-settings.png"});
+    assert.ok((await w.evaluate(()=>innerWidth))>=(await p.evaluate(()=>innerWidth))+100);
+    assert.equal(await w.evaluate(()=>document.getElementById("sheetBody").scrollWidth>innerWidth),false);
+    await closePrefs();
     await p.evaluate(() => localStorage.clear());
     await p.reload();
-    await p
-      .getByRole("button", { name: "Options for Marker text reveal" })
-      .click();
-    await p.getByRole("button", { name: "Reverse reveal" }).click();
+    await openOptions("Reveal text by character");
+    await w.getByRole("button", { name: "Reverse reveal" }).click();
     assert.equal(
-      await p
+      await w
         .getByRole("button", { name: "Reverse reveal" })
         .getAttribute("aria-pressed"),
       "true",
     );
-    await p.keyboard.press("Escape");
-    await p
-      .getByRole("button", { name: "Options for Text move in", exact: true })
-      .click();
+    await closePrefs();
+    await openOptions("Text move in");
     assert.equal(
-      await p
+      await w
         .getByRole("button", { name: "Lines", exact: true })
         .getAttribute("aria-pressed"),
       "true",
     );
-    await p.getByRole("button", { name: "Words", exact: true }).click();
-    await p
-      .getByRole("spinbutton", { name: "Travel (px) exact value" })
+    await w.getByRole("button", { name: "Words", exact: true }).click();
+    await w
+      .getByRole("spinbutton", { name: "Travel (% of composition) exact value" })
       .fill("0");
-    await p
+    await w
       .getByRole("spinbutton", { name: "Duration (frames) exact value" })
       .fill("48");
-    await p.screenshot({ path: "build/text-move-options.png" });
+    await w.screenshot({ path: "build/text-move-options.png" });
+    await closePrefs();
     await p.reload();
-    await p
-      .getByRole("button", { name: "Options for Text move in", exact: true })
-      .click();
+    await openOptions("Text move in");
     assert.equal(
-      await p
+      await w
         .getByRole("button", { name: "Words", exact: true })
         .getAttribute("aria-pressed"),
       "true",
     );
     assert.equal(
-      await p
-        .getByRole("spinbutton", { name: "Travel (px) exact value" })
+      await w
+        .getByRole("spinbutton", { name: "Travel (% of composition) exact value" })
         .inputValue(),
       "0",
     );
     assert.equal(
-      await p
+      await w
         .getByRole("spinbutton", { name: "Duration (frames) exact value" })
         .inputValue(),
       "48",
     );
-    await p.keyboard.press("Escape");
-    await p
-      .getByRole("button", { name: "Options for Text move out", exact: true })
-      .click();
+    await closePrefs();
+    await openOptions("Text move out");
     assert.equal(
-      await p
-        .getByRole("spinbutton", { name: "Travel (px) exact value" })
+      await w
+        .getByRole("spinbutton", { name: "Travel (% of composition) exact value" })
         .inputValue(),
-      "24",
+      "5",
     );
+    await closePrefs();
+    const widths = [];
+    for (const [width,height] of [[210,260],[380,560],[700,720]]) {
+      await p.setViewportSize({width,height});
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      widths.push((await p.locator('[data-id="textMoveBoth"] .icon').boundingBox()).width);
+      assert.equal(await p.evaluate(() => document.querySelector("main").scrollWidth <= innerWidth),true);
+    }
+    assert.ok(widths[0] < widths[1] && widths[1] < widths[2]);
+    for (const [width,height,flow] of [[210,680,"vertical"],[925,235,"horizontal"]]) {
+      await p.setViewportSize({width,height});
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await p.waitForFunction(expected=>document.querySelector("#groups").dataset.flow===expected,flow);
+      const rect=id=>p.locator('[data-id="'+id+'"]').boundingBox();
+      const anchor=await rect("anchor"),align=await rect("align"),tile=await rect("textMoveBoth");
+      const metrics=await p.locator("#groups .tile,#groups .run,#groups .direction-strip .mini").evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.width,r.height];}));
+      assert.ok(metrics.every(([w,h])=>Math.abs(w-h)<1),JSON.stringify(metrics));
+      assert.equal(await p.locator(".align-refs svg,.align-refs img").count(),0);
+      assert.deepEqual(await p.locator(".align-ref .ref-word").allInnerTexts(),["Comp","Sel"]);
+      assert.ok(anchor.width*anchor.height>=3.8*tile.width*tile.height);
+      assert.ok(Math.abs(anchor.width-align.width)<1);
+      assert.equal(await p.locator("main").evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+      await p.screenshot({path:"build/panel-"+flow+".png"});
+    }
+    const geometryPage=await browser.newPage();
+    await geometryPage.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
+    for(const [width,height,autoFit,gap,size] of [[210,210,false,4,16],[260,240,false,32,250],[1000,220,true,3,30],[300,790,true,4,16],[480,480,true,0,16]]){
+      await geometryPage.setViewportSize({width,height});
+      await geometryPage.evaluate(({autoFit,gap,size})=>{
+        // Legacy asymmetric settings, custom reference artwork and the former full-width flag.
+        Object.assign(ToolState.data.appearance,{autoFit,gap,tile:size,height:73});
+        ToolState.data.wide=["parent"];ToolState.data.iconOverrides["reference.0"]="glyph:star";
+        appearance();render();
+      },{autoFit,gap,size});
+      await geometryPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const shape=await geometryPage.evaluate(()=>{
+        const bounds=s=>document.querySelector(s).getBoundingClientRect();
+        const nodes=[...document.querySelectorAll("#groups .tile,#groups .run,.direction-strip .mini,.align-action,.align-ref")];
+        return {bad:nodes.filter(n=>{const r=n.getBoundingClientRect();return Math.abs(r.width-r.height)>1.25;}).map(n=>n.className),
+          parent:bounds('[data-id="parent"]').width,regular:bounds('[data-id="sequence"]').width,
+          labels:[...document.querySelectorAll(".ref-word")].every(n=>n.offsetWidth>0 && n.offsetWidth<=n.parentElement.clientWidth+1),
+          icons:document.querySelectorAll(".align-refs svg,.align-refs img").length,
+          fits:document.querySelector("main").scrollWidth<=document.querySelector("main").clientWidth+1};
+      });
+      assert.deepEqual(shape.bad,[],JSON.stringify({width,height,shape}));
+      assert.ok(shape.labels && shape.fits && !shape.icons && shape.parent>=shape.regular*2-1,JSON.stringify({width,height,shape}));
+    }
+    await geometryPage.close();
+    // Fractional Windows scaling exposed a bright edge on the old animated mask.
+    const scaled=await browser.newPage({viewport:{width:385,height:565},deviceScaleFactor:1.25});
+    await scaled.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
+    const glyph=scaled.locator('[data-id="textMoveBoth"] .icon');
+    const inspectGlyph=()=>glyph.evaluate(n=>{
+      const css=getComputedStyle(n), box=n.getBoundingClientRect(), use=n.querySelector("use");
+      return [n.tagName,n.tagName==="IMG"?n.naturalWidth>0:use?.getBBox().width>0,css.maskImage,css.transform,box.x,box.y,box.width,box.height];
+    });
+    const resting=await inspectGlyph();
+    assert.deepEqual(resting.slice(0,4),["svg",true,"none","none"]);
+    await glyph.locator("..").hover();
+    for(const delay of [0,60,100]){
+      if(delay)await scaled.waitForTimeout(delay);
+      assert.deepEqual(await inspectGlyph(),resting);
+    }
+    await scaled.getByRole("button",{name:"Details"}).click();
+    await scaled.getByRole("textbox",{name:"Diagnostic report"}).waitFor();
+    await scaled.keyboard.press("Escape");
+    assert.equal(await scaled.locator("#sheet").isVisible(),false);
+    await scaled.close();
+    await p.context().addInitScript(() => {
+      window.motionRequests = [];
+      window.__adobe_cep__ = {evalScript(code, reply) {
+        window.motionRequests.push(code);
+        if (code.includes("compositionInfo")) reply("ok|1080|1920|23.97602398");
+        else if (code.includes("savedButtonList")) reply(window.savedMock?"ok|201|layers|1234567|8|Title%20Group":"error|Unable to read saved items");
+        else if (code.includes("saveLayers")) {window.savedMock=true;reply("ok|Saved");}
+        else if (code.includes("animationSelection")) reply("ok|"+(window.testSelection || "70:100,101"));
+        else if (code.includes("inspectAnimations") && window.testError) reply("error|Mock read failure|1160|host.jsx|0|");
+        else if (code.includes("inspectAnimations") && window.testSelection==="70:102") reply("ok|1|0|1|0|0,20,20,100,0,0,24|0|0||||70%3A102%3A901");
+        else if (code.includes("inspectAnimations")) reply("ok|2|2|1|0|0,20,20,100,0,0,24|2|1|1,2,48,0,12|mixed||70%3A100%2C101%3A899");
+        else reply("ok|Done");
+      }};
+    });
+    await p.reload();
+    await p.getByText("1080 × 1920 · 23.976 fps",{exact:true}).waitFor();
+    await p.locator('[data-icon-slot="anchor.0"]').click();
+    assert.equal(await p.locator('.anchor-block [aria-pressed]').count(),0);
+    assert.ok(await p.evaluate(()=>window.motionRequests.some(x=>x.includes("'anchor','0'"))));
+    await btn(p,"Save selected layers").click();
+    await btn(p,"Title Group").click();
+    assert.ok(await p.evaluate(()=>window.motionRequests.some(x=>x.includes("'recallSaved','201,1234567,8,1'"))));
+    const savedEditor=p.waitForEvent("popup");
+    await btn(p,"Title Group").click({button:"right"});
+    w=await savedEditor;
+    const savedName=w.getByRole("textbox",{name:"Button name"});
+    await savedName.fill("My title");
+    await savedName.press("Tab");
+    await btn(p,"My title").waitFor();
+    await closePrefs();
+    await btn(p,"Left to right · text entry; reverse on exit").click();
+    await btn(p,"Text move in + out").click();
+    await btn(p,"Remove animations").click();
+    await btn(p,"Auto Fader").click();
+    await p.getByRole("radio",{name:"Composition",exact:true}).check();
+    await btn(p,"Center layers").click();
+    await p.getByRole("radio",{name:"Selection",exact:true}).check();
+    await btn(p,"Align left").click();
+    assert.equal(await p.getByRole("radio",{name:"Composition",exact:true}).isChecked(),false);
+    const requests=await p.evaluate(()=>window.motionRequests);
+    for (const [id,params] of [["align","0,0"],["align","1,1"],["textMoveBoth","0,2,5,0,10,1"],["removeMotion","0,2"],["autoFader","0,20,20,100,0,0,5,1"]])
+      assert.ok(requests.some(x=>x.includes("'"+id+"','"+params+"'")));
+    // Search or a preference update can replace every tile during an asynchronous host operation.
+    await p.evaluate(()=>{const original=window.__adobe_cep__.evalScript;window.__adobe_cep__.evalScript=(code,done)=>{
+      if(code.includes("'workArea'")){window.finishWorkArea=()=>done("ok|Done");return;}
+      original(code,done);
+    };});
+    await p.locator('[data-id="workArea"] .run').click();
+    await p.getByRole("searchbox").fill("anchor");
+    await p.getByRole("searchbox").fill("");
+    assert.equal(await p.locator('[data-id="workArea"] .run').isDisabled(),true);
+    await p.evaluate(()=>window.finishWorkArea());
+    await p.waitForFunction(()=>![...document.querySelectorAll("#groups .run,.anchor-block button,.align-action")].some(b=>b.disabled));
+    await btn(p,"Transition Shifter").click();
+    await p.getByRole("combobox",{name:"Shift target"}).selectOption("2");
+    await btn(p,"Later").click({modifiers:["Shift"]});
+    await p.getByText("Shifted 5 fr later.").first().waitFor();
+    await btn(p,"Stagger").click();
+    await p.getByRole("combobox",{name:"Layer order"}).selectOption("3");
+    await p.getByRole("spinbutton",{name:"Spacing (frames)"}).fill("7");
+    await btn(p,"Earlier").click();
+    await p.getByText("Staggered 7 fr earlier.").first().waitFor();
+    await p.screenshot({path:"build/transition-shifter.png"});
+    await btn(p,"Align").click();await btn(p,"Align to playhead").click();
+    await p.getByText("Aligned to playhead.").first().waitFor();
+    assert.ok(await p.evaluate(()=>window.motionRequests.some(s=>s.includes("'transitionShifter','1,2,0,0,3,7,0'"))));
+    await btn(p,"Close").click();
+
+    await btn(p,"Manage animations").click();
+    w=p;
+    await w.getByText("2 selected · 2 text").waitFor();
+    await w.screenshot({path:"build/animation-manager.png"});
+    await btn(w,"Text Move").click();
+    await btn(w,"In").click();
+    assert.equal(await btn(w,"From left").getAttribute("aria-pressed"),"true");
+    await btn(w,"Apply / replace").click();
+    await w.getByText("2 selected · 2 text").waitFor();
+    assert.ok(await w.evaluate(()=>window.motionRequests.some(code=>code.includes("'textMotion','0,0,1,2,48,0,12','70:100,101:899'"))));
+    await btn(w,"Auto Fader").click();
+    await w.getByRole("spinbutton",{name:"Ease (%) exact value"}).fill("45");
+    await btn(w,"Apply changes").click();
+    assert.ok(await w.evaluate(()=>window.motionRequests.some(code=>code.includes("'editFader','8,0,20,20,45,0,0,24'"))));
+    await btn(w,"Remove In").click();
+    assert.ok(await w.evaluate(()=>window.motionRequests.some(code=>code.includes("'removeMotion','2,0'"))));
+    await w.getByText("2 selected · 2 text").waitFor();
+    await w.evaluate(()=>window.testSelection="70:102");
+    await w.getByText("1 selected · 0 text").waitFor();
+    const ease=w.getByRole("spinbutton",{name:"Ease (%) exact value"});
+    await ease.fill("67");
+    await w.evaluate(()=>window.testSelection="70:100,101");
+    await w.getByText(/Selection changed. Refresh selection/).waitFor();
+    assert.equal(await ease.inputValue(),"67");
+    assert.equal(await btn(w,"Apply changes").isDisabled(),true);
+    await w.evaluate(()=>window.testError=true);
+    await btn(w,"Refresh selection").click();
+    await btn(w,"Copy error report").waitFor();
+    await w.evaluate(()=>{document.execCommand=()=>false;});
+    await btn(w,"Copy error report").click();
+    assert.match(await w.getByRole("textbox",{name:"Error report"}).inputValue(),/Mock read failure.*1160/);
+    await w.evaluate(()=>{window.testError=false;window.testSelection="70:102";});
+    await w.getByText("1 selected · 0 text").waitFor();
+    await btn(p,"Close").click();
+    await preferences();
+    await w.getByRole("checkbox",{name:"Open Settings in a separate window"}).uncheck();
+    await closePrefs();
+    await btn(p,"Settings").click();
+    await p.getByRole("checkbox",{name:"Open Settings in a separate window"}).waitFor();
+    await btn(p,"Close").click();
     assert.deepEqual(errors, []);
-    console.log("Browser interactions passed at 380px and 210px.");
+    console.log("Dock interactions, detached preferences, transition timing, motion editor and portrait/landscape sizing passed at 210–925 px.");
   } finally {
     await browser.close();
   }

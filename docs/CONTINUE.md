@@ -1,5 +1,39 @@
 # Continue AE Tools on account B
 
+**Current B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
+
+**Prior B checkpoint: 2.7.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.6 source archive SHA-256 `cb53dda6627d3523e92fc6b8050bfa6f19f4b5c39d7ad1ee7b2ce1ab29834062`. See PROJECT_STATE.md for the saved-button and batch acceptance checks.
+
+**Prior B checkpoint: 2.6.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.5 source archive SHA-256 `83cfd1b014c09a1011d16f562bf35344638bfe6bc4b75c14b958ce93abca472e`. See PROJECT_STATE.md for the saved-button and batch acceptance checks.
+
+**Prior B checkpoint: 2.5.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.4 SHA-256 `9038c42faaffbf1aff2aa243588c1ea5c097fa4c89d0ef9f9785675a64ff75c2`. See PROJECT_STATE.md for timing checks.
+
+**Prior B checkpoint: 2.4.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.3 SHA-256 `48f4001d6e988973278d65b7fe5aea36fe21de03da2037c8ad896d5cc468a088`. See PROJECT_STATE.md for acceptance checks.
+
+**Prior B checkpoint: 2.3.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.2 SHA-256 `d1da08207b51d264565ffa7c2fd4ced86bea2edc6c697bc1eb6882ea95afe944`. See PROJECT_STATE.md for package checks.
+
+**Prior B checkpoint: 2.2.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.1 SHA-256 `c0c084ac1257d76d33f5bbbe4d0154772e513ad04575daa58e07973a64501c3f`. See PROJECT_STATE.md for package checks.
+
+**Prior B checkpoint: 2.1.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.0 SHA-256 `bbc581ea3ffe05a5231244455b10ed9e38694911430ead9d2e8a55a2011f2c64`. See PROJECT_STATE.md for package checks.
+
+**Prior B checkpoint: 2.0.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 1.9 source SHA-256 `924432965a6b144784a36c3f3581a6e54ab901e3584d2483fcbb28e2cf23dc94`. See PROJECT_STATE.md for build verification and pending AE checks.
+
+**Prior B checkpoint: 1.9.0.** Original Account A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Parent 1.8 source SHA-256 `f4d5f4289b92af71831d7e772d9748e715cfe2cfe933fa70f3fc353aff9cc29b`. Use PROJECT_STATE.md for verified hashes and real-host acceptance.
+
+**Prior B checkpoint: 1.8.0.** Original account A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct parent 1.7 source SHA-256 `924bc55666dcaf7d4245978200948e800699d61bd1861944084ab5edf150f5fc`. See PROJECT_STATE.md for the matched build, checks and remaining AE acceptance.
+
+**Prior B checkpoint: 1.7.0.** Continue from this archive and its matching build. B parent 1.6 SHA-256: `dd7d39a33510643bd878dcb30c4e54f334707f15d0b1052957735a9305eb06dc`.
+
+**Prior B checkpoint: 1.6.0.** Base A: `4158dc545c714d654a8ff7360e23343f19845ca3`. Parent B 1.5 source archive SHA-256: `00976868bfa6098bb377eb9c0b7d9cec6531d1488c813ea254de9151b80d133a`. Start with PROJECT_STATE.md and use the matching 1.6 installer.
+
+**Prior B checkpoint: 1.5.0.** Continue from this tree and its matching 1.5 setup. The previous B source SHA-256 is bbd318a26a5da6697bb5dee79de5b89dd03096268afbc4f31ee7c1fb338b2c4b.
+
+**Prior B checkpoint: 1.4.0.** The full original A commit is `4158dc545c714d654a8ff7360e23343f19845ca3`. Use the matching 1.4 setup or ZXP. See PROJECT_STATE.md for the latest validation and host acceptance checks.
+
+**Prior B checkpoint: 1.3.0.** See the current PROJECT_STATE.md for 1.3 changes and checks. The following transfer history identifies earlier builds.
+
+**Prior B checkpoint: 1.2.0.** Account A base `4158dc545c714d654a8ff7360e23343f19845ca3`. The user confirmed installation and opening of 1.1 on Windows in AE 27.0x78 and reported the issues addressed in 1.2. Start with the current PROJECT_STATE.md and use the matching 1.2 installer for the next host run. The numbered instructions below describe the incoming 1.1 transfer.
+
 Start with this complete source tree and the private transfer archive's START_HERE.md. Its original reference assets are optional for building and necessary for direct reference comparison only. Keep them outside the source and public repository. Preserve stable CEP IDs and preference namespace. The 1.1 Windows installer updates the 1.0 preview; do not reuse an issued version for new bytes.
 
 1. Read PROJECT_STATE.md, docs/TEXT_MOTION.md and AGENTS.md. The baseline for 1.1 development was ebb2c1d8a9bad633519dec1e2dc620f4626c74f8. The archive records the precise 1.1 release SHA for handback.

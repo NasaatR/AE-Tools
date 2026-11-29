@@ -1,3 +1,5 @@
-Close After Effects and run **AE-Tools-1.1-Setup.exe**. Restart AE and open **Window → Extensions → AE Tools**. The installer targets the current Windows user. The signed ZXP is an alternative for an existing ZXP installer; choose one installation route.
+Close After Effects, run **AE-Tools-2.8-Setup.exe**, then restart AE and open **Window → Extensions → AE Tools**. This installer updates the existing panel for the current Windows user.
 
-Two new one-click text tools cover four entry/exit direction and order combinations. Native Lines and Words grouping, 24 px travel, 30-frame initial duration, 10% stagger, editable per-layer travel and marker retiming. The original Marker text reveal is also available. Working scope and limitations are in the README. The ZXP uses a self-signed preview certificate, the EXE has no Windows publisher signature, and a real After Effects acceptance run is pending.
+In **Manage animations**, select All animations to clear both phases, or choose one family to edit. **Settings → Appearance → Copy settings** exports your current preferences. **Settings → Guide** includes searchable tool instructions.
+
+Line is the default. Right-click a dock button to choose a suggested icon, upload an image or change its icon and background colors. Settings → Icons displays the full tool canvas. Click a tile to edit its artwork or colors, or drop an image onto it.
