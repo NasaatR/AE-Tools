@@ -1,6 +1,8 @@
-# Continue AE Tools on account B
+# Continue AE Tools
 
-**Current B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
+**Current main checkpoint: 2.9.0 (source ready on `main`, build/test verified; real AE 27 Windows packaging & acceptance pending).** Parent `main` commit `296ba70a343756d64c7336e83e596cb3b2258bf5` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.0 host/UI/installer fixes, `host.jsx` SHA-256 and pending real-host acceptance.
+
+**Prior B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
 
 **Prior B checkpoint: 2.7.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.6 source archive SHA-256 `cb53dda6627d3523e92fc6b8050bfa6f19f4b5c39d7ad1ee7b2ce1ab29834062`. See PROJECT_STATE.md for the saved-button and batch acceptance checks.
 

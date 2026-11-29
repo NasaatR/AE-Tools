@@ -86,11 +86,11 @@ All three text buttons are built in. A future FFX/AEP is reviewed per asset for 
 |---|---|
 | Move anchor | Press one of nine points to reposition static 2D anchors with scale/rotation compensation. Position keys and separated dimensions are supported. |
 | Parent to null | A green native null at the mean of the selected visual centers at the playhead. It sits immediately above the highest selected layer and spans the union of their times. Select one per layer in Settings if desired. A shared existing parent is retained above the null. Replacing different parent chains changes their inherited animation. |
-| Trim to keys | Select the layers. Scans animation keys in their property trees, including Transform and shape contents. Includes the frame containing its final key. |
+| Trim to keys | Select the layers. Scans animation keys across all or selected properties (including Transform, Effects, Masks and shape contents), keeping the last keyed frame. Supports trimming both edges, In only or Out only in Tool options. |
 | Trim to layer above | Matches both ends to the immediate upper neighbor. Tool options → Range → Overlap only restores crop-only behavior. |
 | Trim to layer below | Matches both ends to each immediate lower neighbor’s original span. The stack edge is skipped in a mixed selection. AE source limits can prevent an extension. |
 | Set work area | Covers the selected timeline spans, clipped to the comp and rounded outward for subframe edges. The panel verifies the start and duration that AE actually kept. |
-| Sequence layers | Places layers end-to-end in timeline order, anchored to the first. Refuses an overlong sequence. |
+| Sequence layers | Places layers end-to-end in timeline order, anchored to the first, with optional frame overlap in Tool options. Refuses an overlong sequence or an overlap that meets or exceeds a layer’s span. |
 | Source precomp | Wraps selected footage and existing comp sources individually. Ordinary source wrappers retain the timeline layer, its Time Remap keys and expression, stretch, transforms, effects and trims. Proxies and offline links continue to use the same project item. Stills use the parent frame rate and audio-only files use the parent frame size. Text, shapes and sources outside composition limits use native Move All Attributes, so their editable properties move inside. Including a camera or light nests the entire selection together. Select the 3D scene it should affect, since unselected layers remain outside. |
 | Trim comp to work area | Activates the target viewer and runs AE’s native work-area trim command across interface languages. |
 | Create project folders | Creates 01 RENDER, 02 COMPS with 03 PRE COMPS, and 07 BIN with 04 VIDEO, 05 AUDIO and 06 STILLS. |
@@ -106,7 +106,7 @@ Open Settings → Icons to see every editable button, including hidden tools, in
 
 ## Appearance, settings and guide
 
-The factory button is 16 × 16 px with a 4 px grid gap, 6 px corners, 9 px icons and 9 px text. The default accent is green (#00FF4C). With **Fit tools to panel size** enabled, these are reference dimensions for the responsive dock. Turn it off for fixed-size tiles. Each appearance slider has values on both sides of its factory midpoint. Double-click a slider to reset that field. Use its adjacent number for exact entry. **Appearance → Copy settings** copies versioned JSON with your effective appearance, layout and tool defaults. Paste it directly into a message. If clipboard access fails, the same JSON is selected for Ctrl+C.
+The factory button is 16 × 16 px with a 4 px grid gap, 6 px corners, 9 px icons and 9 px text. The default accent is green (#00FF4C). With **Fit tools to panel size** enabled, these are reference dimensions for the responsive dock. Turn it off for fixed-size tiles. Each appearance slider has values on both sides of its factory midpoint. Double-click a slider to reset that field. Use its adjacent number for exact entry. **Appearance → Copy settings** copies versioned JSON with your effective appearance, layout and tool defaults. Paste it directly into a message. If clipboard access fails, the same JSON is selected for Ctrl+C. **Import settings** restores a copied JSON profile with validation while keeping local uploaded custom images intact.
 
 Open **Settings → Guide** to search tools and workflows, including Sequence layers, marker timing, removal and setup.
 

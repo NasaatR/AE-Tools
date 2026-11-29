@@ -1,6 +1,25 @@
-# AE Tools · 2.8
+# AE Tools · 2.9
 
-Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.0 hardening and workflow updates (Antigravity)
+
+Built on `296ba70a343756d64c7336e83e596cb3b2258bf5` (v2.8 remains immutable on GitHub Releases).
+
+- **Host ExtendScript fixes & P1 timeline depth:**
+  - `anchor`: added source/parent pixel aspect ratio (`pixelAspect`) compensation under rotation matching `align.jsx`.
+  - `parent`: computed the shared external parent only across top-level (non-descendant) selected layers so selecting a parent and its child under an unselected root preserves the root hierarchy.
+  - `sourceComp`: preflights ambiguous `02 COMPS` / `03 PRE COMPS` folders before opening an Undo group; restores layer `inPoint`/`outPoint` via grow-before-shrink to avoid AE clamping on disjoint or reversed ranges.
+  - `saved-buttons`: strengthened `savedButtonRows` cache invalidation (`revision` type check, `numItems`, project `file`) and `lastViewedComp` project-file guard; `saveButton` uses `1/frameDuration`; `fitSavedLayers` safely skips audio-only layers lacking transform properties and routes single-keyframe (`numKeys > 0`) / separated-dimension layers through the frame-fit null without calling `setValue()` or reading separated `Position`.
+  - `text-move` / `animation-manager` / `auto-fader` / `transition-shifter`: grouped `Text Motion` now marks extra artist-added selectors as edited; shifted keyed travel clamps to `[0, 32000]`; `editFader` rejects colliding restored In/Out boundaries before mutating controls; `editReveal` allows full-layer single-phase reveals, clamps out-of-range marker frames to `[1, 600]`, and skips queued moves during collision checks; `autoFader` error cleanup checks nearest-key match before deleting markers; `shifterBoundary` reads controls defensively; removed unused `host/modules/controls.jsx`.
+  - `trimKeys` (P1): added `All properties` / `Selected properties` scope and `Both edges` / `In point only` / `Out point only` modes, fallback scan for Effect/Mask parades, and `try/catch` around unreadable custom properties.
+  - `sequence` (P1): added frame `overlap` (`0–600` frames) with preflight span validation.
+- **CEP panel, build & installer hardening:**
+  - `tools/build.js`: emits `PRODUCT_VERSION` and discovered `GLASS_ICONS` from source; extends strict Acorn ES3 gate with an AST guard rejecting non-ES3 globals (`JSON`, `Promise`, `Set`, `Map`, etc.) and ES5+ stdlib calls (`.forEach()`, `.map()`, `.trim()`, `Object.keys()`, etc.).
+  - `Settings → Appearance`: added **Import settings** alongside **Copy settings** (validates schema/bounds/colors, updates dock & detached window live, preserves local custom uploaded icon bytes on `"custom image"` placeholders).
+  - Multi-window & UX fixes: `SettingsWindow` clears pending `edits` on `reject`, raises chunk cap to 128, and syncs live saved-button changes to open detached Settings; fixed modal sheet Tab focus trap (skips hidden/disabled elements, includes `select`/`summary`), preserved scroll position across in-place redraws, added `layout` keyboard edge focus fallback, normalized hex inputs, scoped `cursor: wait` strictly to `body.busy`, centered Transition Shifter mode tabs, reused cached host info in manager error reports, and fixed `installer/setup.nsi` staging cleanup CWD (`SetOutPath "$TEMP"`) + mutex handle cleanup and `installer/package.ps1` dynamic versioning / entry-count verification.
+- **Validation:** 93 automated unit/contract/host/window tests passed (`npm test`) and the Chromium interaction suite passed (`npm run test:ui`), covering all new host regressions, ES5+ AST rejections, Settings import/export, focus trap, and detached window recovery. Real Windows/AE 27 installation, packaging/signing for 2.9, and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `09c33f7283a44ed5ff6934a4a1a8294591b010001de57512b5b0082733ec14fa`
 
 ## GitHub integration
 
