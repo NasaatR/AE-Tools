@@ -86,8 +86,10 @@ function button(label, fn, cls = "capsule") {
 }
 function setStatus(msg, kind) {
   statusMessage = msg;
-  $("status").textContent = msg;
-  $("status").title = msg;
+  const node = $("status");
+  node.textContent = msg;
+  node.title = msg;
+  node.classList.toggle("is-error", kind === "error");
   $("dot").className = kind || "";
 }
 function persist() {
@@ -444,6 +446,7 @@ async function motionEditor(family=0, phase=2) {
   } catch(e){
     if(!visible())return;
     status.textContent=e.message;
+    status.classList.add("is-error");
     showError("inspectAnimations",[],e);
     try { [selectionKey]=await AEBridge.run("animationSelection"); } catch(unavailable) {}
     if(visible())setTimeout(watch,1200);
@@ -462,7 +465,7 @@ async function motionEditor(family=0, phase=2) {
     setCommandBusy(true);const nodes=[...view.querySelectorAll("input,button")];
     const disabled=nodes.map(n=>n.disabled);nodes.forEach(n=>n.disabled=true);
     try {const [msg]=await AEBridge.run(id,args,scope);addLog(id,args,msg);setStatus(msg,"online");if(visible())await reload();}
-    catch(e){feedback.textContent=e.message;showError(id,args,e);setStatus(e.message,"error");}
+    catch(e){feedback.textContent=e.message;feedback.classList.add("is-error");showError(id,args,e);setStatus(e.message,"error");}
     finally{setCommandBusy(false);nodes.forEach((n,i)=>n.disabled=disabled[i]);}
   }
   function draw(){
@@ -567,12 +570,13 @@ function transitionShifter() {
       args[6]=later;
       setCommandBusy(true);
       const buttons=[...view.querySelectorAll("button,select,input")];buttons.forEach(n=>n.disabled=true);
+      status.classList.remove("is-error");
       status.textContent="Applying…";
       try {
         const [result]=await AEBridge.run(tool.id,args);
         const message=result==="Already up to date."?result:align?"Aligned to playhead.":(stagger?"Staggered":"Shifted")+" "+args[5]+" fr "+(later?"later.":"earlier.");
         status.textContent=message;setStatus(message,"online");addLog(tool.id,args,message);
-      } catch(err){status.textContent=err.message;setStatus(err.message,"error");addLog(tool.id,args,err.message);}
+      } catch(err){status.textContent=err.message;status.classList.add("is-error");setStatus(err.message,"error");addLog(tool.id,args,err.message);}
       finally {setCommandBusy(false);buttons.forEach(n=>n.disabled=false);}
     }
     if(align)actions.append(button("Align to playhead",e=>run(1,e),"primary"));
@@ -623,11 +627,12 @@ function openImportSettings(container,status) {
       try{
         ToolState.importSettings(field.value);
         appearance();render();
+        status.classList.remove("is-error");
         const err=persist();
         settings(err || "Settings imported.");
-      }catch(e){status.textContent=e.message;field.focus();}
+      }catch(e){status.textContent=e.message;status.classList.add("is-error");field.focus();}
     },"primary"),
-    button("Cancel",()=>{box.remove();status.textContent="";})
+    button("Cancel",()=>{box.remove();status.textContent="";status.classList.remove("is-error");})
   );
   box.append(field,bar);container.append(box);field.focus();
 }
@@ -1084,10 +1089,19 @@ function layout(focusId, focusAction) {
         dragged = t.id;
         row.classList.add("dragging");
       };
-      row.ondragend = () => row.classList.remove("dragging");
-      row.ondragover = (e) => e.preventDefault();
+      row.ondragend = () => {
+        row.classList.remove("dragging");
+        body.querySelectorAll(".layout-row.drag-over").forEach((n) => n.classList.remove("drag-over"));
+      };
+      row.ondragover = (e) => {
+        if (!dragged || dragged === t.id || byId.get(dragged).category !== t.category) return;
+        e.preventDefault();
+        row.classList.add("drag-over");
+      };
+      row.ondragleave = () => row.classList.remove("drag-over");
       row.ondrop = (e) => {
         e.preventDefault();
+        row.classList.remove("drag-over");
         if (dragged) move(dragged, t.id);
       };
       const buttons = el("div", "actions");
@@ -1235,7 +1249,24 @@ document.addEventListener("contextmenu",e=>{
 const searchIcon=icon("search");searchIcon.dataset.icon="search";
 document.querySelector("[data-icon=search]").replaceWith(searchIcon);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeSheet();
+  if (e.key === "Escape") {
+    if (!$("sheet").hidden) closeSheet();
+    else if ($("search").value) {
+      $("search").value = "";
+      render();
+    }
+  }
+  if (
+    e.key === "/" &&
+    $("sheet").hidden &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
+  ) {
+    e.preventDefault();
+    $("search").focus();
+  }
   if (e.key === "Tab" && !$("sheet").hidden) {
     const controls = [
       ...$("sheet").querySelectorAll(

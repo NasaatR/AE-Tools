@@ -21,15 +21,17 @@
             type="search"
             placeholder="Find a tool"
             aria-label="Find a tool"
+            aria-keyshortcuts="/"
         /></label>
         <button
           id="favorites"
+          type="button"
           title="Show favorites"
           aria-label="Show favorites"
           aria-pressed="false"
         ></button>
-        <button id="layout" title="Customize layout" aria-label="Customize layout"></button>
-        <button id="settings" title="Settings" aria-label="Settings"></button>
+        <button id="layout" type="button" title="Customize layout" aria-label="Customize layout"></button>
+        <button id="settings" type="button" title="Settings" aria-label="Settings"></button>
     </header>
     <main id="workspace">
       <div id="groups"></div>
@@ -38,7 +40,7 @@
       <span id="dot" aria-hidden="true"></span
       ><span id="compositionInfo">No active composition</span>
       <output id="status" aria-live="polite">Opening panel…</output
-      ><button id="report" title="Diagnostics">Details</button>
+      ><button id="report" type="button" title="Diagnostics">Details</button>
     </footer>
     <section
       id="sheet"
@@ -49,7 +51,7 @@
     >
       <div class="sheet-head">
         <h2 id="sheetTitle"></h2>
-        <button id="close" aria-label="Close" title="Close"></button>
+        <button id="close" type="button" aria-label="Close" title="Close (Esc)" aria-keyshortcuts="Escape"></button>
       </div>
       <div id="sheetBody"></div>
     </section>
