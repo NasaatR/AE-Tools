@@ -30,6 +30,6 @@ try {
   }
   node -e "const b=require('./tools/build'); b.checkES3(require('fs').readFileSync('build/signed/host.jsx','utf8'),'signed/host.jsx')"
   if ($LASTEXITCODE -ne 0) { throw 'Packaged host syntax check failed.' }
-  & $Nsis /V2 installer/setup.nsi
+  & $Nsis /V2 "/DVERSION=$version" installer/setup.nsi
   if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $out "AE-Tools-$version-Setup.exe"))) { throw 'NSIS build failed.' }
 } finally { Pop-Location }

@@ -17,8 +17,8 @@ const SettingsWindow = (() => {
     setTimeout(finishClose,0);
   }
   function finishClose() { if (cep?.closeExtension) cep.closeExtension(); else window.close(); }
-  let changed=()=>{}, show=()=>{}, report=()=>{};
-  let confirmedIcons="", acknowledgedIcons={};
+  let changed=()=>{}, show=()=>{}, report=()=>{}, beforeClose=()=>{};
+  let confirmedIcons="",acknowledgedIcons={};
   let transfer=0;
   const partial=new Map(),chunkSize=12000;
   function nativeEvent(data){
@@ -130,10 +130,11 @@ const SettingsWindow = (() => {
           }
           send({kind:"hello"});
         }
-        window.addEventListener("pagehide",()=>{clearInterval(helloTimer);clearTimeout(closeTimer);closing=true;},{once:true});
+        window.addEventListener("pagehide",()=>{beforeClose();clearInterval(helloTimer);clearTimeout(closeTimer);closing=true;},{once:true});
         helloTimer=setInterval(hello,350);hello();
       }
     },
+    onBeforeClose(fn) { beforeClose = typeof fn === "function" ? fn : ()=>{}; },
     save() {
       if (child) { edits++; flush(); return ready?"":"Settings are waiting for the dock."; }
       const error=ToolState.save();
@@ -160,6 +161,7 @@ const SettingsWindow = (() => {
     },
     close() {
       if (closing && !discardOffered) return;
+      beforeClose();
       if (!ready || (!edits && !sent) || discardOffered) { acknowledgeClose(); return; }
       closing=true;flush();
       closeTimer=setTimeout(()=>{

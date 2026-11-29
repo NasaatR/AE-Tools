@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.0",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.1",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -31,7 +31,11 @@ let favoritesOnly = false,
   host = "Browser preview",
   logs = [],
   motionWatchTimer = 0,
-  toolbarSignature = "";
+  toolbarSignature = "",
+  activeOverlay = null,
+  appearanceSaveTimer = 0,
+  appearanceDirty = false,
+  onSaveStatus = null;
 const categories = [
   ...new Set([
     "Layers",
@@ -42,61 +46,83 @@ const categories = [
     ...CATALOG.map((tool) => tool.category),
   ]),
 ];
+const aeLabelColors = [
+  null, null,
+  "#b53838", "#e4d84c", "#a9cbc7", "#e5bcc9", "#a9a9ca", "#e7c19e", "#b3c7b3", "#677de0",
+  "#4aa44c", "#8e2c9a", "#e8920d", "#7f452a", "#f46dd6", "#3fa2a5", "#a89677", "#1e401e",
+];
 function el(tag, cls, txt) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
   if (txt !== undefined) n.textContent = txt;
   return n;
 }
-const svgNamespace="http://www.w3.org/2000/svg";
-const sprite=document.createElementNS(svgNamespace,"svg");
-sprite.setAttribute("aria-hidden","true");sprite.classList.add("glyph-library");
-sprite.innerHTML=Object.values(window.GLYPHS).join("");
+const svgNamespace = "http://www.w3.org/2000/svg";
+const sprite = document.createElementNS(svgNamespace, "svg");
+sprite.setAttribute("aria-hidden", "true");
+sprite.classList.add("glyph-library");
+sprite.innerHTML = Object.values(window.GLYPHS).join("");
 document.body.prepend(sprite);
 function icon(name) {
-  const n=document.createElementNS(svgNamespace,"svg"), use=document.createElementNS(svgNamespace,"use");
-  n.setAttribute("aria-hidden","true");n.classList.add("icon");n.setAttribute("viewBox","0 0 24 24");
-  use.setAttribute("href","#ae-icon-"+name);n.append(use);return n;
+  const n = document.createElementNS(svgNamespace, "svg"),
+    use = document.createElementNS(svgNamespace, "use");
+  n.setAttribute("aria-hidden", "true");
+  n.classList.add("icon");
+  n.setAttribute("viewBox", "0 0 24 24");
+  use.setAttribute("href", "#ae-icon-" + name);
+  n.append(use);
+  return n;
 }
-function slotIcon(id,name){
-  const url=DockIcons.source(id),override=S.iconOverrides[id],ink=S.buttonColors[id]?.ink;
-  const glyph=url?DockIcons.picture(url):icon(override?.startsWith("glyph:")?override.slice(6):name);
-  if(ink){
-    glyph.style.color=ink;
-    if(url)glyph.style.filter=tintFilter(ink,url.startsWith("data:"));
+function slotIcon(id, name) {
+  const url = DockIcons.source(id),
+    override = S.iconOverrides[id],
+    ink = S.buttonColors[id]?.ink;
+  const glyph = url
+    ? DockIcons.picture(url)
+    : icon(override?.startsWith("glyph:") ? override.slice(6) : name);
+  if (ink) {
+    glyph.style.color = ink;
+    if (url) glyph.style.filter = tintFilter(ink, url.startsWith("data:"));
   }
   return glyph;
 }
 // Preserve glass shading. Imported silhouettes take the exact ink even if their source is black.
-function tintFilter(hex,solid){
-  const id=(solid?"ae-ink-":"ae-tint-")+hex.slice(1);
-  if(!tintFilters.has(id)){
-    const filter=document.createElementNS(svgNamespace,"filter"),matrix=document.createElementNS(svgNamespace,"feColorMatrix");
-    filter.id=id;filter.setAttribute("color-interpolation-filters","sRGB");
-    const rows=[1,3,5].map(i=>{
-      const channel=parseInt(hex.slice(i,i+2),16)/255;
-      if(solid)return "0 0 0 0 "+channel;
-      return [.2126*channel,.7152*channel,.0722*channel,0,0].join(" ");
+function tintFilter(hex, solid) {
+  const id = (solid ? "ae-ink-" : "ae-tint-") + hex.slice(1);
+  if (!tintFilters.has(id)) {
+    const filter = document.createElementNS(svgNamespace, "filter"),
+      matrix = document.createElementNS(svgNamespace, "feColorMatrix");
+    filter.id = id;
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+    const rows = [1, 3, 5].map((i) => {
+      const channel = parseInt(hex.slice(i, i + 2), 16) / 255;
+      if (solid) return "0 0 0 0 " + channel;
+      return [0.2126 * channel, 0.7152 * channel, 0.0722 * channel, 0, 0].join(" ");
     });
-    matrix.setAttribute("values",rows.join(" ")+" 0 0 0 1 0");filter.append(matrix);sprite.append(filter);
+    matrix.setAttribute("values", rows.join(" ") + " 0 0 0 1 0");
+    filter.append(matrix);
+    sprite.append(filter);
     tintFilters.add(id);
   }
-  return "url(#"+id+")";
+  return "url(#" + id + ")";
 }
-function slotColors(node,id){
-  const colors=S.buttonColors[id] || {};
-  node.style.backgroundColor=colors.fill || "";
-  node.style.color=colors.ink || "";
-  if(colors.ink)node.style.setProperty("--point-ink",colors.ink);
+function slotColors(node, id) {
+  const colors = S.buttonColors[id] || {};
+  node.style.backgroundColor = colors.fill || "";
+  node.style.color = colors.ink || "";
+  if (colors.ink) node.style.setProperty("--point-ink", colors.ink);
   else node.style.removeProperty("--point-ink");
 }
-function glyphButton(name, label, fn,slot) {
+function glyphButton(name, label, fn, slot) {
   const b = el("button", "mini");
   b.type = "button";
   b.title = label;
   b.setAttribute("aria-label", label);
-  if(slot){b.dataset.iconSlot=slot;slotColors(b,slot);}
-  b.append(slot?slotIcon(slot,name):icon(name));
+  if (slot) {
+    b.dataset.iconSlot = slot;
+    slotColors(b, slot);
+  }
+  b.append(slot ? slotIcon(slot, name) : icon(name));
   b.onclick = fn;
   return b;
 }
@@ -119,24 +145,49 @@ function persist() {
   if (err) setStatus(err, "error");
   return err;
 }
+function cancelAppearanceSave() {
+  if (appearanceSaveTimer) {
+    clearTimeout(appearanceSaveTimer);
+    appearanceSaveTimer = 0;
+  }
+  appearanceDirty = false;
+}
+function flushAppearanceSave() {
+  if (appearanceSaveTimer) {
+    clearTimeout(appearanceSaveTimer);
+    appearanceSaveTimer = 0;
+  }
+  if (!appearanceDirty) return "";
+  appearanceDirty = false;
+  const err = persist();
+  onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+  return err;
+}
+function scheduleAppearanceSave() {
+  appearanceDirty = true;
+  onSaveStatus?.("pending", "Preview…");
+  if (appearanceSaveTimer) clearTimeout(appearanceSaveTimer);
+  appearanceSaveTimer = setTimeout(flushAppearanceSave, 140);
+}
+SettingsWindow.onBeforeClose(flushAppearanceSave);
 function toggle(list, id) {
   const i = list.indexOf(id);
   if (i < 0) list.push(id);
   else list.splice(i, 1);
 }
 function activePalette() {
-  return A.theme==="Light" || (A.theme==="System" && lightScheme.matches) ? "Light" : "Dark";
+  return A.theme === "Light" || (A.theme === "System" && lightScheme.matches) ? "Light" : "Dark";
 }
 function appearance() {
-  if(!SettingsWindow.child)scheduleFitBoard();
+  if (!SettingsWindow.child) scheduleFitBoard();
   const root = document.documentElement.style;
   Object.keys(ToolState.bounds).forEach((k) =>
     root.setProperty("--" + k, A[k] + "px"),
   );
   document.body.classList.toggle("auto-fit", A.autoFit);
   document.body.classList.toggle("no-motion", !A.motion);
-  const theme=activePalette();
-  for (const [key,value] of Object.entries(A.palettes[theme])) document.body.style.setProperty("--"+key,value);
+  const theme = activePalette();
+  for (const [key, value] of Object.entries(A.palettes[theme])) document.body.style.setProperty("--" + key, value);
   root.setProperty("--accent", A.accent);
   root.setProperty("--duration", A.motion ? "130ms" : "0ms");
   root.setProperty(
@@ -156,7 +207,9 @@ function remember(id, p, v) {
 function ordered() {
   return S.order.map((id) => byId.get(id));
 }
-function buttonTitle(target){return S.buttonNames[target.id] || target.title;}
+function buttonTitle(target) {
+  return S.buttonNames[target.id] || target.title;
+}
 function card(t) {
   const tile = el("article", "tile");
   tile.dataset.id = t.id;
@@ -165,89 +218,126 @@ function card(t) {
     const grid = el("div", "anchor-block");
     const p = t.params[0];
     p.choices.forEach((label, i) => {
-      const b = button(
-        "",
-        () => execute(t,[i]),
-        "",
-      );
+      const b = button("", () => execute(t, [i]), "");
       b.title = "Move anchor · " + label;
       b.setAttribute("aria-label", b.title);
       b.disabled = busy;
-      const slot="anchor."+i;b.dataset.iconSlot=slot;slotColors(b,slot);
-      if(S.iconOverrides[slot]){b.classList.add("custom-point");b.append(slotIcon(slot,"scan"));}
+      const slot = "anchor." + i;
+      b.dataset.iconSlot = slot;
+      slotColors(b, slot);
+      if (S.iconOverrides[slot]) {
+        b.classList.add("custom-point");
+        b.append(slotIcon(slot, "scan"));
+      }
       grid.append(b);
     });
-    grid.dataset.iconSlot="anchor";slotColors(grid,"anchor");
-    const hasArtwork=DockIcons.source("anchor") || S.iconOverrides.anchor?.startsWith("glyph:");
-    grid.classList.toggle("art-anchor",!!hasArtwork);
-    if(hasArtwork){
-      const artwork=slotIcon("anchor","scan");artwork.classList.add("pad-artwork");grid.prepend(artwork);
+    grid.dataset.iconSlot = "anchor";
+    slotColors(grid, "anchor");
+    const hasArtwork = DockIcons.source("anchor") || S.iconOverrides.anchor?.startsWith("glyph:");
+    grid.classList.toggle("art-anchor", !!hasArtwork);
+    if (hasArtwork) {
+      const artwork = slotIcon("anchor", "scan");
+      artwork.classList.add("pad-artwork");
+      grid.prepend(artwork);
     }
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", t.title);
     tile.append(grid);
   } else if (t.id === "align") {
     tile.classList.add("align-pad");
-    const [target,op]=t.params, icons=[t.icon,"align-left","align-h","align-right","align-top","align-v","align-bottom"];
+    const [target, op] = t.params,
+      icons = [t.icon, "align-left", "align-h", "align-right", "align-top", "align-v", "align-bottom"];
     function action(i) {
-      const b=glyphButton(icons[i],op.choices[i],()=>execute(t,[ToolState.param(t,target),i]),i?"align."+i:"align");
-      b.className="align-action"; b.disabled=busy; return b;
+      const b = glyphButton(icons[i], op.choices[i], () => execute(t, [ToolState.param(t, target), i]), i ? "align." + i : "align");
+      b.className = "align-action";
+      b.disabled = busy;
+      return b;
     }
-    const grid=el("div","align-actions");
-    for (const i of [1,2,3,4,5,6]) grid.append(action(i));
-    const bar=el("div","align-bar"), refs=el("div","align-refs");
-    refs.setAttribute("role","radiogroup"); refs.setAttribute("aria-label","Align to");
-    target.choices.forEach((title,i)=>{
-      const label=el("label","align-ref"),radio=el("input");
-      radio.type="radio"; radio.name="align-reference"; radio.value=i;
-      radio.checked=ToolState.param(t,target)===i; radio.setAttribute("aria-label",title);
-      radio.onchange=()=>{ if (radio.checked) remember(t.id,target,i); };
-      label.title="Align to "+title;
-      slotColors(label,"reference."+i);
-      label.append(radio,el("span","ref-word",i?"Sel":"Comp")); refs.append(label);
+    const grid = el("div", "align-actions");
+    for (const i of [1, 2, 3, 4, 5, 6]) grid.append(action(i));
+    const bar = el("div", "align-bar"),
+      refs = el("div", "align-refs");
+    refs.setAttribute("role", "radiogroup");
+    refs.setAttribute("aria-label", "Align to");
+    target.choices.forEach((title, i) => {
+      const label = el("label", "align-ref"),
+        radio = el("input");
+      radio.type = "radio";
+      radio.name = "align-reference";
+      radio.value = i;
+      radio.checked = ToolState.param(t, target) === i;
+      radio.setAttribute("aria-label", title);
+      radio.onchange = () => {
+        if (radio.checked) remember(t.id, target, i);
+      };
+      label.title = "Align to " + title;
+      slotColors(label, "reference." + i);
+      label.append(radio, el("span", "ref-word", i ? "Sel" : "Comp"));
+      refs.append(label);
     });
-    bar.append(action(0),refs); tile.append(grid,bar);
+    bar.append(action(0), refs);
+    tile.append(grid, bar);
   } else {
-    const run = glyphButton(t.icon, buttonTitle(t), () => execute(t),t.id);
+    const run = glyphButton(t.icon, buttonTitle(t), () => execute(t), t.id);
     run.className = "run";
-    if (t.id==="textReveal") run.title=t.title+" · Characters appear one by one until the In marker.";
+    if (t.id === "textReveal") run.title = t.title + " · Characters appear one by one until the In marker.";
     run.disabled = busy;
     tile.append(run);
   }
   return tile;
 }
 function directionStrip() {
-  const strip=el("div","direction-strip");
-  strip.setAttribute("role","group"); strip.setAttribute("aria-label","Text entry direction");
-  const ids=["textMoveIn","textMoveOut","textMoveBoth"];
-  const selected=ids.map(id=>ToolState.param(byId.get(id),byId.get(id).params[1]));
-  for (const [i,glyph] of ["arrow-up","arrow-down","arrow-right","arrow-left"].entries()) {
-    const label=["Bottom to top","Top to bottom","Left to right","Right to left"][i];
-    const b=glyphButton(glyph,label+" · text entry; reverse on exit",()=>{
-      for (const id of ids) (S.params[id] ||= {})[byId.get(id).params[1].key]=i;
-      persist();
-      [...strip.children].forEach((node,k)=>node.setAttribute("aria-pressed",k===i));
-    },"direction."+i);
-    b.setAttribute("aria-pressed",selected.every(v=>v===i));
+  const strip = el("div", "direction-strip");
+  strip.setAttribute("role", "group");
+  strip.setAttribute("aria-label", "Text entry direction");
+  const ids = ["textMoveIn", "textMoveOut", "textMoveBoth"];
+  const selected = ids.map((id) => ToolState.param(byId.get(id), byId.get(id).params[1]));
+  for (const [i, glyph] of ["arrow-up", "arrow-down", "arrow-right", "arrow-left"].entries()) {
+    const label = ["Bottom to top", "Top to bottom", "Left to right", "Right to left"][i];
+    const b = glyphButton(
+      glyph,
+      label + " · text entry; reverse on exit",
+      () => {
+        for (const id of ids) (S.params[id] ||= {})[byId.get(id).params[1].key] = i;
+        persist();
+        [...strip.children].forEach((node, k) => node.setAttribute("aria-pressed", k === i));
+      },
+      "direction." + i,
+    );
+    b.setAttribute("aria-pressed", selected.every((v) => v === i));
     strip.append(b);
   }
   return strip;
 }
 function render() {
-  document.body.dataset.iconStyle=A.iconStyle;
-  if(SettingsWindow.child)return;
-  const barSlots=[["favorites","star"],["layout","layout-grid"],["settings","settings-2"],["report","list-filter"]];
-  const nextToolbarSig=A.iconStyle+"|"+barSlots.map(([id])=>{
-    const slot="bar."+id, c=S.buttonColors[slot];
-    return (S.iconOverrides[slot] || "")+":"+(c?.ink || "")+":"+(c?.fill || "");
-  }).join("|");
-  if(nextToolbarSig!==toolbarSignature){
-    toolbarSignature=nextToolbarSig;
-    for(const [id,glyph] of barSlots){
-      const btn=dom[id],slot="bar."+id;btn.dataset.iconSlot=slot;slotColors(btn,slot);
-      if(id==="report" && !S.iconOverrides[slot])btn.textContent="Details";
-      else btn.replaceChildren(slotIcon(slot,glyph));
-      if(id==="report")btn.setAttribute("aria-label","Details");
+  document.body.dataset.iconStyle = A.iconStyle;
+  if (SettingsWindow.child) return;
+  const barSlots = [
+    ["favorites", "star"],
+    ["layout", "layout-grid"],
+    ["settings", "settings-2"],
+    ["report", "list-filter"],
+  ];
+  const nextToolbarSig =
+    A.iconStyle +
+    "|" +
+    barSlots
+      .map(([id]) => {
+        const slot = "bar." + id,
+          c = S.buttonColors[slot];
+        return (S.iconOverrides[slot] || "") + ":" + (c?.ink || "") + ":" + (c?.fill || "");
+      })
+      .join("|");
+  if (nextToolbarSig !== toolbarSignature) {
+    toolbarSignature = nextToolbarSig;
+    for (const [id, glyph] of barSlots) {
+      const btn = dom[id],
+        slot = "bar." + id;
+      btn.dataset.iconSlot = slot;
+      slotColors(btn, slot);
+      if (id === "report" && !S.iconOverrides[slot]) btn.textContent = "Details";
+      else btn.replaceChildren(slotIcon(slot, glyph));
+      if (id === "report") btn.setAttribute("aria-label", "Details");
     }
   }
   const target = dom.groups;
@@ -261,7 +351,10 @@ function render() {
     if (favSet && !favSet.has(t.id)) continue;
     if (q && !(buttonTitle(t) + " " + t.category + " " + t.help).toLowerCase().includes(q)) continue;
     let group = byCategory.get(t.category);
-    if (!group) { group = []; byCategory.set(t.category, group); }
+    if (!group) {
+      group = [];
+      byCategory.set(t.category, group);
+    }
     group.push(t);
     total++;
   }
@@ -275,7 +368,7 @@ function render() {
     let hasTextMove = false;
     for (const t of group) {
       grid.append(card(t));
-      if (!hasTextMove && (t.id==="textMoveIn" || t.id==="textMoveOut" || t.id==="textMoveBoth")) hasTextMove = true;
+      if (!hasTextMove && (t.id === "textMoveIn" || t.id === "textMoveOut" || t.id === "textMoveBoth")) hasTextMove = true;
     }
     if (hasTextMove) grid.append(directionStrip());
     frag.append(section);
@@ -297,35 +390,35 @@ function render() {
   fitBoard();
 }
 function setCommandBusy(value) {
-  busy=value;
-  document.body.classList.toggle("busy",value);
-  document.querySelectorAll("#groups .run,#groups .anchor-block button,#groups .align-action")
-    .forEach(button=>button.disabled=value);
+  busy = value;
+  document.body.classList.toggle("busy", value);
+  document
+    .querySelectorAll("#groups .run,#groups .anchor-block button,#groups .align-action")
+    .forEach((button) => (button.disabled = value));
 }
-async function execute(t,override) {
+async function execute(t, override) {
   if (busy) return;
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
   setCommandBusy(true);
   setStatus("Running " + buttonTitle(t) + "…");
-  const textOpacityOnly=t.params?.some(p=>p.creationOnly && p.key==="motion" && ToolState.param(t,p)===0);
-  const wireParams = (t.params || []).filter(p=>!p.creationOnly);
-  const params = override || wireParams.map(p=>
-    p.key==="travel" && textOpacityOnly ? 0 : ToolState.param(t,p));
+  const textOpacityOnly = t.params?.some((p) => p.creationOnly && p.key === "motion" && ToolState.param(t, p) === 0);
+  const wireParams = (t.params || []).filter((p) => !p.creationOnly);
+  const params = override || wireParams.map((p) => (p.key === "travel" && textOpacityOnly ? 0 : ToolState.param(t, p)));
   let logged = params;
   try {
-    const unit=t.params?.find(p=>p.key==="travelUnit");
-    if(unit && ToolState.param(t,unit)===1){
-      const slot=wireParams.findIndex(p=>p.key==="travel");
-      if(slot>=0){
-        params[slot]=textOpacityOnly ? 0 : ToolState.param(t,t.params.find(p=>p.key==="travelPercent"));
+    const unit = t.params?.find((p) => p.key === "travelUnit");
+    if (unit && ToolState.param(t, unit) === 1) {
+      const slot = wireParams.findIndex((p) => p.key === "travel");
+      if (slot >= 0) {
+        params[slot] = textOpacityOnly ? 0 : ToolState.param(t, t.params.find((p) => p.key === "travelPercent"));
         params.push(1);
       }
     }
-    const layerOptions=byId.get("saveLayers");
-    const recall=t.saved && [...t.saved,ToolState.param(layerOptions,layerOptions.params[0])];
+    const layerOptions = byId.get("saveLayers");
+    const recall = t.saved && [...t.saved, ToolState.param(layerOptions, layerOptions.params[0])];
     if (t.saved) logged = recall;
-    const [msg] = t.saved ? await AEBridge.run("recallSaved",recall) : await AEBridge.run(t.id, params);
+    const [msg] = t.saved ? await AEBridge.run("recallSaved", recall) : await AEBridge.run(t.id, params);
     setStatus(msg, "online");
     addLog(t.id, logged, msg);
   } catch (e) {
@@ -334,7 +427,7 @@ async function execute(t,override) {
     diagnostics(true);
   } finally {
     setCommandBusy(false);
-    if(t.id==="saveLayers" || t.id==="saveEffects")refreshDockContext();
+    if (t.id === "saveLayers" || t.id === "saveEffects") refreshDockContext();
   }
 }
 function addLog(id, args, msg) {
@@ -343,9 +436,7 @@ function addLog(id, args, msg) {
     .replace(/(?:[A-Za-z]:[\\/]|\\\\)[^\r\n"<>|]+/g, "[local path]")
     .replace(/(?:file:\/\/\/|https?:\/\/)[^\s"'<>]+/gi, "[location]")
     .slice(0, 700);
-  logs.push(
-    [new Date().toISOString(), id, JSON.stringify(args), excerpt].join("  "),
-  );
+  logs.push([new Date().toISOString(), id, JSON.stringify(args), excerpt].join("  "));
   logs = logs.slice(-12);
 }
 function clearMotionWatch() {
@@ -354,81 +445,722 @@ function clearMotionWatch() {
     motionWatchTimer = 0;
   }
 }
+function closeOverlays(restoreFocus = false) {
+  if (!activeOverlay) return;
+  const closeFn = activeOverlay.close;
+  activeOverlay = null;
+  closeFn(restoreFocus);
+}
+function positionPopover(pop, anchor, minWidth = 0) {
+  const rect = anchor.getBoundingClientRect();
+  const margin = 8;
+  pop.style.minWidth = Math.max(minWidth, rect.width) + "px";
+  pop.style.maxWidth = Math.max(160, window.innerWidth - margin * 2) + "px";
+  pop.style.left = "0px";
+  pop.style.top = "0px";
+  const box = pop.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom - margin;
+  const above = rect.top - margin;
+  const openUp = below < Math.min(box.height, 190) && above > below;
+  const maxH = Math.max(110, Math.min(280, openUp ? above : below));
+  pop.style.maxHeight = maxH + "px";
+  const realBox = pop.getBoundingClientRect();
+  const top = openUp ? Math.max(margin, rect.top - realBox.height - 4) : Math.min(window.innerHeight - margin - realBox.height, rect.bottom + 4);
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - realBox.width - margin));
+  pop.style.top = Math.round(top) + "px";
+  pop.style.left = Math.round(left) + "px";
+}
 function openSheet(title) {
+  closeOverlays(false);
+  flushAppearanceSave();
+  onSaveStatus = null;
   clearMotionWatch();
   if (dom.sheet.hidden) returnTo = document.activeElement;
   $("prefNav")?.remove();
   dom.sheetTitle.textContent = title;
   dom.sheetBody.replaceChildren();
   dom.sheet.hidden = false;
-  if (document.activeElement!==dom.close) dom.close.focus({preventScroll:true});
-  for(const n of landmarks){
-    n.inert=true;n.setAttribute("aria-hidden","true");
+  if (document.activeElement !== dom.close) dom.close.focus({ preventScroll: true });
+  for (const n of landmarks) {
+    n.inert = true;
+    n.setAttribute("aria-hidden", "true");
   }
   return dom.sheetBody;
 }
 function closeSheet() {
+  closeOverlays(false);
+  flushAppearanceSave();
+  onSaveStatus = null;
   clearMotionWatch();
-  if (SettingsWindow.child) { SettingsWindow.close(); return; }
+  if (SettingsWindow.child) {
+    SettingsWindow.close();
+    return;
+  }
   if (dom.sheet.hidden) return;
   dom.sheet.hidden = true;
-  for (const n of landmarks) { n.inert=false;n.removeAttribute("aria-hidden"); }
-  if (returnTo?.isConnected) returnTo.focus({preventScroll:true});
+  for (const n of landmarks) {
+    n.inert = false;
+    n.removeAttribute("aria-hidden");
+  }
+  if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
   else dom.search.focus();
 }
-function choices(parent, label, items, value, onChange) {
+function choices(parent, label, items, value, onChange, opts = {}) {
   const wrap = el("div", "control");
-  wrap.append(el("div", "sub", label));
-  const group = el("div", "choice");group.setAttribute("role","group");group.setAttribute("aria-label",label);
+  if (label) wrap.append(el("div", "sub", label));
+  const group = el("div", "choice");
+  group.setAttribute("role", "radiogroup");
+  if (label) group.setAttribute("aria-label", label);
+  const radios = [];
+  let current = value;
+  function select(i, focusRadio = false) {
+    current = i;
+    radios.forEach((n, j) => {
+      const checked = i === j;
+      n.setAttribute("aria-checked", String(checked));
+      n.tabIndex = checked || (i < 0 && j === 0) ? 0 : -1;
+    });
+    if (focusRadio) radios[i]?.focus({ preventScroll: true });
+    onChange(i);
+  }
   items.forEach((name, i) => {
-    const b = button(
-      name,
-      () => {
-        group
-          .querySelectorAll("button")
-          .forEach((n, j) => n.setAttribute("aria-pressed", i === j));
-        onChange(i);
-      },
-      "",
-    );
-    b.setAttribute("aria-pressed", i === value);
+    const b = button(name, () => select(i, false), "");
+    b.setAttribute("role", "radio");
+    const checked = i === current;
+    b.setAttribute("aria-checked", String(checked));
+    b.tabIndex = checked || (current < 0 && i === 0) ? 0 : -1;
+    b.onkeydown = (e) => {
+      let next = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % items.length;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + items.length) % items.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = items.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        select(next, true);
+      }
+    };
+    radios.push(b);
     group.append(b);
   });
   wrap.append(group);
   parent.append(wrap);
+  return {
+    wrap,
+    group,
+    setValue(next) {
+      current = next;
+      radios.forEach((n, j) => {
+        const checked = next === j;
+        n.setAttribute("aria-checked", String(checked));
+        n.tabIndex = checked || (next < 0 && j === 0) ? 0 : -1;
+      });
+    },
+  };
 }
-// Applied rigs store pixel values, including distances derived from large compositions.
-function managerField(p){return p.key==="travel" ? {...p,max:32000} : p;}
-function slider(parent, label, min, max, value, change, scale = 1, baseline = value, centered = false) {
-  const wrap=el("div","control"), row=el("div","pair"), r=el("input"), n=el("input","field");
-  r.type="range"; n.type="number";
-  const split=centered && min<baseline && baseline<max;
-  // One integral step per setting unit. The two halves give fine control near the factory size.
-  const half=Math.max(baseline-min,max-baseline);
-  r.min=split?-half:min; r.max=split?half:max; r.step=1;
-  n.min=min/scale; n.max=max/scale; n.step=1/scale;
-  r.setAttribute("aria-label",label); n.setAttribute("aria-label",label+" exact value");
-  let current=value;
-  function draw() {
-    n.value=current/scale;
-    r.value=split?Math.round((current-baseline)*half/(current<baseline?baseline-min:max-baseline)):current;
-    r.setAttribute("aria-valuetext",String(current/scale));
+function switchControl(parent, label, checked, onChange, hintText) {
+  const row = el("div", "row switch-row");
+  let state = !!checked;
+  const textWrap = el("div", "switch-text");
+  const titleEl = el("span", "switch-label", label);
+  textWrap.append(titleEl);
+  if (hintText) textWrap.append(el("span", "hint switch-hint", hintText));
+  const sw = el("button", "switch");
+  sw.type = "button";
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-label", label);
+  sw.setAttribute("aria-checked", String(state));
+  sw.append(el("span", "switch-thumb"));
+  function setChecked(next) {
+    state = !!next;
+    sw.setAttribute("aria-checked", String(state));
   }
-  function commit(v) {
-    if (!Number.isInteger(v) || v<min || v>max || v===current) return;
-    current=v; draw(); change(v);
+  function flip() {
+    setChecked(!state);
+    onChange(state);
   }
-  r.oninput=()=>{const v=r.valueAsNumber;commit(split?baseline+Math.round(v*(v<0?baseline-min:max-baseline)/half):v);};
-  r.onkeydown=e=>{
-    if (["ArrowLeft","ArrowDown","ArrowUp","ArrowRight"].includes(e.key)) {
-      e.preventDefault();commit(Math.min(max,Math.max(min,current+(["ArrowLeft","ArrowDown"].includes(e.key)?-1:1))));
+  sw.onclick = (e) => {
+    e.stopPropagation();
+    flip();
+  };
+  row.onclick = () => {
+    sw.focus({ preventScroll: true });
+    flip();
+  };
+  row.append(textWrap, sw);
+  parent.append(row);
+  return { row, switch: sw, setChecked };
+}
+function dropdown(parent, label, items, value, onChange, opts = {}) {
+  const wrap = el("div", opts.inline ? "shift-field" : "control");
+  const lbl = el("span", "sub", label);
+  const trigger = el("button", "field select-trigger");
+  trigger.type = "button";
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-label", label);
+  const valueWrap = el("span", "select-value");
+  const chevron = icon("chevron-down");
+  trigger.append(valueWrap, chevron);
+  let current = value;
+  function paintTrigger() {
+    valueWrap.replaceChildren();
+    const swatch = opts.swatches?.[current];
+    if (swatch) {
+      const dot = el("span", "select-swatch");
+      dot.style.backgroundColor = swatch;
+      valueWrap.append(dot);
+    }
+    valueWrap.append(el("span", "select-text", items[current] || ""));
+  }
+  paintTrigger();
+  function openList(focusIndex) {
+    if (activeOverlay?.owner === trigger) {
+      closeOverlays(true);
+      return;
+    }
+    closeOverlays(false);
+    const list = el("ul", "select-popover");
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", label);
+    list.tabIndex = -1;
+    let activeIdx = focusIndex ?? Math.max(0, current);
+    const optionsNodes = [];
+    let typeBuffer = "",
+      typeTimer = 0;
+    function setActive(idx) {
+      activeIdx = Math.max(0, Math.min(items.length - 1, idx));
+      optionsNodes.forEach((li, k) => li.classList.toggle("is-active", k === activeIdx));
+      optionsNodes[activeIdx]?.scrollIntoView({ block: "nearest" });
+      list.setAttribute("aria-activedescendant", optionsNodes[activeIdx]?.id || "");
+    }
+    function pick(idx) {
+      current = idx;
+      paintTrigger();
+      closeOverlays(true);
+      onChange(idx);
+    }
+    items.forEach((name, idx) => {
+      const li = el("li", "select-option");
+      li.id = "ae-opt-" + Math.random().toString(36).slice(2, 8) + "-" + idx;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(idx === current));
+      const swatch = opts.swatches?.[idx];
+      if (swatch) {
+        const dot = el("span", "select-swatch");
+        dot.style.backgroundColor = swatch;
+        li.append(dot);
+      }
+      li.append(el("span", "select-opt-label", name));
+      if (idx === current) li.append(icon("check"));
+      li.onmouseenter = () => setActive(idx);
+      li.onclick = (e) => {
+        e.stopPropagation();
+        pick(idx);
+      };
+      optionsNodes.push(li);
+      list.append(li);
+    });
+    document.body.append(list);
+    trigger.setAttribute("aria-expanded", "true");
+    positionPopover(list, trigger, 160);
+    setActive(activeIdx);
+    list.focus({ preventScroll: true });
+    function onDocDown(e) {
+      if (!list.contains(e.target) && !trigger.contains(e.target)) closeOverlays(false);
+    }
+    function onWinChange() {
+      closeOverlays(false);
+    }
+    list.onkeydown = (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActive((activeIdx + 1) % items.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((activeIdx - 1 + items.length) % items.length);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActive(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActive(items.length - 1);
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        pick(activeIdx);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeOverlays(true);
+      } else if (e.key === "Tab") {
+        closeOverlays(false);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        clearTimeout(typeTimer);
+        typeBuffer += e.key.toLowerCase();
+        typeTimer = setTimeout(() => (typeBuffer = ""), 550);
+        const hit = items.findIndex((txt) => txt.toLowerCase().startsWith(typeBuffer));
+        if (hit >= 0) setActive(hit);
+      }
+    };
+    document.addEventListener("pointerdown", onDocDown, true);
+    dom.sheetBody.addEventListener("scroll", onWinChange, { passive: true });
+    window.addEventListener("resize", onWinChange);
+    activeOverlay = {
+      owner: trigger,
+      close(restoreFocus) {
+        clearTimeout(typeTimer);
+        document.removeEventListener("pointerdown", onDocDown, true);
+        dom.sheetBody.removeEventListener("scroll", onWinChange);
+        window.removeEventListener("resize", onWinChange);
+        list.remove();
+        trigger.setAttribute("aria-expanded", "false");
+        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+      },
+    };
+  }
+  trigger.onclick = () => openList(current);
+  trigger.onkeydown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openList(current);
     }
   };
-  n.oninput=()=>{const v=n.valueAsNumber*scale;if(Number.isFinite(v) && Math.abs(v-Math.round(v))<0.00001)commit(Math.round(v));};
-  n.onblur=draw;
-  r.title="Double-click to restore "+baseline/scale;
-  r.ondblclick=()=>commit(baseline);
-  draw(); wrap.append(el("div","sub",label),row);row.append(r,n);parent.append(wrap);
+  wrap.append(lbl, trigger);
+  parent.append(wrap);
+  return { wrap, trigger };
+}
+// Color conversion helpers (Chromium 99 safe; no oklch).
+function normalizeHexColor(raw) {
+  const bare = String(raw || "").trim().replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/i.test(bare)) return "#" + bare.toLowerCase();
+  if (/^[0-9a-f]{3}$/i.test(bare)) return "#" + Array.from(bare, (c) => c + c).join("").toLowerCase();
+  return null;
+}
+function hexToRgb(hex) {
+  const n = normalizeHexColor(hex) || "#000000";
+  return [parseInt(n.slice(1, 3), 16), parseInt(n.slice(3, 5), 16), parseInt(n.slice(5, 7), 16)];
+}
+function rgbToHex(r, g, b) {
+  return (
+    "#" +
+    [r, g, b]
+      .map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+function rgbToHsv(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b),
+    d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return [Math.round(h), max ? Math.round((d / max) * 100) : 0, Math.round(max * 100)];
+}
+function hsvToRgb(h, s, v) {
+  s /= 100;
+  v /= 100;
+  const c = v * s,
+    x = c * (1 - Math.abs(((h / 60) % 2) - 1)),
+    m = v - c;
+  let r = 0,
+    g = 0,
+    b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+const pickerPresets = ["#141414", "#191919", "#212121", "#363636", "#616161", "#959595", "#d6d6d6", "#f1f1f1", "#00ff4c", "#64cfff", "#ffba69", "#ef8188"];
+function colorControl(parent, opts) {
+  const { label, getValue, defaultValue, fallbackPreview, nullable = false, resetLabel = "Reset", onChange, swatches } = opts;
+  const row = el("div", opts.rowClass || "row color-row");
+  const titleEl = el("span", "color-label", label);
+  const hex = el("input", "field hex");
+  hex.type = "text";
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  hex.setAttribute("aria-label", label + " hex");
+  const swatchBtn = el("button", "color-swatch");
+  swatchBtn.type = "button";
+  swatchBtn.setAttribute("aria-label", label + " color");
+  swatchBtn.setAttribute("aria-haspopup", "dialog");
+  swatchBtn.setAttribute("aria-expanded", "false");
+  const swatchFill = el("span", "color-swatch-fill");
+  swatchBtn.append(swatchFill);
+  const resetBtn = button(resetLabel === "icon" ? "" : resetLabel, () => {
+    const next = nullable ? null : defaultValue;
+    onChange(next, true);
+    sync();
+  }, resetLabel === "icon" ? "mini" : "capsule");
+  if (resetLabel === "icon") {
+    resetBtn.append(icon("rotate-ccw"));
+    resetBtn.setAttribute("aria-label", "Reset " + label);
+    resetBtn.title = "Reset " + label + " to " + defaultValue;
+  } else {
+    resetBtn.title = "Use the theme " + label.toLowerCase();
+  }
+  const paletteRow = swatches ? el("div", "slot-palette") : null;
+  const swatchDots = [];
+  if (paletteRow) {
+    for (const val of swatches) {
+      const dot = button("", () => {
+        onChange(val, true);
+        sync();
+      }, "color-dot");
+      dot.style.setProperty("--swatch", val);
+      dot.title = label + " " + val;
+      dot.setAttribute("aria-label", dot.title);
+      swatchDots.push([dot, val]);
+      paletteRow.append(dot);
+    }
+  }
+  function effectiveHex() {
+    return getValue() || fallbackPreview?.() || defaultValue || "#808080";
+  }
+  function sync() {
+    const val = getValue();
+    const preview = effectiveHex();
+    swatchFill.style.backgroundColor = preview;
+    swatchBtn.classList.toggle("is-auto", !val && nullable);
+    swatchBtn.title = (val ? val : "Auto (" + preview + ")") + " · Open picker";
+    hex.value = val || "";
+    hex.placeholder = nullable ? "Auto" : "";
+    hex.removeAttribute("aria-invalid");
+    resetBtn.disabled = nullable ? !val : val === defaultValue;
+    for (const [dot, c] of swatchDots) dot.setAttribute("aria-pressed", String(val === c));
+  }
+  hex.oninput = () => {
+    const raw = hex.value.trim();
+    if (nullable && raw === "") {
+      hex.removeAttribute("aria-invalid");
+      onChange(null, true);
+      sync();
+      return;
+    }
+    if (/^#[0-9a-f]{6}$/i.test(raw)) {
+      const norm = raw.toLowerCase();
+      hex.removeAttribute("aria-invalid");
+      onChange(norm, true);
+      swatchFill.style.backgroundColor = norm;
+      resetBtn.disabled = nullable ? false : norm === defaultValue;
+    }
+  };
+  hex.onchange = () => {
+    const raw = hex.value.trim();
+    if (nullable && raw === "") {
+      onChange(null, true);
+      sync();
+      return;
+    }
+    const norm = normalizeHexColor(raw);
+    if (!norm) {
+      hex.setAttribute("aria-invalid", "true");
+      opts.onInvalid?.();
+      return;
+    }
+    onChange(norm, true);
+    sync();
+  };
+  hex.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      hex.onchange();
+    }
+  };
+  hex.onblur = () => {
+    const raw = hex.value.trim();
+    if (nullable && raw === "") {
+      sync();
+      return;
+    }
+    const norm = normalizeHexColor(raw);
+    if (norm) {
+      onChange(norm, true);
+      sync();
+    } else if (!hex.hasAttribute("aria-invalid")) {
+      sync();
+    }
+  };
+  function openPicker() {
+    if (activeOverlay?.owner === swatchBtn) {
+      closeOverlays(true);
+      return;
+    }
+    closeOverlays(false);
+    const pop = el("div", "color-popover");
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", label + " color picker");
+    let [h, s, v] = rgbToHsv(...hexToRgb(effectiveHex()));
+    const sv = el("div", "cp-sv");
+    sv.tabIndex = 0;
+    sv.setAttribute("role", "slider");
+    sv.setAttribute("aria-label", "Saturation and brightness");
+    const thumb = el("span", "cp-thumb");
+    sv.append(thumb);
+    const hue = el("input", "cp-hue");
+    hue.type = "range";
+    hue.min = 0;
+    hue.max = 360;
+    hue.value = h;
+    hue.setAttribute("aria-label", "Hue");
+    const chips = el("div", "cp-chips");
+    for (const chipHex of pickerPresets) {
+      const c = button("", () => {
+        [h, s, v] = rgbToHsv(...hexToRgb(chipHex));
+        hue.value = h;
+        applyPicker(chipHex, true);
+      }, "color-dot");
+      c.style.setProperty("--swatch", chipHex);
+      c.title = chipHex;
+      c.setAttribute("aria-label", "Pick " + chipHex);
+      chips.append(c);
+    }
+    const readout = el("div", "cp-foot");
+    const code = el("span", "cp-code");
+    const footBtns = el("div", "actions");
+    const clearBtn = button(nullable ? "Auto" : "Reset", () => {
+      const targetHex = nullable ? null : defaultValue;
+      onChange(targetHex, true);
+      sync();
+      [h, s, v] = rgbToHsv(...hexToRgb(effectiveHex()));
+      hue.value = h;
+      paintPicker();
+    });
+    const doneBtn = button("Done", () => closeOverlays(true), "primary");
+    footBtns.append(clearBtn, doneBtn);
+    readout.append(code, footBtns);
+    pop.append(sv, hue, chips, readout);
+    document.body.append(pop);
+    swatchBtn.setAttribute("aria-expanded", "true");
+    positionPopover(pop, swatchBtn, 212);
+    function paintPicker() {
+      const rgb = hsvToRgb(h, s, v);
+      const currentHex = rgbToHex(...rgb);
+      sv.style.backgroundColor = "hsl(" + h + ", 100%, 50%)";
+      thumb.style.left = s + "%";
+      thumb.style.top = (100 - v) + "%";
+      thumb.style.backgroundColor = currentHex;
+      sv.setAttribute("aria-valuetext", "Saturation " + s + "%, brightness " + v + "%");
+      code.textContent = currentHex + " · " + rgb.join(", ");
+      clearBtn.disabled = nullable ? !getValue() : getValue() === defaultValue;
+    }
+    function applyPicker(forcedHex, commitNow) {
+      const nextHex = forcedHex || rgbToHex(...hsvToRgb(h, s, v));
+      onChange(nextHex, commitNow);
+      sync();
+      paintPicker();
+    }
+    function moveSV(e) {
+      const box = sv.getBoundingClientRect();
+      s = Math.max(0, Math.min(100, Math.round(((e.clientX - box.left) / box.width) * 100)));
+      v = Math.max(0, Math.min(100, Math.round((1 - (e.clientY - box.top) / box.height) * 100)));
+      applyPicker(null, false);
+    }
+    sv.onpointerdown = (e) => {
+      e.preventDefault();
+      sv.focus({ preventScroll: true });
+      sv.setPointerCapture?.(e.pointerId);
+      moveSV(e);
+      const onMove = (ev) => moveSV(ev);
+      const onUp = () => {
+        sv.removeEventListener("pointermove", onMove);
+        sv.removeEventListener("pointerup", onUp);
+        applyPicker(null, true);
+      };
+      sv.addEventListener("pointermove", onMove);
+      sv.addEventListener("pointerup", onUp);
+    };
+    sv.onkeydown = (e) => {
+      const step = e.shiftKey ? 10 : 2;
+      if (e.key === "ArrowLeft") s = Math.max(0, s - step);
+      else if (e.key === "ArrowRight") s = Math.min(100, s + step);
+      else if (e.key === "ArrowUp") v = Math.min(100, v + step);
+      else if (e.key === "ArrowDown") v = Math.max(0, v - step);
+      else return;
+      e.preventDefault();
+      applyPicker(null, true);
+    };
+    hue.oninput = () => {
+      h = Number(hue.value);
+      applyPicker(null, false);
+    };
+    hue.onchange = () => applyPicker(null, true);
+    pop.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeOverlays(true);
+      }
+    };
+    function onDocDown(e) {
+      if (!pop.contains(e.target) && !swatchBtn.contains(e.target)) closeOverlays(false);
+    }
+    function onWinChange() {
+      closeOverlays(false);
+    }
+    document.addEventListener("pointerdown", onDocDown, true);
+    dom.sheetBody.addEventListener("scroll", onWinChange, { passive: true });
+    window.addEventListener("resize", onWinChange);
+    paintPicker();
+    sv.focus({ preventScroll: true });
+    activeOverlay = {
+      owner: swatchBtn,
+      close(restoreFocus) {
+        document.removeEventListener("pointerdown", onDocDown, true);
+        dom.sheetBody.removeEventListener("scroll", onWinChange);
+        window.removeEventListener("resize", onWinChange);
+        pop.remove();
+        swatchBtn.setAttribute("aria-expanded", "false");
+        if (restoreFocus && swatchBtn.isConnected) swatchBtn.focus({ preventScroll: true });
+      },
+    };
+  }
+  swatchBtn.onclick = openPicker;
+  const pair = el("div", "pair color-pair");
+  pair.append(hex, swatchBtn, resetBtn);
+  row.append(titleEl, pair);
+  if (paletteRow) row.append(paletteRow);
+  parent.append(row);
+  sync();
+  return { row, sync };
+}
+function inferUnit(label) {
+  if (/\(px\)/i.test(label)) return "px";
+  if (/\(s\)/i.test(label)) return "s";
+  if (/\(%\b|\(% of/i.test(label)) return "%";
+  if (/\(frames\)|step/i.test(label)) return "fr";
+  return "";
+}
+// Applied rigs store pixel values, including distances derived from large compositions.
+function managerField(p) {
+  return p.key === "travel" ? { ...p, railMax: 1200, max: 32000 } : p;
+}
+function slider(parent, label, min, max, value, change, scale = 1, baseline = value, centered = false, opts = {}) {
+  const hardMin = opts.hardMin ?? min;
+  const hardMax = opts.hardMax ?? max;
+  const unit = opts.unit ?? inferUnit(label);
+  const wrap = el("div", "control"),
+    head = el("div", "slider-head"),
+    titleGroup = el("div", "slider-title"),
+    row = el("div", "pair"),
+    r = el("input"),
+    numWrap = el("div", "num-wrap"),
+    n = el("input", "field");
+  r.type = "range";
+  n.type = "number";
+  n.min = hardMin / scale;
+  n.max = hardMax / scale;
+  n.step = 1 / scale;
+  r.setAttribute("aria-label", label);
+  n.setAttribute("aria-label", label + " exact value");
+  const extBadge = el("span", "extended-badge", "Extended");
+  extBadge.hidden = true;
+  const resetBtn = button("", () => {
+    opts.onCancel?.();
+    commit(baseline, true);
+  }, "mini slider-reset");
+  resetBtn.append(icon("rotate-ccw"));
+  const defaultDisplay = baseline / scale + (unit ? " " + unit : "");
+  resetBtn.setAttribute("aria-label", "Reset " + label);
+  resetBtn.title = "Reset to " + defaultDisplay;
+  let current = value,
+    resetGuardUntil = 0;
+  function railMetrics() {
+    const effMin = Math.min(min, current),
+      effMax = Math.max(max, current);
+    const split = centered && effMin < baseline && baseline < effMax;
+    const half = Math.max(baseline - effMin, effMax - baseline);
+    return { effMin, effMax, split, half };
+  }
+  function draw() {
+    const { effMin, effMax, split, half } = railMetrics();
+    r.min = split ? -half : effMin;
+    r.max = split ? half : effMax;
+    r.step = 1;
+    n.value = current / scale;
+    r.value = split
+      ? Math.round(((current - baseline) * half) / (current < baseline ? baseline - effMin : effMax - baseline))
+      : current;
+    r.setAttribute("aria-valuetext", String(current / scale) + (unit ? " " + unit : ""));
+    extBadge.hidden = current >= min && current <= max;
+    resetBtn.disabled = current === baseline;
+  }
+  function commit(v, immediate = true) {
+    if (!Number.isInteger(v) || v < hardMin || v > hardMax || v === current) return;
+    current = v;
+    draw();
+    if (!immediate && opts.onPreview) opts.onPreview(v);
+    else {
+      change(v);
+      if (immediate) opts.onCommit?.(v);
+    }
+  }
+  r.oninput = () => {
+    if (performance.now() < resetGuardUntil) {
+      draw();
+      return;
+    }
+    const v = r.valueAsNumber;
+    const { effMin, effMax, split, half } = railMetrics();
+    const next = split
+      ? baseline + Math.round((v * (v < 0 ? baseline - effMin : effMax - baseline)) / half)
+      : v;
+    commit(next, false);
+  };
+  r.onchange = () => {
+    if (performance.now() < resetGuardUntil) {
+      draw();
+      return;
+    }
+    opts.onCommit?.(current);
+  };
+  r.onkeydown = (e) => {
+    if (["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(e.key)) {
+      e.preventDefault();
+      const delta = (["ArrowLeft", "ArrowDown"].includes(e.key) ? -1 : 1) * (e.shiftKey ? 10 : 1);
+      commit(Math.min(hardMax, Math.max(hardMin, current + delta)), true);
+    }
+  };
+  // Preserve native double-click word/number selection inside n; bind slider reset ONLY to r.
+  n.oninput = () => {
+    const v = n.valueAsNumber * scale;
+    if (Number.isFinite(v) && Math.abs(v - Math.round(v)) < 0.00001) commit(Math.round(v), true);
+  };
+  n.onblur = draw;
+  r.title = "Double-click to restore " + defaultDisplay;
+  r.ondblclick = (e) => {
+    e.preventDefault();
+    resetGuardUntil = performance.now() + 100;
+    opts.onCancel?.();
+    commit(baseline, true);
+  };
+  draw();
+  titleGroup.append(el("span", "sub", label), extBadge);
+  head.append(titleGroup, resetBtn);
+  numWrap.append(n);
+  if (unit) numWrap.append(el("span", "unit-tag", unit));
+  row.append(r, numWrap);
+  wrap.append(head, row);
+  parent.append(wrap);
+  return {
+    wrap,
+    slider: r,
+    input: n,
+    setValue(v) {
+      current = v;
+      draw();
+    },
+  };
 }
 function checkbox(parent, label, checked, fn) {
   const row = el("label", "row");
@@ -438,650 +1170,1221 @@ function checkbox(parent, label, checked, fn) {
   c.onchange = () => fn(c.checked);
   row.append(el("span", "", label), c);
   parent.append(row);
+  return c;
 }
-async function motionEditor(family=0, phase=2) {
-  refreshPreferences=()=>{};
-  const body=openSheet("Manage animations"), view=el("div","manager"), header=el("div","manager-head");
-  const status=el("p","hint","Reading selected layers…"), feedback=el("p","sub");
-  for(const n of [status,feedback]) n.setAttribute("role","status");
-  const reload=()=>motionEditor(family,phase);
-  header.append(status,button("Refresh selection",reload));view.append(header);body.append(view);
-  let snapshot, selectionKey, dirty=false, stale=false;
-  const visible=()=>!SettingsWindow.closing && view.isConnected && !dom.sheet.hidden;
+async function motionEditor(family = 0, phase = 2) {
+  refreshPreferences = () => {};
+  const body = openSheet("Manage animations"),
+    view = el("div", "manager"),
+    header = el("div", "manager-head");
+  const status = el("p", "hint", "Reading selected layers…"),
+    feedback = el("p", "sub");
+  for (const n of [status, feedback]) n.setAttribute("role", "status");
+  const reload = () => motionEditor(family, phase);
+  header.append(status, button("Refresh selection", reload));
+  view.append(header);
+  body.append(view);
+  let snapshot,
+    selectionKey,
+    dirty = false,
+    stale = false;
+  const visible = () => !SettingsWindow.closing && view.isConnected && !dom.sheet.hidden;
   function scheduleWatch() {
     clearMotionWatch();
     if (visible() && AEBridge.available && !stale) {
       motionWatchTimer = setTimeout(watch, 1200);
     }
   }
-  const issue=el("div","manager-issue");
+  const issue = el("div", "manager-issue");
   view.append(issue);
-  function showError(id,args,error) {
-    addLog(id,args,error.message);
-    const line=logs[logs.length-1];
+  function showError(id, args, error) {
+    addLog(id, args, error.message);
+    const line = logs[logs.length - 1];
     issue.replaceChildren();
-    const ack=el("p","sub");ack.setAttribute("role","status");
-    const copy=button("Copy error report",()=>{
-      copyText(issue,ack,["AE Tools "+PRODUCT_VERSION,environment,"Manage animations",line].join("\n"),"Error report");
+    const ack = el("p", "sub");
+    ack.setAttribute("role", "status");
+    const copy = button("Copy error report", () => {
+      copyText(issue, ack, ["AE Tools " + PRODUCT_VERSION, environment, "Manage animations", line].join("\n"), "Error report");
     });
-    let environment=host!=="Browser preview"?host:(AEBridge.available?"After Effects (CEP)":host);
-    if(AEBridge.available && host==="Browser preview")AEBridge.run("ping").then(([,version,build,os])=>{
-      if(version) environment="After Effects "+version+" · build "+build+" · "+os;
-    }).catch(()=>{});
-    issue.append(copy,ack);
+    let environment = host !== "Browser preview" ? host : AEBridge.available ? "After Effects (CEP)" : host;
+    if (AEBridge.available && host === "Browser preview")
+      AEBridge.run("ping")
+        .then(([, version, build, os]) => {
+          if (version) environment = "After Effects " + version + " · build " + build + " · " + os;
+        })
+        .catch(() => {});
+    issue.append(copy, ack);
   }
-  async function watch(){
-    if(!visible() || !AEBridge.available || stale)return;
-    if(!document.hidden && !busy){
-      try{
-        const [current]=await AEBridge.run("animationSelection");
-        if(!visible())return;
-        if(current!==selectionKey && selectionKey!==undefined){
-          if(!dirty && !busy){reload();return;}
-          if(dirty){
-            stale=true;status.textContent="Selection changed. Refresh selection to load it and discard these edits.";
-            view.querySelectorAll(".manager > div:not(.manager-head):not(.manager-issue) button,.manager input").forEach(n=>n.disabled=true);
+  async function watch() {
+    if (!visible() || !AEBridge.available || stale) return;
+    if (!document.hidden && !busy) {
+      try {
+        const [current] = await AEBridge.run("animationSelection");
+        if (!visible()) return;
+        if (current !== selectionKey && selectionKey !== undefined) {
+          if (!dirty && !busy) {
+            reload();
+            return;
+          }
+          if (dirty) {
+            stale = true;
+            status.textContent = "Selection changed. Refresh selection to load it and discard these edits.";
+            view.querySelectorAll(".manager > div:not(.manager-head):not(.manager-issue) button,.manager input").forEach((n) => (n.disabled = true));
             return;
           }
         }
-        selectionKey=current;
-      }catch(e){ /* Manual refresh remains available if the host is busy. */ }
+        selectionKey = current;
+      } catch (e) {
+        /* Manual refresh remains available if the host is busy. */
+      }
     }
-    if(visible() && !stale)scheduleWatch();
+    if (visible() && !stale) scheduleWatch();
   }
   try {
-    snapshot=await AEBridge.run("inspectAnimations");
-  } catch(e){
-    if(!visible())return;
-    status.textContent=e.message;
+    snapshot = await AEBridge.run("inspectAnimations");
+  } catch (e) {
+    if (!visible()) return;
+    status.textContent = e.message;
     status.classList.add("is-error");
-    showError("inspectAnimations",[],e);
-    try { [selectionKey]=await AEBridge.run("animationSelection"); } catch(unavailable) {}
-    if(visible())scheduleWatch();
+    showError("inspectAnimations", [], e);
+    try {
+      [selectionKey] = await AEBridge.run("animationSelection");
+    } catch (unavailable) {}
+    if (visible()) scheduleWatch();
     return;
   }
-  selectionKey=snapshot[snapshot.length-1].split(":").slice(0,2).join(":");
+  selectionKey = snapshot[snapshot.length - 1].split(":").slice(0, 2).join(":");
   scheduleWatch();
   if (!visible()) return;
-  const [count,textCount,fadeCount,revealCount,fadeData,ins,outs,entry,exit,revealData,scope]=snapshot;
-  status.textContent=count+" selected · "+textCount+" text";
-  const families=["All animations","Text Move","Auto Fader","Character Reveal"];
-  const content=el("div"), filters=el("div");
-  const navigation=el("div");view.append(navigation,filters,content,feedback);
-  async function run(id,args) {
-    if(busy || stale)return;
-    setCommandBusy(true);const nodes=[...view.querySelectorAll("input,button")];
-    const disabled=nodes.map(n=>n.disabled);nodes.forEach(n=>n.disabled=true);
-    try {const [msg]=await AEBridge.run(id,args,scope);addLog(id,args,msg);setStatus(msg,"online");if(visible())await reload();}
-    catch(e){feedback.textContent=e.message;feedback.classList.add("is-error");showError(id,args,e);setStatus(e.message,"error");}
-    finally{setCommandBusy(false);nodes.forEach((n,i)=>n.disabled=disabled[i]);}
+  const [count, textCount, fadeCount, revealCount, fadeData, ins, outs, entry, exit, revealData, scope] = snapshot;
+  status.textContent = count + " selected · " + textCount + " text";
+  const families = ["All animations", "Text Move", "Auto Fader", "Character Reveal"];
+  const content = el("div"),
+    filters = el("div");
+  const navigation = el("div");
+  view.append(navigation, filters, content, feedback);
+  async function run(id, args) {
+    if (busy || stale) return;
+    setCommandBusy(true);
+    const nodes = [...view.querySelectorAll("input,button")];
+    const disabled = nodes.map((n) => n.disabled);
+    nodes.forEach((n) => (n.disabled = true));
+    try {
+      const [msg] = await AEBridge.run(id, args, scope);
+      addLog(id, args, msg);
+      setStatus(msg, "online");
+      if (visible()) await reload();
+    } catch (e) {
+      feedback.textContent = e.message;
+      feedback.classList.add("is-error");
+      showError(id, args, e);
+      setStatus(e.message, "error");
+    } finally {
+      setCommandBusy(false);
+      nodes.forEach((n, i) => (n.disabled = disabled[i]));
+    }
   }
-  function draw(){
-    dirty=false;
-    filters.replaceChildren();navigation.replaceChildren();content.replaceChildren();feedback.textContent="";
-    if(family)choices(navigation,"Animation",families,family,f=>{family=f;draw();(navigation.querySelector('[aria-pressed="true"]') || content.querySelector("button"))?.focus();});
-    choices(filters,family===2 || family===0?"Remove phase":"Phase",["In","Out","In + Out"],phase,p=>{phase=p;draw();filters.querySelector('[aria-pressed="true"]')?.focus();});
-    const footer=el("div","actions-bar manager-actions");
-    const remove=button("Remove "+["In","Out","In + Out"][phase],()=>run("removeMotion",[family,phase]),"remove-action");
-    function note(txt){content.append(el("p","hint",txt));}
-    if (family===0) {
-      for(const [idx,detail] of [[1,"In "+ins+"  ·  Out "+outs],[2,fadeCount+(Number(fadeCount)===1?" layer":" layers")],[3,revealCount+(Number(revealCount)===1?" layer":" layers")]]) {
-        const row=button("",()=>{family=idx;draw();navigation.querySelector('[aria-pressed="true"]')?.focus();},"animation-row");row.setAttribute("aria-label",families[idx]);
-        row.append(icon(["","type-both","blend","text-cursor-input"][idx]),el("strong","",families[idx]),el("span","sub",detail));content.append(row);
+  function draw() {
+    dirty = false;
+    filters.replaceChildren();
+    navigation.replaceChildren();
+    content.replaceChildren();
+    feedback.textContent = "";
+    if (family)
+      choices(navigation, "Animation", families, family, (f) => {
+        family = f;
+        draw();
+        (navigation.querySelector('[aria-checked="true"]') || content.querySelector("button"))?.focus();
+      });
+    choices(filters, family === 2 || family === 0 ? "Remove phase" : "Phase", ["In", "Out", "In + Out"], phase, (p) => {
+      phase = p;
+      draw();
+      filters.querySelector('[aria-checked="true"]')?.focus();
+    });
+    const footer = el("div", "actions-bar manager-actions");
+    const remove = button("Remove " + ["In", "Out", "In + Out"][phase], () => run("removeMotion", [family, phase]), "remove-action");
+    function note(txt) {
+      content.append(el("p", "hint", txt));
+    }
+    if (family === 0) {
+      for (const [idx, detail] of [
+        [1, "In " + ins + "  ·  Out " + outs],
+        [2, fadeCount + (Number(fadeCount) === 1 ? " layer" : " layers")],
+        [3, revealCount + (Number(revealCount) === 1 ? " layer" : " layers")],
+      ]) {
+        const row = button(
+          "",
+          () => {
+            family = idx;
+            draw();
+            navigation.querySelector('[aria-checked="true"]')?.focus();
+          },
+          "animation-row",
+        );
+        row.setAttribute("aria-label", families[idx]);
+        row.append(icon(["", "type-both", "blend", "text-cursor-input"][idx]), el("strong", "", families[idx]), el("span", "sub", detail));
+        content.append(row);
       }
       note("Choose an animation to edit it. Remove clears the selected phase across all three types.");
-    } else if (family===1) {
-      const t=byId.get("textMoveBoth"), params=t.params.filter(p=>!p.creationOnly).map(managerField);
-      let raw=phase===1?exit:entry;
-      if(phase===2)raw=entry && exit && entry!==exit?"mixed":entry || exit;
-      const parsed=raw && !["edited","mixed"].includes(raw)?raw.split(",").map(Number):[];
-      const vals=params.map((p,i)=>ToolState.valid(p,parsed[i])?parsed[i]:p.key==="travel" && S.params[t.id]?.motion===0?0:ToolState.param(t,p));
-      note(raw==="edited"?"This phase has edits. Apply rebuilds its text animator.":raw==="mixed"?"Different values across phases or layers. Apply uses the values below on the selected text layers.":"In "+ins+" · Out "+outs+" · Duration 0 uses two seconds.");
-      params.forEach((p,i)=>{
-        const set=v=>{dirty=true;vals[i]=v;};
-        if(p.choices) choices(content,p.title,i===1 && phase!==2?byId.get(phase?"textMoveOut":"textMoveIn").params[1].choices:p.choices,vals[i],set);
-        else slider(content,p.title,p.min,p.max,vals[i],set,p.displayScale,p.default);
+    } else if (family === 1) {
+      const t = byId.get("textMoveBoth"),
+        params = t.params.filter((p) => !p.creationOnly).map(managerField);
+      let raw = phase === 1 ? exit : entry;
+      if (phase === 2) raw = entry && exit && entry !== exit ? "mixed" : entry || exit;
+      const parsed = raw && !["edited", "mixed"].includes(raw) ? raw.split(",").map(Number) : [];
+      const vals = params.map((p, i) =>
+        ToolState.valid(p, parsed[i]) ? parsed[i] : p.key === "travel" && S.params[t.id]?.motion === 0 ? 0 : ToolState.param(t, p),
+      );
+      note(
+        raw === "edited"
+          ? "This phase has edits. Apply rebuilds its text animator."
+          : raw === "mixed"
+            ? "Different values across phases or layers. Apply uses the values below on the selected text layers."
+            : "In " + ins + " · Out " + outs + " · Duration 0 uses two seconds.",
+      );
+      params.forEach((p, i) => {
+        const set = (v) => {
+          dirty = true;
+          vals[i] = v;
+        };
+        if (p.choices)
+          choices(content, p.title, i === 1 && phase !== 2 ? byId.get(phase ? "textMoveOut" : "textMoveIn").params[1].choices : p.choices, vals[i], set);
+        else
+          slider(content, p.title, p.min, p.railMax || p.max, vals[i], set, p.displayScale, p.default, false, {
+            hardMax: p.max,
+            unit: p.unit,
+          });
       });
-      const apply=button("Apply / replace",()=>run("textMotion",[0,phase,...vals]),"primary");
-      apply.disabled=!Number(textCount);footer.append(apply);
-    } else if(family===2) {
-      if (fadeData==="edited") {
+      const apply = button("Apply / replace", () => run("textMotion", [0, phase, ...vals]), "primary");
+      apply.disabled = !Number(textCount);
+      footer.append(apply);
+    } else if (family === 2) {
+      if (fadeData === "edited") {
         note("Auto Fader has unreadable controls. Use Remove In + Out to clear the effect and then apply Auto Fader from the dock.");
-        footer.append(remove);content.append(footer);
+        footer.append(remove);
+        content.append(footer);
         return;
       }
-      const t=byId.get("autoFader"), parsed=fadeData && fadeData!=="mixed"?fadeData.split(",").map(Number):[];
-      const fields=t.params.filter(p=>!p.creationOnly).map(managerField);
-      const vals=fields.map((p,i)=>ToolState.valid(p,parsed[i])?parsed[i]:ToolState.param(t,p));
-      let mask=0;
-      note(fadeData==="mixed"?"Faders have different values. Only controls you change are applied.":fadeData?"Only controls you change are applied. Duration offsets the marker. Phase above selects what Remove clears.":Number(fadeCount)?"Legacy Auto Fader detected. Click Auto Fader in the dock to migrate, or Remove below.":"Apply Auto Fader from the dock to create a grouped effect.");
-      const apply=button("Apply changes",()=>run("editFader",[mask,...vals]),"primary");apply.disabled=true;
-      fields.forEach((p,i)=>{
-        const set=v=>{dirty=true;vals[i]=v;mask|=1<<i;apply.disabled=!fadeData;};
-        if(p.choices)choices(content,p.title,p.choices,i===0 && parsed[0]===3?-1:vals[i],set);
-        else slider(content,p.title,p.min,p.max,vals[i],set,p.displayScale,p.default);
+      const t = byId.get("autoFader"),
+        parsed = fadeData && fadeData !== "mixed" ? fadeData.split(",").map(Number) : [];
+      const fields = t.params.filter((p) => !p.creationOnly).map(managerField);
+      const vals = fields.map((p, i) => (ToolState.valid(p, parsed[i]) ? parsed[i] : ToolState.param(t, p)));
+      let mask = 0;
+      note(
+        fadeData === "mixed"
+          ? "Faders have different values. Only controls you change are applied."
+          : fadeData
+            ? "Only controls you change are applied. Duration offsets the marker. Phase above selects what Remove clears."
+            : Number(fadeCount)
+              ? "Legacy Auto Fader detected. Click Auto Fader in the dock to migrate, or Remove below."
+              : "Apply Auto Fader from the dock to create a grouped effect.",
+      );
+      const apply = button("Apply changes", () => run("editFader", [mask, ...vals]), "primary");
+      apply.disabled = true;
+      fields.forEach((p, i) => {
+        const set = (v) => {
+          dirty = true;
+          vals[i] = v;
+          mask |= 1 << i;
+          apply.disabled = !fadeData;
+        };
+        if (p.type === "switch") switchControl(content, p.title, vals[i] === 1, (on) => set(on ? 1 : 0));
+        else if (p.choices) choices(content, p.title, p.choices, i === 0 && parsed[0] === 3 ? -1 : vals[i], set);
+        else
+          slider(content, p.title, p.min, p.railMax || p.max, vals[i], set, p.displayScale, p.default, false, {
+            hardMax: p.max,
+            unit: p.unit,
+          });
       });
       footer.append(apply);
     } else {
-      const parsed=revealData && revealData!=="mixed"?revealData.split(",").map(Number):[];
-      const validReveal=v=>Number.isInteger(v) && v>=1 && v<=600;
-      const t=byId.get("textReveal"), vals=[validReveal(parsed[0])?parsed[0]:ToolState.param(t,t.params[0]),validReveal(parsed[1])?parsed[1]:ToolState.param(t,t.params[2])];
+      const parsed = revealData && revealData !== "mixed" ? revealData.split(",").map(Number) : [];
+      const validReveal = (v) => Number.isInteger(v) && v >= 1 && v <= 600;
+      const t = byId.get("textReveal"),
+        vals = [
+          validReveal(parsed[0]) ? parsed[0] : ToolState.param(t, t.params[0]),
+          validReveal(parsed[1]) ? parsed[1] : ToolState.param(t, t.params[2]),
+        ];
       note("Characters appear one by one up to In, then disappear from Out. Apply sets the duration for the chosen phase on existing reveals.");
-      for (const i of [0,1]) if(phase===2 || phase===i) slider(content,i?"Out duration (frames)":"In duration (frames)",1,600,vals[i],v=>{dirty=true;vals[i]=v;},1,t.params[i?2:0].default);
-      const apply=button("Apply timing",()=>run("editReveal",[phase,...vals]),"primary");apply.disabled=!Number(revealCount);footer.append(apply);
+      for (const i of [0, 1])
+        if (phase === 2 || phase === i)
+          slider(content, i ? "Out duration (frames)" : "In duration (frames)", 1, 240, vals[i], (v) => {
+            dirty = true;
+            vals[i] = v;
+          }, 1, t.params[i ? 2 : 0].default, false, { hardMax: 600, unit: "fr" });
+      const apply = button("Apply timing", () => run("editReveal", [phase, ...vals]), "primary");
+      apply.disabled = !Number(revealCount);
+      footer.append(apply);
     }
-    footer.append(remove);content.append(footer);
+    footer.append(remove);
+    content.append(footer);
   }
   draw();
 }
 function transitionShifter() {
-  const tool=byId.get("transitionShifter"), params=tool.params;
-  const body=openSheet(tool.title), view=el("div","shifter");
-  const read=i=>ToolState.param(tool,params[i]);
+  const tool = byId.get("transitionShifter"),
+    params = tool.params;
+  const body = openSheet(tool.title),
+    view = el("div", "shifter");
+  const read = (i) => ToolState.param(tool, params[i]);
   body.append(view);
   function draw(focusMode) {
+    closeOverlays(false);
     view.replaceChildren();
-    const mode=read(0), align=mode===2, stagger=mode===1;
-    choices(view,"",params[0].choices,mode,value=>{remember(tool.id,params[0],value);draw(true);});
-    const modes=view.querySelector(".choice");
-    modes.setAttribute("aria-label","Timing action");modes.classList.add("shift-modes");
-    if(focusMode)modes.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
-    const fields=el("section","shift-fields");
+    const mode = read(0),
+      align = mode === 2,
+      stagger = mode === 1;
+    const modeGroup = choices(view, "", params[0].choices, mode, (value) => {
+      remember(tool.id, params[0], value);
+      draw(true);
+    });
+    modeGroup.group.setAttribute("aria-label", "Timing action");
+    modeGroup.group.classList.add("shift-modes");
+    if (focusMode) modeGroup.group.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+    const fields = el("section", "shift-fields");
     view.append(fields);
-    const hint=el("p","hint");
-    function describe(){
-      const target=read(mode+1);
-      hint.textContent=align ? (target%3===2?"Place only the marker at the playhead.":"Move the transition as a unit to the playhead.") :
-        stagger ? (target===0?"Space layer starts evenly. Keys and markers travel with each layer.":"Space transition starts evenly. The first layer in the chosen order stays in place.") :
-        target>=2?"Move only the marker to change the transition duration.":"Move the layer edge and marker together to keep the transition duration.";
+    const hint = el("p", "hint");
+    function describe() {
+      const target = read(mode + 1);
+      hint.textContent = align
+        ? target % 3 === 2
+          ? "Place only the marker at the playhead."
+          : "Move the transition as a unit to the playhead."
+        : stagger
+          ? target === 0
+            ? "Space layer starts evenly. Keys and markers travel with each layer."
+            : "Space transition starts evenly. The first layer in the chosen order stays in place."
+          : target >= 2
+            ? "Move only the marker to change the transition duration."
+            : "Move the layer edge and marker together to keep the transition duration.";
     }
-    function select(i){
-      const label=el("label","shift-field"), input=el("select");
-      params[i].choices.forEach((name,index)=>{const o=el("option","",name);o.value=index;input.append(o);});
-      input.value=read(i);input.onchange=()=>{remember(tool.id,params[i],Number(input.value));describe();};
-      label.append(el("span","sub",params[i].title),input);fields.append(label);
-    }
-    select(mode+1);if(stagger)select(4);
-    describe();fields.append(hint);
-    const actions=el("div","shift-actions"), status=el("p","hint");status.setAttribute("role","status");
-    let input;
-    async function run(later,event) {
-      if(busy)return;
-      const args=params.map((_,i)=>read(i));
-      if(!align){
-        if(!input.checkValidity() || !Number.isInteger(input.valueAsNumber)){
-          input.reportValidity();return;
-        }
-        args[5]=input.valueAsNumber*(event.shiftKey?5:1);
-        if(args[5]>params[5].max){status.textContent="The step exceeds "+params[5].max+" frames.";return;}
+    function targetField(i) {
+      const p = params[i];
+      if (p.type === "select" || p.choices.length > 5) {
+        dropdown(fields, p.title, p.choices, read(i), (val) => {
+          remember(tool.id, p, val);
+          describe();
+        });
+      } else {
+        choices(fields, p.title, p.choices, read(i), (val) => {
+          remember(tool.id, p, val);
+          describe();
+        });
       }
-      args[6]=later;
-      setCommandBusy(true);
-      const buttons=[...view.querySelectorAll("button,select,input")];buttons.forEach(n=>n.disabled=true);
-      status.classList.remove("is-error");
-      status.textContent="Applying…";
-      try {
-        const [result]=await AEBridge.run(tool.id,args);
-        const message=result==="Already up to date."?result:align?"Aligned to playhead.":(stagger?"Staggered":"Shifted")+" "+args[5]+" fr "+(later?"later.":"earlier.");
-        status.textContent=message;setStatus(message,"online");addLog(tool.id,args,message);
-      } catch(err){status.textContent=err.message;status.classList.add("is-error");setStatus(err.message,"error");addLog(tool.id,args,err.message);}
-      finally {setCommandBusy(false);buttons.forEach(n=>n.disabled=false);}
     }
-    if(align)actions.append(button("Align to playhead",e=>run(1,e),"primary"));
+    targetField(mode + 1);
+    if (stagger) targetField(4);
+    describe();
+    fields.append(hint);
+    const actions = el("div", "shift-actions"),
+      status = el("p", "hint");
+    status.setAttribute("role", "status");
+    let stepControl;
+    async function run(later, event) {
+      if (busy) return;
+      const args = params.map((_, i) => read(i));
+      if (!align) {
+        const input = stepControl.input;
+        if (!input.checkValidity() || !Number.isInteger(input.valueAsNumber)) {
+          input.reportValidity();
+          return;
+        }
+        args[5] = input.valueAsNumber * (event.shiftKey ? 5 : 1);
+        if (args[5] > params[5].max) {
+          status.textContent = "The step exceeds " + params[5].max + " frames.";
+          return;
+        }
+      }
+      args[6] = later;
+      setCommandBusy(true);
+      const buttons = [...view.querySelectorAll("button,input")];
+      buttons.forEach((n) => (n.disabled = true));
+      status.classList.remove("is-error");
+      status.textContent = "Applying…";
+      try {
+        const [result] = await AEBridge.run(tool.id, args);
+        const message =
+          result === "Already up to date."
+            ? result
+            : align
+              ? "Aligned to playhead."
+              : (stagger ? "Staggered" : "Shifted") + " " + args[5] + " fr " + (later ? "later." : "earlier.");
+        status.textContent = message;
+        setStatus(message, "online");
+        addLog(tool.id, args, message);
+      } catch (err) {
+        status.textContent = err.message;
+        status.classList.add("is-error");
+        setStatus(err.message, "error");
+        addLog(tool.id, args, err.message);
+      } finally {
+        setCommandBusy(false);
+        buttons.forEach((n) => (n.disabled = false));
+      }
+    }
+    if (align) actions.append(button("Align to playhead", (e) => run(1, e), "primary"));
     else {
-      const stepLabel=el("label","shift-step");input=el("input","field");input.type="number";
-      input.min=1;input.max=params[5].max;input.step=1;input.required=true;input.value=read(5);
-      input.oninput=()=>{if(input.checkValidity() && Number.isInteger(input.valueAsNumber)) remember(tool.id,params[5],input.valueAsNumber);};
-      input.ondblclick=()=>{input.value=1;remember(tool.id,params[5],1);};
-      stepLabel.append(el("span","sub",stagger?"Spacing (frames)":"Step (frames)"),input);fields.append(stepLabel);
-      const arrows=[["Earlier","arrow-left",0],["Later","arrow-right",1]];
-      for(const [title,glyph,later] of arrows){
-        const action=button("",e=>run(later,e),"shift-arrow");
-        action.append(icon(glyph),el("span","",title));action.title=title+" · Shift-click for 5×";actions.append(action);
+      const stepParam = params[5];
+      stepControl = slider(
+        fields,
+        stagger ? "Spacing (frames)" : "Step (frames)",
+        stepParam.min,
+        stepParam.railMax || stepParam.max,
+        read(5),
+        (v) => remember(tool.id, stepParam, v),
+        1,
+        stepParam.default,
+        false,
+        { hardMin: stepParam.min, hardMax: stepParam.max, unit: "fr" },
+      );
+      const arrows = [
+        ["Earlier", "arrow-left", 0],
+        ["Later", "arrow-right", 1],
+      ];
+      for (const [title, glyph, later] of arrows) {
+        const action = button("", (e) => run(later, e), "shift-arrow");
+        action.append(icon(glyph), el("span", "", title));
+        action.title = title + " · Shift-click for 5×";
+        actions.append(action);
       }
     }
     view.append(actions);
-    if(!align)view.append(el("p","shift-tip","Shift-click for 5× the frame step."));
+    if (!align) view.append(el("p", "shift-tip", "Shift-click for 5× the frame step."));
     view.append(status);
   }
   draw(false);
 }
 
-function copySettings(container,status) {
+function saveTextFile(filename, text) {
+  try {
+    const fs = window.cep?.fs;
+    if (fs) {
+      const file = fs.showSaveDialogEx("Save file", "", filename.split(".").pop().split(","), filename);
+      if (file.err || !file.data) return "cancelled";
+      const written = fs.writeFile(file.data, text);
+      return written.err ? "Save failed (" + written.err + ")." : "Saved.";
+    }
+    const a = el("a");
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return "Download requested.";
+  } catch (e) {
+    return e.message;
+  }
+}
+function copySettings(container, status) {
   container.querySelector(".import-box")?.remove();
   container.querySelector("textarea")?.remove();
-  const tools={};
-  for (const t of CATALOG.filter(t=>t.id!=="textMotion")) {
-    tools[t.id]=Object.fromEntries((t.params || []).map(p=>[p.key,ToolState.param(t,p)]));
-  }
-  const data={format:"AE Tools settings",schema:1,productVersion:PRODUCT_VERSION,appearance:{...A},layout:{order:S.order,hidden:S.hidden,wide:S.wide,favorites:S.favorites},tools};
-  if(Object.keys(S.iconOverrides).length){
-    data.icons=Object.fromEntries(Object.entries(S.iconOverrides).map(([key,value])=>[key,value.startsWith("data:")?"custom image":value]));
-  }
-  if(Object.keys(S.buttonColors).length)data.buttonColors=S.buttonColors;
-  copyText(container,status,JSON.stringify(data,null,2),"Settings JSON");
+  const data = ToolState.exportSnapshot(PRODUCT_VERSION);
+  copyText(container, status, JSON.stringify(data, null, 2), "Settings JSON");
 }
-function openImportSettings(container,status) {
+function openImportSettings(container, status) {
   container.querySelector("textarea.settings-copy")?.remove();
-  const existing=container.querySelector(".import-box");
-  if(existing){existing.remove();status.textContent="";return;}
-  const box=el("div","import-box");
-  const field=el("textarea","settings-copy");
-  field.placeholder="Paste AE Tools settings JSON…";
-  field.setAttribute("aria-label","Import settings JSON");
-  const bar=el("div","actions-bar");
+  const existing = container.querySelector(".import-box");
+  if (existing) {
+    existing.remove();
+    status.textContent = "";
+    status.classList.remove("is-error");
+    return;
+  }
+  const box = el("div", "import-box");
+  const field = el("textarea", "settings-copy");
+  field.placeholder = "Paste AE Tools settings JSON…";
+  field.setAttribute("aria-label", "Import settings JSON");
+  const preview = el("p", "hint import-preview", "Paste JSON or load a .json file to validate.");
+  preview.id = "importPreviewStatus";
+  preview.setAttribute("role", "status");
+  field.setAttribute("aria-describedby", preview.id);
+  status.textContent = "";
+  status.classList.remove("is-error");
+  let promoteAsDefault = false;
+  const fileInput = el("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,application/json";
+  fileInput.hidden = true;
+  fileInput.setAttribute("aria-label", "Import settings JSON file");
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (!file) return;
+    try {
+      field.value = await file.text();
+      validatePreview();
+    } catch (e) {
+      preview.textContent = "Could not read file.";
+      preview.classList.add("is-error");
+    }
+  };
+  function validatePreview() {
+    const raw = field.value.trim();
+    if (!raw) {
+      preview.textContent = "Paste JSON or load a .json file to validate.";
+      preview.classList.remove("is-error");
+      return null;
+    }
+    try {
+      const info = ToolState.parseSettingsSnapshot(raw);
+      const s = info.summary;
+      preview.classList.remove("is-error");
+      preview.textContent =
+        "Valid · " +
+        s.theme +
+        " · " +
+        s.tile +
+        " px · " +
+        s.appearanceChanges +
+        " appearance change" +
+        (s.appearanceChanges === 1 ? "" : "s") +
+        " · " +
+        s.toolCount +
+        " tool presets";
+      return info;
+    } catch (e) {
+      preview.classList.add("is-error");
+      preview.textContent = e.message;
+      return null;
+    }
+  }
+  field.oninput = validatePreview;
+  const promoteCheck = checkbox(box, "Also save as my default reset profile", false, (v) => {
+    promoteAsDefault = v;
+  });
+  promoteCheck.closest("label")?.classList.add("import-promote");
+  const bar = el("div", "actions-bar");
   bar.append(
-    button("Apply settings",()=>{
-      try{
-        ToolState.importSettings(field.value);
-        appearance();render();
-        status.classList.remove("is-error");
-        const err=persist();
-        settings(err || "Settings imported.");
-      }catch(e){status.textContent=e.message;status.classList.add("is-error");field.focus();}
-    },"primary"),
-    button("Cancel",()=>{box.remove();status.textContent="";status.classList.remove("is-error");})
+    button(
+      "Apply settings",
+      () => {
+        try {
+          ToolState.importSettings(field.value);
+          if (promoteAsDefault) ToolState.saveUserDefault(PRODUCT_VERSION, field.value);
+          appearance();
+          render();
+          status.classList.remove("is-error");
+          const err = persist();
+          settings(err || (promoteAsDefault ? "Settings imported and saved as default." : "Settings imported."));
+        } catch (e) {
+          preview.textContent = e.message;
+          preview.classList.add("is-error");
+          field.focus();
+        }
+      },
+      "primary",
+    ),
+    button("Load file…", () => fileInput.click()),
+    button("Cancel", () => {
+      box.remove();
+      status.textContent = "";
+      status.classList.remove("is-error");
+    }),
   );
-  box.append(field,bar);container.append(box);field.focus();
+  box.append(field, preview, fileInput, bar);
+  const checkRow = box.querySelector(".import-promote");
+  if (checkRow) box.insertBefore(checkRow, bar);
+  container.append(box);
+  field.focus();
 }
-function copyText(container,status,text,label) {
+function copyText(container, status, text, label) {
   container.querySelector("textarea")?.remove();
-  const field=el("textarea","settings-copy");field.readOnly=true;
-  field.setAttribute("aria-label",label);field.value=text;container.append(field);
-  field.focus();field.select();
-  let ok=false;try{ok=document.execCommand("copy");}catch(e){}
-  if(ok){field.remove();container.querySelector("button").focus();status.textContent="Copied · ready to paste.";}
-  else{status.textContent="Press Ctrl+C to copy the selected text.";field.focus();field.select();}
+  const field = el("textarea", "settings-copy");
+  field.readOnly = true;
+  field.setAttribute("aria-label", label);
+  field.value = text;
+  container.append(field);
+  field.focus();
+  field.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch (e) {}
+  if (ok) {
+    field.remove();
+    container.querySelector("button").focus();
+    status.textContent = "Copied · ready to paste.";
+  } else {
+    status.textContent = "Press Ctrl+C to copy the selected text.";
+    field.focus();
+    field.select();
+  }
 }
 function guide() {
-  refreshPreferences=guide;
-  const body=openSheet("Tool guide");tabs("Guide");
-  const search=el("input","guide-search");search.type="search";search.placeholder="Find a tool or workflow";search.setAttribute("aria-label","Search guide");
-  const list=el("div","guide-list");body.append(search,list);
-  const guides=[
-    ["Update and open","Close After Effects, run the Windows installer, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
-    ["Text Move and Auto Fader","Use Text Move for lines or words. Auto Fader drives the whole layer. Drag In to set the end of the entrance, or Out to set the start of the exit. New animations use two seconds when the layer is long enough."],
-    ["Timing multiple layers","Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
-    ["Edit, remove and reapply","Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
-    ["Share your settings","Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings to restore a copied profile. Double-click any preference slider to restore its factory value."],
-    ...CATALOG.map(t=>[t.title,t.help])
-  ].map(([title,help])=>[title,help,(title+" "+help).toLowerCase()]);
-  function draw(){
-    const q=search.value.trim().toLowerCase(), frag=document.createDocumentFragment();
-    for(const [title,help,haystack] of guides){
-      if(q && !haystack.includes(q))continue;
-      const row=el("section","guide-item");row.append(el("h3","",title),el("p","",help));frag.append(row);
+  refreshPreferences = guide;
+  const body = openSheet("Tool guide");
+  tabs("Guide");
+  const search = el("input", "guide-search");
+  search.type = "search";
+  search.placeholder = "Find a tool or workflow";
+  search.setAttribute("aria-label", "Search guide");
+  const list = el("div", "guide-list");
+  body.append(search, list);
+  const guides = [
+    ["Update and open", "Close After Effects, run the Windows installer, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
+    ["Text Move and Auto Fader", "Use Text Move for lines or words. Auto Fader drives the whole layer. Drag In to set the end of the entrance, or Out to set the start of the exit. New animations use two seconds when the layer is long enough."],
+    ["Timing multiple layers", "Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
+    ["Freeze last frame & Reverse keyframes", "Freeze last frame samples the last visible frame cleanly without hitting the empty terminal keyframe and holds to comp end, work area end or current out point. Reverse keyframes swaps temporal ease and inverts spatial tangents across selected keys or properties."],
+    ["Edit, remove and reapply", "Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
+    ["Share and promote settings", "Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings to apply or promote a pasted snapshot to your local reset default. Double-click any slider track or use its Reset button to restore defaults."],
+    ...CATALOG.map((t) => [t.title, t.help]),
+  ].map(([title, help]) => [title, help, (title + " " + help).toLowerCase()]);
+  function draw() {
+    const q = search.value.trim().toLowerCase(),
+      frag = document.createDocumentFragment();
+    for (const [title, help, haystack] of guides) {
+      if (q && !haystack.includes(q)) continue;
+      const row = el("section", "guide-item");
+      row.append(el("h3", "", title), el("p", "", help));
+      frag.append(row);
     }
-    if(!frag.childElementCount)frag.append(el("p","hint","No matching tools or workflows."));
+    if (!frag.childElementCount) frag.append(el("p", "hint", "No matching tools or workflows."));
     list.replaceChildren(frag);
   }
-  search.oninput=draw;draw();
+  search.oninput = draw;
+  draw();
 }
 
-let refreshPreferences=()=>settings();
+let refreshPreferences = () => settings();
 function tabs(active) {
-  const nav=el("nav","pref-nav"); nav.id="prefNav"; nav.setAttribute("aria-label","Settings sections");
-  for (const [name,fn,glyph] of [["Appearance",()=>settings(),"settings-2"],["Icons",()=>iconEditor(),"picture-in-picture-2"],["Animation",()=>animationDefaults(),"type-both"],["Tool options",toolSettings,"sliders-horizontal"],["Layout",()=>layout(),"layout-grid"],["Guide",guide,"search"]]) {
-    const tab=button("",fn,"pref-tab"); tab.title=name;tab.setAttribute("aria-label",name);tab.append(icon(glyph),el("span","",name));
-    if (name===active) tab.setAttribute("aria-current","page");
+  const nav = el("nav", "pref-nav");
+  nav.id = "prefNav";
+  nav.setAttribute("aria-label", "Settings sections");
+  for (const [name, fn, glyph] of [
+    ["Appearance", () => settings(), "settings-2"],
+    ["Icons", () => iconEditor(), "picture-in-picture-2"],
+    ["Animation", () => animationDefaults(), "type-both"],
+    ["Tool options", toolSettings, "sliders-horizontal"],
+    ["Layout", () => layout(), "layout-grid"],
+    ["Guide", guide, "search"],
+  ]) {
+    const tab = button("", fn, "pref-tab");
+    tab.title = name;
+    tab.setAttribute("aria-label", name);
+    tab.append(icon(glyph), el("span", "", name));
+    if (name === active) tab.setAttribute("aria-current", "page");
     nav.append(tab);
   }
-  $("sheet").insertBefore(nav,$("sheetBody"));
+  $("sheet").insertBefore(nav, $("sheetBody"));
 }
-let selectedIcon="parent";
-function iconEditor(slot=selectedIcon){
-  if(!DockIcons.targets.has(slot))slot="parent";
-  selectedIcon=slot;refreshPreferences=()=>iconEditor(selectedIcon);
-  const body=openSheet("Button icons");tabs("Icons");
-  const workspace=el("div","icon-workspace"),board=el("section","tool-canvas"),page=el("section","icon-editor");
-  board.setAttribute("aria-label","Editable buttons");page.setAttribute("aria-label","Selected button settings");
-  body.append(workspace);workspace.append(board,page);
-  const toolsGrid=el("div","tool-picker"),pads=el("div","pad-picker");
-  board.append(el("h3","canvas-heading","Tools"),toolsGrid,pads);
-  const names={
-    anchor:"Move anchor",align:"Align layers",parent:"Parent to null",trimKeys:"Trim to keys",trimBelow:"Trim below",
-    trimAbove:"Trim above",workArea:"Work area",sequence:"Sequence",sourceComp:"Source precomp",trimComp:"Trim comp",
-    folders:"Create folders",sortItems:"Sort root",textMoveIn:"Text in",textMoveOut:"Text out",textMoveBoth:"Text in + out",
-    textReveal:"Text reveal",textMotion:"Manage motion",removeMotion:"Remove motion",autoFader:"Auto Fader",transitionShifter:"Transition Shifter"
+let selectedIcon = "parent";
+function iconEditor(slot = selectedIcon) {
+  if (!DockIcons.targets.has(slot)) slot = "parent";
+  selectedIcon = slot;
+  refreshPreferences = () => iconEditor(selectedIcon);
+  const body = openSheet("Button icons");
+  tabs("Icons");
+  const workspace = el("div", "icon-workspace"),
+    board = el("section", "tool-canvas"),
+    page = el("section", "icon-editor");
+  board.setAttribute("aria-label", "Editable buttons");
+  page.setAttribute("aria-label", "Selected button settings");
+  body.append(workspace);
+  workspace.append(board, page);
+  const toolsGrid = el("div", "tool-picker"),
+    pads = el("div", "pad-picker");
+  board.append(el("h3", "canvas-heading", "Tools"), toolsGrid, pads);
+  const names = {
+    anchor: "Move anchor",
+    align: "Align layers",
+    parent: "Parent to null",
+    trimKeys: "Trim to keys",
+    trimBelow: "Trim below",
+    trimAbove: "Trim above",
+    workArea: "Work area",
+    sequence: "Sequence",
+    freezeLastFrame: "Freeze last frame",
+    reverseKeys: "Reverse keys",
+    sourceComp: "Source precomp",
+    trimComp: "Trim comp",
+    folders: "Create folders",
+    sortItems: "Sort root",
+    textMoveIn: "Text in",
+    textMoveOut: "Text out",
+    textMoveBoth: "Text in + out",
+    textReveal: "Text reveal",
+    textMotion: "Manage motion",
+    removeMotion: "Remove motion",
+    autoFader: "Auto Fader",
+    transitionShifter: "Transition Shifter",
   };
-  const cells=new Map(),panels=new Map();
-  function canvasGlyph(target){
-    if(target.id==="anchor" && !DockIcons.source("anchor") && !S.iconOverrides.anchor?.startsWith("glyph:")){
-      const points=el("span","anchor-mini");for(let i=0;i<9;i++)points.append(el("i"));return points;
+  const cells = new Map(),
+    panels = new Map();
+  function canvasGlyph(target) {
+    if (target.id === "anchor" && !DockIcons.source("anchor") && !S.iconOverrides.anchor?.startsWith("glyph:")) {
+      const points = el("span", "anchor-mini");
+      for (let i = 0; i < 9; i++) points.append(el("i"));
+      return points;
     }
-    if(target.group==="Anchor points" && !S.iconOverrides[target.id])return el("span","point-mini");
-    return slotIcon(target.id,target.glyph);
+    if (target.group === "Anchor points" && !S.iconOverrides[target.id]) return el("span", "point-mini");
+    return slotIcon(target.id, target.glyph);
   }
-  function paintCell(id){
-    const {face,target}=cells.get(id);
-    face.replaceChildren(canvasGlyph(target));slotColors(face,id);
+  function paintCell(id) {
+    const { face, target } = cells.get(id);
+    face.replaceChildren(canvasGlyph(target));
+    slotColors(face, id);
   }
-  function addCell(id){
-    const target=DockIcons.targets.get(id),main=target.group==="Tools";
-    let grid=toolsGrid;
-    if(!main){
-      if(!panels.has(target.group)){
-        const section=el("section","pad-group"),heading=el("h4","",target.group),buttons=el("div","pad-buttons");
-        section.append(heading,buttons);pads.append(section);panels.set(target.group,buttons);
-        buttons.dataset.group=target.group;
+  function addCell(id) {
+    const target = DockIcons.targets.get(id),
+      main = target.group === "Tools";
+    let grid = toolsGrid;
+    if (!main) {
+      if (!panels.has(target.group)) {
+        const section = el("section", "pad-group"),
+          heading = el("h4", "", target.group),
+          buttons = el("div", "pad-buttons");
+        section.append(heading, buttons);
+        pads.append(section);
+        panels.set(target.group, buttons);
+        buttons.dataset.group = target.group;
       }
-      grid=panels.get(target.group);
+      grid = panels.get(target.group);
     }
-    const b=button("",()=>choose(id),"tool-pick"),face=el("span","tool-face");
-    b.dataset.editSlot=id;b.title=buttonTitle(target);b.setAttribute("aria-label","Edit "+target.group+" · "+b.title);
+    const b = button("", () => choose(id), "tool-pick"),
+      face = el("span", "tool-face");
+    b.dataset.editSlot = id;
+    b.title = buttonTitle(target);
+    b.setAttribute("aria-label", "Edit " + target.group + " · " + b.title);
     b.append(face);
-    if(main || target.group==="Saved buttons")b.append(el("span","tool-name",names[id] || buttonTitle(target)));
-    cells.set(id,{button:b,face,target});paintCell(id);grid.append(b);
+    if (main || target.group === "Saved buttons") b.append(el("span", "tool-name", names[id] || buttonTitle(target)));
+    cells.set(id, { button: b, face, target });
+    paintCell(id);
+    grid.append(b);
   }
-  for(const category of categories)ordered().filter(t=>t.category===category).forEach(t=>addCell(t.id));
-  for(const target of DockIcons.targets.values())if(target.group!=="Tools")addCell(target.id);
-  const heading=el("h3","inspector-name");
-  const nameRow=el("label","saved-name"),nameInput=el("input","field");
-  nameInput.maxLength=80;nameInput.setAttribute("aria-label","Button name");nameRow.append(el("span","","Button name"),nameInput);
-  nameInput.onchange=()=>{
-    const value=nameInput.value.trim(),target=DockIcons.targets.get(selectedIcon);
-    if(value && value!==target.title)S.buttonNames[selectedIcon]=value;else delete S.buttonNames[selectedIcon];
-    const cell=cells.get(selectedIcon).button;
-    cell.title=buttonTitle(target);cell.setAttribute("aria-label","Edit "+target.group+" · "+cell.title);
-    cell.querySelector(".tool-name").textContent=cell.title;update("Button name updated.");
-  };
-  page.append(heading,nameRow);
-  const drop=el("div","icon-drop"),sample=el("div","icon-sample"),actions=el("div","icon-actions");
-  const file=el("input");file.type="file";file.accept="image/png,image/webp,image/jpeg,image/svg+xml";
-  file.hidden=true;file.setAttribute("aria-label","Custom icon file");
-  const status=el("p","hint");status.setAttribute("role","status");
-  const reset=button("Use pack default",()=>setIcon(null));
-  const upload=button("Choose image…",()=>file.click());
-  upload.title="Choose or drop a PNG, SVG, WebP or JPEG";
-  actions.append(upload,reset);drop.append(sample,actions,file);page.append(drop);
-  const quick=el("div","icon-quick"),more=el("section","icon-more");
-  const search=el("input","guide-search");search.type="search";search.placeholder="Find a symbol or artwork";search.setAttribute("aria-label","Find an icon");
-  const gallery=el("div","icon-gallery");
-  more.append(el("h4","canvas-heading","Icon library"),search,gallery);
-  page.append(el("h4","canvas-heading","Suggested icons"),quick);
-  const sizes=el("div","icon-sizes");
-  drop.after(sizes);
-  const colorUpdates=[];
-  for(const [key,label] of [["ink","Icon color"],["fill","Button color"]]){
-    const section=el("div","button-color");
-    const picker=el("input"),hex=el("input","hex field"),palette=el("div","slot-palette");
-    picker.type="color";picker.setAttribute("aria-label",label);
-    hex.maxLength=7;hex.spellcheck=false;hex.setAttribute("aria-label",label+" hex");
-    const clear=button("Auto",()=>changeColor(null));clear.title="Use the theme "+label.toLowerCase();
-    const swatches=["#eeeeee","#353535","#64cfff","#62dc9c","#ffba69","#df92ff","#ff8188"];
-    for(const value of swatches){
-      const swatch=button("",()=>changeColor(value),"color-dot");swatch.style.setProperty("--swatch",value);
-      swatch.title=label+" "+value;swatch.setAttribute("aria-label",swatch.title);palette.append(swatch);
-    }
-    function changeColor(value){
-      const entry=S.buttonColors[selectedIcon] || {};
-      if((value || undefined)===entry[key])return;
-      if(value)entry[key]=value;else delete entry[key];
-      if(Object.keys(entry).length)S.buttonColors[selectedIcon]=entry;else delete S.buttonColors[selectedIcon];
-      update(label+" updated.");
-    }
-    function applyHex(){
-      const raw=hex.value.trim(),bare=raw.replace(/^#/,"");
-      if(!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(bare)){hex.setAttribute("aria-invalid","true");status.textContent="Enter a three- or six-digit hex color.";return;}
-      const full=bare.length===3?Array.from(bare,c=>c+c).join(""):bare;
-      changeColor("#"+full.toLowerCase());
-    }
-    picker.oninput=()=>changeColor(picker.value);
-    hex.onchange=applyHex;hex.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();hex.blur();}};
-    colorUpdates.push(()=>{
-      const value=S.buttonColors[selectedIcon]?.[key];
-      picker.value=value || A.palettes[activePalette()][key==="ink"?"fg":"surface"];
-      hex.value=value || "";hex.placeholder="Auto";hex.removeAttribute("aria-invalid");clear.disabled=!value;
-      Array.from(palette.children).forEach((b,i)=>b.setAttribute("aria-pressed",value===swatches[i]));
-    });
-    section.append(el("strong","",label),picker,hex,clear,palette);page.append(section);
-  }
-  choices(board,"Dock icon style",["Line","Frosted"],A.iconStyle==="Frosted"?1:0,i=>{
-    A.iconStyle=i?"Frosted":"Line";cells.forEach((_,id)=>paintCell(id));update("Dock icon style updated.");
+  for (const category of categories) ordered().filter((t) => t.category === category).forEach((t) => addCell(t.id));
+  for (const target of DockIcons.targets.values()) if (target.group !== "Tools") addCell(target.id);
+  const inspectorHead = el("div", "inspector-head");
+  const heading = el("h3", "inspector-name");
+  const jumpOptions = button("Tool options…", () => {
+    const tool = byId.get(selectedIcon);
+    if (tool) options(tool);
   });
-  page.append(status,more);
-  const pretty=id=>id.replace(/-/g," ").replace(/^./,s=>s.toUpperCase());
-  const glyphItems=DockIcons.glyphs.map(glyph=>{const label=pretty(glyph);return [glyph,label,label.toLowerCase()];});
-  const artItems=Array.from(DockIcons.art,([id,label])=>[id,label,label.toLowerCase()]);
-  function option(value,label,visual){
-    const b=button("",()=>setIcon(value),"art-option");
-    b.title=label;b.setAttribute("aria-label","Use "+label);b.dataset.art=value;b.append(visual);
+  jumpOptions.hidden = true;
+  inspectorHead.append(heading, jumpOptions);
+  const nameRow = el("label", "saved-name"),
+    nameInput = el("input", "field");
+  nameInput.maxLength = 80;
+  nameInput.setAttribute("aria-label", "Button name");
+  nameRow.append(el("span", "", "Button name"), nameInput);
+  nameInput.onchange = () => {
+    const value = nameInput.value.trim(),
+      target = DockIcons.targets.get(selectedIcon);
+    if (value && value !== target.title) S.buttonNames[selectedIcon] = value;
+    else delete S.buttonNames[selectedIcon];
+    const cell = cells.get(selectedIcon).button;
+    cell.title = buttonTitle(target);
+    cell.setAttribute("aria-label", "Edit " + target.group + " · " + cell.title);
+    const lbl = cell.querySelector(".tool-name");
+    if (lbl) lbl.textContent = cell.title;
+    update("Button name updated.");
+  };
+  page.append(inspectorHead, nameRow);
+  const drop = el("div", "icon-drop"),
+    sample = el("div", "icon-sample"),
+    actions = el("div", "icon-actions");
+  const file = el("input");
+  file.type = "file";
+  file.accept = "image/png,image/webp,image/jpeg,image/svg+xml";
+  file.hidden = true;
+  file.setAttribute("aria-label", "Custom icon file");
+  const status = el("p", "hint");
+  status.setAttribute("role", "status");
+  const reset = button("Use pack default", () => setIcon(null));
+  const upload = button("Choose image…", () => file.click());
+  upload.title = "Choose or drop a PNG, SVG, WebP or JPEG";
+  actions.append(upload, reset);
+  drop.append(sample, actions, file);
+  page.append(drop);
+  const quick = el("div", "icon-quick"),
+    more = el("section", "icon-more");
+  const search = el("input", "guide-search");
+  search.type = "search";
+  search.placeholder = "Find a symbol or artwork";
+  search.setAttribute("aria-label", "Find an icon");
+  const gallery = el("div", "icon-gallery");
+  more.append(el("h4", "canvas-heading", "Icon library"), search, gallery);
+  page.append(el("h4", "canvas-heading", "Suggested icons"), quick);
+  const sizes = el("div", "icon-sizes");
+  drop.after(sizes);
+  const colorUpdates = [];
+  const swatches = ["#eeeeee", "#353535", "#64cfff", "#62dc9c", "#ffba69", "#df92ff", "#ff8188"];
+  for (const [key, label] of [
+    ["ink", "Icon color"],
+    ["fill", "Button color"],
+  ]) {
+    const ctrl = colorControl(page, {
+      label,
+      rowClass: "button-color",
+      nullable: true,
+      resetLabel: "Auto",
+      swatches,
+      getValue: () => S.buttonColors[selectedIcon]?.[key] || null,
+      defaultValue: null,
+      fallbackPreview: () => A.palettes[activePalette()][key === "ink" ? "fg" : "surface"],
+      onChange(value) {
+        const entry = S.buttonColors[selectedIcon] || {};
+        if ((value || undefined) === entry[key]) return;
+        if (value) entry[key] = value;
+        else delete entry[key];
+        if (Object.keys(entry).length) S.buttonColors[selectedIcon] = entry;
+        else delete S.buttonColors[selectedIcon];
+        update(label + " updated.");
+      },
+      onInvalid() {
+        status.textContent = "Enter a three- or six-digit hex color.";
+      },
+    });
+    colorUpdates.push(ctrl.sync);
+  }
+  choices(board, "Dock icon style", ["Line", "Frosted"], A.iconStyle === "Frosted" ? 1 : 0, (i) => {
+    A.iconStyle = i ? "Frosted" : "Line";
+    cells.forEach((_, id) => paintCell(id));
+    update("Dock icon style updated.");
+  });
+  page.append(status, more);
+  const pretty = (id) => id.replace(/-/g, " ").replace(/^./, (s) => s.toUpperCase());
+  const glyphItems = DockIcons.glyphs.map((glyph) => {
+    const label = pretty(glyph);
+    return [glyph, label, label.toLowerCase()];
+  });
+  const artItems = Array.from(DockIcons.art, ([id, label]) => [id, label, label.toLowerCase()]);
+  function option(value, label, visual) {
+    const b = button("", () => setIcon(value), "art-option");
+    b.title = label;
+    b.setAttribute("aria-label", "Use " + label);
+    b.dataset.art = value;
+    b.append(visual);
     return b;
   }
-  function drawLibrary(){
-    const q=search.value.trim().toLowerCase(), frag=document.createDocumentFragment();
-    for(const [glyph,label,lower] of glyphItems){
-      if(!q || lower.includes(q))frag.append(option("glyph:"+glyph,label,icon(glyph)));
+  function drawLibrary() {
+    const q = search.value.trim().toLowerCase(),
+      frag = document.createDocumentFragment();
+    for (const [glyph, label, lower] of glyphItems) {
+      if (!q || lower.includes(q)) frag.append(option("glyph:" + glyph, label, icon(glyph)));
     }
-    for(const [id,label,lower] of artItems){
-      if(!q || lower.includes(q))frag.append(option(id,label,DockIcons.picture("icons/glass/"+id+".webp")));
+    for (const [id, label, lower] of artItems) {
+      if (!q || lower.includes(q)) frag.append(option(id, label, DockIcons.picture("icons/glass/" + id + ".webp")));
     }
-    if(!frag.childElementCount)frag.append(el("p","hint","No matching icons."));
+    if (!frag.childElementCount) frag.append(el("p", "hint", "No matching icons."));
     gallery.replaceChildren(frag);
     markOptions();
   }
-  function suggestions(){
+  function suggestions() {
     quick.replaceChildren();
-    for(const glyph of DockIcons.recommended(selectedIcon))quick.append(option("glyph:"+glyph,pretty(glyph),icon(glyph)));
-    if(DockIcons.art.has(selectedIcon))quick.append(option(selectedIcon,"Frosted · "+DockIcons.art.get(selectedIcon),DockIcons.picture("icons/glass/"+selectedIcon+".webp")));
+    for (const glyph of DockIcons.recommended(selectedIcon)) quick.append(option("glyph:" + glyph, pretty(glyph), icon(glyph)));
+    if (DockIcons.art.has(selectedIcon))
+      quick.append(option(selectedIcon, "Frosted · " + DockIcons.art.get(selectedIcon), DockIcons.picture("icons/glass/" + selectedIcon + ".webp")));
   }
-  function markOptions(){
-    const current=S.iconOverrides[selectedIcon];
-    const fallback=A.iconStyle==="Frosted" && DockIcons.art.has(selectedIcon)?selectedIcon:"glyph:"+DockIcons.targets.get(selectedIcon).glyph;
-    const active=current==="line"?"glyph:"+DockIcons.targets.get(selectedIcon).glyph:current || fallback;
-    for(const b of page.querySelectorAll("[data-art]"))b.setAttribute("aria-pressed",b.dataset.art===active);
+  function markOptions() {
+    const current = S.iconOverrides[selectedIcon];
+    const fallback =
+      A.iconStyle === "Frosted" && DockIcons.art.has(selectedIcon)
+        ? selectedIcon
+        : "glyph:" + DockIcons.targets.get(selectedIcon).glyph;
+    const active = current === "line" ? "glyph:" + DockIcons.targets.get(selectedIcon).glyph : current || fallback;
+    for (const b of page.querySelectorAll("[data-art]")) b.setAttribute("aria-pressed", b.dataset.art === active);
   }
-  function preview(){
-    const target=DockIcons.targets.get(selectedIcon);
-    heading.textContent=buttonTitle(target);
-    nameRow.hidden=target.group!=="Saved buttons";nameInput.placeholder=target.title;nameInput.value=S.buttonNames[selectedIcon] || "";
-    sample.replaceChildren(canvasGlyph(target));slotColors(sample,selectedIcon);
+  function preview() {
+    const target = DockIcons.targets.get(selectedIcon);
+    heading.textContent = buttonTitle(target);
+    const tool = byId.get(selectedIcon);
+    jumpOptions.hidden = !(tool && tool.id !== "textMotion" && tool.params?.length);
+    nameRow.hidden = target.group !== "Saved buttons";
+    nameInput.placeholder = target.title;
+    nameInput.value = S.buttonNames[selectedIcon] || "";
+    sample.replaceChildren(canvasGlyph(target));
+    slotColors(sample, selectedIcon);
     sizes.replaceChildren();
-    for(const size of [16,24,32]){
-      const pair=el("span"),thumb=canvasGlyph(target);
-      thumb.style.width=thumb.style.height=size+"px";slotColors(pair,selectedIcon);
-      pair.append(thumb,el("small","",size+" px"));sizes.append(pair);
+    for (const size of [16, 24, 32]) {
+      const pair = el("span"),
+        thumb = canvasGlyph(target);
+      thumb.style.width = thumb.style.height = size + "px";
+      slotColors(pair, selectedIcon);
+      pair.append(thumb, el("small", "", size + " px"));
+      sizes.append(pair);
     }
-    reset.disabled=!S.iconOverrides[selectedIcon];
-    colorUpdates.forEach(draw=>draw());markOptions();
+    reset.disabled = !S.iconOverrides[selectedIcon];
+    colorUpdates.forEach((draw) => draw());
+    markOptions();
   }
-  function update(message){
-    const err=persist();render();paintCell(selectedIcon);preview();status.textContent=err || message;
+  function update(message) {
+    const err = persist();
+    render();
+    paintCell(selectedIcon);
+    preview();
+    status.textContent = err || message;
   }
-  let generation=0;
-  function setIcon(value){
+  let generation = 0;
+  function setIcon(value) {
     generation++;
-    if(value===null)delete S.iconOverrides[selectedIcon];else S.iconOverrides[selectedIcon]=value;
-    update(value===null?"Pack default restored.":"Icon updated.");
+    if (value === null) delete S.iconOverrides[selectedIcon];
+    else S.iconOverrides[selectedIcon] = value;
+    update(value === null ? "Pack default restored." : "Icon updated.");
   }
-  async function accept(f){
-    if(!f)return;
-    const work=++generation,id=selectedIcon;
-    status.textContent="Reading image…";
-    try{
-      const data=await DockIcons.importFile(f);
-      if(work===generation && id===selectedIcon && page.isConnected && !$("sheet").hidden)setIcon(data);
-    }catch(e){if(work===generation && page.isConnected)status.textContent=e.message;}
+  async function accept(f) {
+    if (!f) return;
+    const work = ++generation,
+      id = selectedIcon;
+    status.textContent = "Reading image…";
+    try {
+      const data = await DockIcons.importFile(f);
+      if (work === generation && id === selectedIcon && page.isConnected && !$("sheet").hidden) setIcon(data);
+    } catch (e) {
+      if (work === generation && page.isConnected) status.textContent = e.message;
+    }
   }
-  file.onchange=()=>{accept(file.files[0]);file.value="";};
-  function choose(id){
-    cells.get(selectedIcon)?.button.setAttribute("aria-pressed","false");
-    generation++;selectedIcon=id;
-    cells.get(id).button.setAttribute("aria-pressed","true");
-    status.textContent="";suggestions();preview();
+  file.onchange = () => {
+    accept(file.files[0]);
+    file.value = "";
+  };
+  function choose(id) {
+    cells.get(selectedIcon)?.button.setAttribute("aria-pressed", "false");
+    generation++;
+    selectedIcon = id;
+    cells.get(id).button.setAttribute("aria-pressed", "true");
+    status.textContent = "";
+    suggestions();
+    preview();
   }
-  search.oninput=drawLibrary;
+  search.oninput = drawLibrary;
   let hoverDrop;
-  function highlightDrop(next){
-    if(next===hoverDrop)return;
-    hoverDrop?.classList.remove("over");hoverDrop=next;hoverDrop?.classList.add("over");
+  function highlightDrop(next) {
+    if (next === hoverDrop) return;
+    hoverDrop?.classList.remove("over");
+    hoverDrop = next;
+    hoverDrop?.classList.add("over");
   }
-  workspace.addEventListener("dragover",e=>{
-    if(!Array.from(e.dataTransfer.types).includes("Files"))return;
+  workspace.addEventListener("dragover", (e) => {
+    if (!Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
-    highlightDrop(e.target.closest("[data-edit-slot]") || (page.contains(e.target)?drop:null));
+    highlightDrop(e.target.closest("[data-edit-slot]") || (page.contains(e.target) ? drop : null));
   });
-  workspace.addEventListener("dragleave",e=>{if(!workspace.contains(e.relatedTarget))highlightDrop(null);});
-  workspace.addEventListener("drop",e=>{
-    e.preventDefault();highlightDrop(null);
-    const cell=e.target.closest("[data-edit-slot]");
-    if(!cell && !page.contains(e.target))return;
-    if(cell)choose(cell.dataset.editSlot);
+  workspace.addEventListener("dragleave", (e) => {
+    if (!workspace.contains(e.relatedTarget)) highlightDrop(null);
+  });
+  workspace.addEventListener("drop", (e) => {
+    e.preventDefault();
+    highlightDrop(null);
+    const cell = e.target.closest("[data-edit-slot]");
+    if (!cell && !page.contains(e.target)) return;
+    if (cell) choose(cell.dataset.editSlot);
     accept(e.dataTransfer.files[0]);
   });
-  for(const {button} of cells.values())button.setAttribute("aria-pressed","false");
-  choose(slot);drawLibrary();
+  for (const { button } of cells.values()) button.setAttribute("aria-pressed", "false");
+  choose(slot);
+  drawLibrary();
 }
 
 function toolSettings() {
-  refreshPreferences=toolSettings;
-  const body=openSheet("Settings");
+  refreshPreferences = toolSettings;
+  const body = openSheet("Settings");
   tabs("Tool options");
-  const frag=document.createDocumentFragment();
-  for (const category of categories) {
-    const list=el("div","options-list");
-    for (const t of ordered().filter(tool=>tool.category===category && tool.id!=="textMotion")) {
-      const item=button("",()=>options(t)); item.setAttribute("aria-label","Options for "+t.title);
-      item.append(slotIcon(t.id,t.icon),el("span","",t.title)); list.append(item);
+  const search = el("input", "guide-search");
+  search.type = "search";
+  search.placeholder = "Filter tools";
+  search.setAttribute("aria-label", "Filter tool options");
+  const listWrap = el("div");
+  body.append(search, listWrap);
+  function draw() {
+    const q = search.value.trim().toLowerCase(),
+      frag = document.createDocumentFragment();
+    for (const category of categories) {
+      const matches = ordered().filter(
+        (tool) =>
+          tool.category === category &&
+          tool.id !== "textMotion" &&
+          (!q || (tool.title + " " + tool.category + " " + tool.help).toLowerCase().includes(q)),
+      );
+      if (!matches.length) continue;
+      const list = el("div", "options-list");
+      for (const t of matches) {
+        const item = button("", () => options(t));
+        item.setAttribute("aria-label", "Options for " + t.title);
+        const customized = Object.keys(S.params[t.id] || {}).length > 0;
+        const starred = S.favorites.includes(t.id);
+        item.append(slotIcon(t.id, t.icon), el("span", "opt-title", t.title));
+        if (customized) {
+          const dot = el("span", "opt-dot");
+          dot.title = "Custom defaults saved";
+          item.append(dot);
+        }
+        if (starred) item.append(icon("star"));
+        list.append(item);
+      }
+      frag.append(el("h3", "section-label", category), list);
     }
-    frag.append(el("h3","section-label",category),list);
+    if (!frag.childElementCount) frag.append(el("p", "hint", "No matching tools."));
+    listWrap.replaceChildren(frag);
   }
-  body.append(frag);
+  search.oninput = draw;
+  draw();
 }
-function parameterControls(body,t) {
+function parameterControls(body, t, onRedraw) {
+  const textMotionHidden = t.id.startsWith("textMove") && ToolState.param(t, t.params.find((f) => f.key === "motion")) === 0;
+  const revealExitHidden = t.id === "textReveal" && ToolState.param(t, t.params.find((f) => f.key === "exit")) === 0;
   for (const p of t.params || []) {
-    if (t.id==="transitionShifter") continue;
-    const unit=t.params.find(field=>field.key==="travelUnit");
-    if(unit && (p.key==="travelPercent" && !ToolState.param(t,unit) || p.key==="travel" && ToolState.param(t,unit)))continue;
-    if (t.id==="align" && p.key==="operation") continue;
+    if (t.id === "transitionShifter") continue;
+    const unit = t.params.find((field) => field.key === "travelUnit");
+    if (unit && ((p.key === "travelPercent" && !ToolState.param(t, unit)) || (p.key === "travel" && ToolState.param(t, unit)))) continue;
+    if (textMotionHidden && ["travelUnit", "travel", "travelPercent"].includes(p.key)) continue;
+    if (revealExitHidden && p.key === "outFrames") continue;
+    if (t.id === "align" && p.key === "operation") continue;
     const change = (v) => {
       remember(t.id, p, v);
-      if(p.key==="travelUnit")options(t);
+      if (p.key === "travelUnit" || p.key === "motion" || p.key === "exit") onRedraw();
       render();
     };
-    if (p.choices)
-      choices(body, p.title, t.id==="align" && p.key==="reference"?["Comp","Sel"]:p.choices, ToolState.param(t, p), change);
-    else slider(body, p.title, p.min, p.max, ToolState.param(t, p), change,p.displayScale,p.default);
-  }
-}
-function animationDefaults(index=0) {
-  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
-  refreshPreferences=()=>animationDefaults(index);
-  const body=openSheet("Settings"); tabs("Animation");
-  const ids=["autoFader","textMoveIn","textMoveOut","textMoveBoth"], t=byId.get(ids[index]);
-  choices(body,"Defaults for new animations",["Auto Fader","Text In","Text Out","Text In + Out"],index,i=>animationDefaults(i));
-  const fader=t.id==="autoFader";
-  const distance=ToolState.param(t,t.params.find(p=>p.key==="travelUnit"))?"travelPercent":"travel";
-  const groups=fader ? [["Timing",["phases","inTime","outTime","ease"]],["Movement",["motion","side","travelUnit",distance]]] :
-    [["Timing",["unit","frames","delay"]],["Movement",["motion","variant","travelUnit",distance]]];
-  for(const [title,keys] of groups){
-    const section=el("section","pref-section");section.append(el("h3","section-label",title));body.append(section);
-    for(const key of keys){
-      const param=t.params.find(p=>p.key===key), current=ToolState.param(t,param);
-      if((key==="side" || key==="variant" || key===distance || key==="travelUnit") && ToolState.param(t,t.params.find(p=>p.key==="motion"))===0) continue;
-      const update=value=>{
-        remember(t.id,param,value);
-        if(key==="motion" || key==="travelUnit"){
-          animationDefaults(index);
-          document.querySelector('[data-pref-key="'+key+'"] [aria-pressed="true"]')?.focus({preventScroll:true});
-        }
-      };
-      const row=el("div");row.dataset.prefKey=key;section.append(row);
-      if(param.choices)choices(row,param.title,param.choices,current,update);
-      else slider(row,param.title,param.min,param.max,current,update,param.displayScale,param.default);
-      if(key==="frames")row.append(el("p","hint","0 uses two seconds at the composition frame rate."));
+    if (p.type === "switch") {
+      switchControl(body, p.title, ToolState.param(t, p) === 1, (on) => change(on ? 1 : 0));
+    } else if (p.type === "select" || (p.choices && p.choices.length > 5)) {
+      dropdown(body, p.title, p.choices, ToolState.param(t, p), change, {
+        swatches: t.id === "sourceComp" && p.key === "label" ? aeLabelColors : undefined,
+      });
+    } else if (p.choices) {
+      choices(body, p.title, t.id === "align" && p.key === "reference" ? ["Comp", "Sel"] : p.choices, ToolState.param(t, p), change);
+    } else {
+      slider(body, p.title, p.min, p.railMax || p.max, ToolState.param(t, p), change, p.displayScale, p.default, false, {
+        hardMax: p.max,
+        unit: p.unit,
+      });
     }
   }
-  body.append(button("Reset these defaults",()=>{delete S.params[t.id];persist();animationDefaults(index);}));
+}
+function animationDefaults(index = 0) {
+  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
+  refreshPreferences = () => animationDefaults(index);
+  const body = openSheet("Settings");
+  tabs("Animation");
+  const ids = ["autoFader", "textMoveIn", "textMoveOut", "textMoveBoth"],
+    t = byId.get(ids[index]);
+  choices(body, "Defaults for new animations", ["Auto Fader", "Text In", "Text Out", "Text In + Out"], index, (i) => animationDefaults(i));
+  const fader = t.id === "autoFader";
+  const distance = ToolState.param(t, t.params.find((p) => p.key === "travelUnit")) ? "travelPercent" : "travel";
+  const groups = fader
+    ? [
+        ["Timing", ["phases", "inTime", "outTime", "ease"]],
+        ["Movement", ["motion", "side", "travelUnit", distance]],
+      ]
+    : [
+        ["Timing", ["unit", "frames", "delay"]],
+        ["Movement", ["motion", "variant", "travelUnit", distance]],
+      ];
+  for (const [title, keys] of groups) {
+    const section = el("section", "pref-section");
+    section.append(el("h3", "section-label", title));
+    body.append(section);
+    for (const key of keys) {
+      const param = t.params.find((p) => p.key === key),
+        current = ToolState.param(t, param);
+      if ((key === "side" || key === "variant" || key === distance || key === "travelUnit") && ToolState.param(t, t.params.find((p) => p.key === "motion")) === 0)
+        continue;
+      const update = (value) => {
+        remember(t.id, param, value);
+        if (key === "motion" || key === "travelUnit") {
+          animationDefaults(index);
+          document.querySelector('[data-pref-key="' + key + '"] [role="radio"][aria-checked="true"], [data-pref-key="' + key + '"] [role="switch"]')?.focus({ preventScroll: true });
+        }
+      };
+      const row = el("div");
+      row.dataset.prefKey = key;
+      section.append(row);
+      if (param.type === "switch") switchControl(row, param.title, current === 1, (on) => update(on ? 1 : 0));
+      else if (param.choices) choices(row, param.title, param.choices, current, update);
+      else
+        slider(row, param.title, param.min, param.railMax || param.max, current, update, param.displayScale, param.default, false, {
+          hardMax: param.max,
+          unit: param.unit,
+        });
+      if (key === "frames") row.append(el("p", "hint", "0 uses two seconds at the composition frame rate."));
+    }
+  }
+  const resetBar = el("div", "actions-bar");
+  resetBar.append(
+    button("Reset these defaults", () => {
+      ToolState.resetTool(t.id, "default");
+      persist();
+      animationDefaults(index);
+    }),
+  );
+  if (ToolState.hasUserDefault()) {
+    resetBar.append(
+      button("Factory defaults", () => {
+        ToolState.resetTool(t.id, "factory");
+        persist();
+        animationDefaults(index);
+      }),
+    );
+  }
+  body.append(resetBar);
   $("sheetBody").scrollTop = scroll;
 }
 function options(t) {
   const scroll = !$("sheet").hidden && $("sheetTitle").textContent === t.title ? $("sheetBody").scrollTop : 0;
-  refreshPreferences=()=>options(t);
+  refreshPreferences = () => options(t);
   const body = openSheet(t.title);
   tabs("Tool options");
   body.append(el("p", "hint", t.help));
-  parameterControls(body,t);
-  checkbox(body, "Favorite", S.favorites.includes(t.id), () => {
+  parameterControls(body, t, () => options(t));
+  switchControl(body, "Favorite", S.favorites.includes(t.id), () => {
     toggle(S.favorites, t.id);
     persist();
     render();
   });
   const bar = el("div", "actions-bar");
-  bar.append(button("Back to tools",toolSettings));
-  if (t.params?.length) bar.append(button("Reset tool defaults",()=>{
-    delete S.params[t.id]; persist(); options(t);
-  }));
+  bar.append(button("Back to tools", toolSettings));
+  if (t.params?.length) {
+    bar.append(
+      button("Reset tool defaults", () => {
+        ToolState.resetTool(t.id, "default");
+        persist();
+        options(t);
+      }),
+    );
+    if (ToolState.hasUserDefault()) {
+      bar.append(
+        button("Factory defaults", () => {
+          ToolState.resetTool(t.id, "factory");
+          persist();
+          options(t);
+        }),
+      );
+    }
+  }
   body.append(bar);
   $("sheetBody").scrollTop = scroll;
 }
-function settings(statusText="") {
+function settings(statusText = "") {
   const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
-  refreshPreferences=()=>settings();
+  refreshPreferences = () => settings();
   const body = openSheet("Settings");
   tabs("Appearance");
-  const actions=el("div","actions-bar copy-settings"), result=el("span","sub",typeof statusText==="string"?statusText:"");
-  result.setAttribute("role","status");
+  const actions = el("div", "actions-bar copy-settings"),
+    result = el("span", "sub", typeof statusText === "string" ? statusText : ""),
+    saveBadge = el("span", "save-badge");
+  result.setAttribute("role", "status");
+  saveBadge.setAttribute("role", "status");
+  onSaveStatus = (kind, text) => {
+    saveBadge.textContent = text || "";
+    saveBadge.dataset.state = kind || "";
+  };
   actions.append(
-    button("Copy settings",()=>copySettings(actions,result),"primary"),
-    button("Import settings",()=>openImportSettings(actions,result)),
-    result
-  );body.append(actions);
-  checkbox(body,"Open Settings in a separate window",A.detachedSettings,v=>change("detachedSettings",v));
-  body.append(el("h3","section-label","Theme"));
-  function change(k, v) {
+    button("Copy settings", () => copySettings(actions, result), "primary"),
+    button("Import settings", () => openImportSettings(actions, result)),
+    button("Save as default", () => {
+      flushAppearanceSave();
+      ToolState.saveUserDefault(PRODUCT_VERSION);
+      settings("Current settings saved as your default.");
+    }),
+    button("Export JSON", () => {
+      flushAppearanceSave();
+      const text = JSON.stringify(ToolState.exportSnapshot(PRODUCT_VERSION), null, 2);
+      result.classList.remove("is-error");
+      result.textContent = saveTextFile("ae-tools-settings.json", text);
+    }),
+    saveBadge,
+    result,
+  );
+  body.append(actions);
+  switchControl(body, "Open Settings in a separate window", A.detachedSettings, (v) => change("detachedSettings", v));
+  body.append(el("h3", "section-label", "Theme"));
+  function change(k, v, immediate = true) {
     A[k] = v;
-    if(k==="tile")A.height=v;
+    if (k === "tile") A.height = v;
     appearance();
-    persist();
+    updateDensityUI?.();
+    if (immediate) {
+      cancelAppearanceSave();
+      const err = persist();
+      onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+    } else {
+      scheduleAppearanceSave();
+    }
   }
   choices(
     body,
     "Color scheme",
     ["Dark", "Light", "System"],
     ["Dark", "Light", "System"].indexOf(A.theme),
-    (i) => { change("theme", ["Dark", "Light", "System"][i]); settings(); },
+    (i) => {
+      change("theme", ["Dark", "Light", "System"][i]);
+      settings();
+    },
   );
-  const palette=el("details","palette-controls");
-  palette.append(el("summary","","Colors · "+activePalette()));
-  const colorLabels={bg:"Background",surface:"Buttons",raised:"Hover and selection",edge:"Borders",fg:"Icons and text",sub:"Secondary text",muted:"Muted text",accent:"Accent"};
-  for (const [key,label] of Object.entries(colorLabels)) {
-    const row=el("div","row"),swatch=el("input"),hex=el("input","field hex");
-    const colors=()=>key==="accent"?A:A.palettes[activePalette()];
-    swatch.type="color"; hex.type="text"; hex.maxLength=7; hex.spellcheck=false;
-    swatch.setAttribute("aria-label",label+" color"); hex.setAttribute("aria-label",label+" hex");
-    hex.value=swatch.value=colors()[key];
-    function commit(v) { const next=v.toLowerCase(); if(colors()[key]===next)return; colors()[key]=next; appearance(); persist(); }
-    function normalizeHex(raw) {
-      const bare=raw.trim().replace(/^#/,"");
-      if(/^[0-9a-f]{6}$/i.test(bare))return "#"+bare.toLowerCase();
-      if(/^[0-9a-f]{3}$/i.test(bare))return "#"+Array.from(bare,c=>c+c).join("").toLowerCase();
-      return null;
-    }
-    swatch.oninput=()=>{ hex.value=swatch.value; commit(swatch.value); };
-    hex.oninput=()=>{ if (/^#[0-9a-f]{6}$/i.test(hex.value)) { const norm=hex.value.toLowerCase(); swatch.value=norm; commit(norm); } };
-    hex.onchange=()=>{ const norm=normalizeHex(hex.value); if(norm){ hex.value=swatch.value=norm; commit(norm); } };
-    hex.onblur=()=>{ const norm=normalizeHex(hex.value); hex.value=norm || colors()[key]; if(norm && norm!==colors()[key]){ swatch.value=norm; commit(norm); } };
-    const pair=el("div","pair"); pair.append(hex,swatch); row.append(el("span","",label),pair);palette.append(row);
-  }
-  palette.append(button("Reset palette",()=>{ Object.assign(A.palettes[activePalette()],ToolState.palettes[activePalette()]);A.accent=ToolState.defaults.accent;appearance();persist();settings(); }));
-  body.append(palette);
-  body.append(el("h3","section-label","Button layout"));
-  checkbox(body, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
-  const modes = el("div", "actions-bar");
-  for (const [name, values] of [
-    ["Compact", { tile: ToolState.defaults.tile, height: ToolState.defaults.height, gap: ToolState.defaults.gap }],
-    ["Comfortable", { tile: 48, height: 48, gap: 7 }],
-  ])
-    modes.append(
-      button(name, () => {
-        Object.assign(A, values);
+  const palette = el("details", "palette-controls");
+  palette.append(el("summary", "", "Colors · " + activePalette()));
+  const colorLabels = {
+    bg: "Background",
+    surface: "Buttons",
+    raised: "Hover and selection",
+    edge: "Borders",
+    fg: "Icons and text",
+    sub: "Secondary text",
+    muted: "Muted text",
+    accent: "Accent",
+  };
+  const colorRows = [];
+  for (const [key, label] of Object.entries(colorLabels)) {
+    const colors = () => (key === "accent" ? A : A.palettes[activePalette()]);
+    const defHex = () => (key === "accent" ? ToolState.defaults.accent : ToolState.palettes[activePalette()][key]);
+    const rowCtrl = colorControl(palette, {
+      label,
+      resetLabel: "icon",
+      getValue: () => colors()[key],
+      defaultValue: defHex(),
+      onChange(nextHex, commitNow) {
+        if (!nextHex || colors()[key] === nextHex) return;
+        colors()[key] = nextHex;
         appearance();
-        persist();
-        settings();
-      }),
-    );
-  body.append(modes,el("p","hint","Double-click a slider to restore its default. The number field accepts an exact size."));
+        if (commitNow) {
+          cancelAppearanceSave();
+          const err = persist();
+          onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+        } else {
+          scheduleAppearanceSave();
+        }
+      },
+    });
+    colorRows.push(rowCtrl);
+  }
+  palette.append(
+    button("Reset palette", () => {
+      cancelAppearanceSave();
+      Object.assign(A.palettes[activePalette()], ToolState.palettes[activePalette()]);
+      A.accent = ToolState.defaults.accent;
+      appearance();
+      persist();
+      settings();
+    }),
+  );
+  body.append(palette);
+  body.append(el("h3", "section-label", "Button layout"));
+  switchControl(body, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
+  const presetNames = ["Compact", "Comfortable"];
+  const presetWrap = el("div", "density-row");
+  let presetCustomTag = el("span", "custom-pill", "Custom");
+  const presetGroup = choices(
+    presetWrap,
+    "Density preset",
+    presetNames,
+    presetNames.indexOf(ToolState.densityPreset(A)),
+    (i) => {
+      cancelAppearanceSave();
+      Object.assign(A, ToolState.densityPresets[presetNames[i]]);
+      appearance();
+      persist();
+      for (const [k, ctrl] of Object.entries(sliderCtrls)) ctrl.setValue(A[k]);
+      updateDensityUI();
+    },
+  );
+  presetGroup.group.append(presetCustomTag);
+  body.append(presetWrap);
+  function updateDensityUI() {
+    const currentPreset = ToolState.densityPreset(A);
+    presetGroup.setValue(presetNames.indexOf(currentPreset));
+    presetCustomTag.hidden = currentPreset !== "Custom";
+  }
+  updateDensityUI();
+  body.append(el("p", "hint", "Double-click a slider track or use Reset to restore its default. Number fields accept exact values."));
   const labels = {
     tile: "Button size",
     gap: "Grid gap",
@@ -1089,10 +2392,28 @@ function settings(statusText="") {
     icon: "Icon size",
     font: "Text size",
   };
-  for (const k of Object.keys(labels))
-    slider(body, labels[k] + " (px)", ...ToolState.bounds[k], A[k], (v) =>
-      change(k, v), 1, ToolState.defaults[k], true
+  const sliderCtrls = {};
+  for (const k of Object.keys(labels)) {
+    sliderCtrls[k] = slider(
+      body,
+      labels[k] + " (px)",
+      ToolState.bounds[k][0],
+      ToolState.bounds[k][1],
+      A[k],
+      (v) => change(k, v, true),
+      1,
+      ToolState.defaults[k],
+      true,
+      {
+        hardMin: ToolState.hardBounds[k][0],
+        hardMax: ToolState.hardBounds[k][1],
+        unit: "px",
+        onPreview: (v) => change(k, v, false),
+        onCommit: () => flushAppearanceSave(),
+        onCancel: () => cancelAppearanceSave(),
+      },
     );
+  }
   choices(
     body,
     "Typeface",
@@ -1100,17 +2421,45 @@ function settings(statusText="") {
     ["System", "Arial", "Mono"].indexOf(A.family),
     (i) => change("family", ["System", "Arial", "Mono"][i]),
   );
-  checkbox(body, "Interface motion", A.motion, (v) => change("motion", v));
+  switchControl(body, "Interface motion", A.motion, (v) => change("motion", v));
   const bar = el("div", "actions-bar");
-  bar.append(
-    button("Reset appearance", () => {
-      Object.assign(A, ToolState.defaults,{palettes:{Dark:{...ToolState.palettes.Dark},Light:{...ToolState.palettes.Light}}});
-      appearance();render();
-      persist();
-      settings();
-    }),
-    button("Diagnostics", () => diagnostics(false)),
-  );
+  const hasSavedDefault = ToolState.hasUserDefault();
+  if (hasSavedDefault) {
+    bar.append(
+      button("Reset to my default", () => {
+        cancelAppearanceSave();
+        ToolState.resetAppearance("default");
+        appearance();
+        render();
+        persist();
+        settings("Restored saved default appearance.");
+      }),
+      button("Factory defaults", () => {
+        cancelAppearanceSave();
+        ToolState.resetAppearance("factory");
+        appearance();
+        render();
+        persist();
+        settings("Restored factory appearance.");
+      }),
+      button("Clear saved default", () => {
+        ToolState.clearUserDefault();
+        settings("Cleared saved default profile.");
+      }),
+    );
+  } else {
+    bar.append(
+      button("Reset appearance", () => {
+        cancelAppearanceSave();
+        ToolState.resetAppearance("factory");
+        appearance();
+        render();
+        persist();
+        settings();
+      }),
+    );
+  }
+  bar.append(button("Diagnostics", () => diagnostics(false)));
   body.append(
     bar,
     el("h3", "section-label", "About"),
@@ -1120,13 +2469,31 @@ function settings(statusText="") {
 }
 function layout(focusId, focusAction) {
   const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Customize layout" ? $("sheetBody").scrollTop : 0;
-  refreshPreferences=()=>layout();
+  refreshPreferences = () => layout();
   const body = openSheet("Customize layout");
   tabs("Layout");
+  const topBar = el("div", "actions-bar layout-bar");
+  topBar.append(
+    button("Reset layout", () => {
+      ToolState.resetLayout("default");
+      persist();
+      render();
+      layout();
+    }),
+  );
+  if (ToolState.hasUserDefault()) {
+    topBar.append(
+      button("Factory layout", () => {
+        ToolState.resetLayout("factory");
+        persist();
+        render();
+        layout();
+      }),
+    );
+  }
   let dragged = null;
   function move(id, target) {
-    if (id === target || byId.get(id).category !== byId.get(target).category)
-      return;
+    if (id === target || byId.get(id).category !== byId.get(target).category) return;
     const pos = S.order.indexOf(target);
     S.order.splice(S.order.indexOf(id), 1);
     S.order.splice(pos, 0, id);
@@ -1135,6 +2502,7 @@ function layout(focusId, focusAction) {
     layout(id, focusAction);
   }
   const frag = document.createDocumentFragment();
+  frag.append(topBar);
   for (const category of categories) {
     const group = ordered().filter((t) => t.category === category);
     frag.append(el("h3", "section-label", category));
@@ -1165,8 +2533,10 @@ function layout(focusId, focusAction) {
       identity.title = t.title;
       identity.setAttribute("role", "img");
       identity.setAttribute("aria-label", t.title);
-      identity.append(slotIcon(t.id,t.icon));
-      const name=el("span","tool-identity"); name.append(identity,el("span","",t.title)); row.append(name, buttons);
+      identity.append(slotIcon(t.id, t.icon));
+      const name = el("span", "tool-identity");
+      name.append(identity, el("span", "tool-title-text", t.title));
+      row.append(name, buttons);
       function control(action, glyph, fn, on, disabled = false) {
         const b = glyphButton(glyph, action + " · " + t.title, fn);
         b.dataset.action = action;
@@ -1180,7 +2550,7 @@ function layout(focusId, focusAction) {
         ["Hide", "eye-off", "hidden"],
         ["Large square", "layout-grid", "wide"],
       ]) {
-        if(key==="wide" && (t.id==="align" || t.id==="anchor"))continue;
+        if (key === "wide" && (t.id === "align" || t.id === "anchor")) continue;
         control(
           action,
           glyph,
@@ -1231,7 +2601,9 @@ function diagnostics(error) {
   const body = openSheet(error ? "Command details" : "Diagnostics");
   if (error) body.append(el("p", "hint", statusMessage));
   const report =
-    "AE Tools " + PRODUCT_VERSION + "\n" +
+    "AE Tools " +
+    PRODUCT_VERSION +
+    "\n" +
     host +
     "\n" +
     (ToolState.error ? "Settings: " + ToolState.error + "\n" : "") +
@@ -1248,30 +2620,19 @@ function diagnostics(error) {
     button("Copy report", () => {
       field.focus();
       field.select();
-      ack.textContent = document.execCommand("copy")
-        ? "Copied."
-        : "Select and copy the report.";
+      ack.textContent = document.execCommand("copy") ? "Copied." : "Select and copy the report.";
     }),
     button("Save TXT", () => {
       try {
         const fs = window.cep?.fs;
         if (fs) {
-          const file = fs.showSaveDialogEx(
-            "Save diagnostic report",
-            "",
-            "txt".split(","),
-            "AE-Tools-diagnostics.txt",
-          );
+          const file = fs.showSaveDialogEx("Save diagnostic report", "", "txt".split(","), "AE-Tools-diagnostics.txt");
           if (file.err || !file.data) return;
           const written = fs.writeFile(file.data, report);
-          ack.textContent = written.err
-            ? "Save failed (" + written.err + ")."
-            : "Saved.";
+          ack.textContent = written.err ? "Save failed (" + written.err + ")." : "Saved.";
         } else {
           const a = el("a");
-          const url = URL.createObjectURL(
-            new Blob([report], { type: "text/plain" }),
-          );
+          const url = URL.createObjectURL(new Blob([report], { type: "text/plain" }));
           a.href = url;
           a.download = "AE-Tools-diagnostics.txt";
           a.click();
@@ -1289,24 +2650,52 @@ dom.favorites.onclick = () => {
   favoritesOnly = !favoritesOnly;
   render();
 };
-dom.settings.onclick = () => A.detachedSettings ? SettingsWindow.open("settings") : settings();
+dom.settings.onclick = () => (A.detachedSettings ? SettingsWindow.open("settings") : settings());
 dom.layout.onclick = () => layout();
 dom.close.append(icon("x"));
 dom.close.onclick = closeSheet;
 dom.search.oninput = render;
+dom.search.onkeydown = (e) => {
+  if (!dom.sheet.hidden) return;
+  if (e.key === "ArrowDown") {
+    const first = dom.groups.querySelector("button:not(:disabled), input:not(:disabled)");
+    if (first) {
+      e.preventDefault();
+      first.focus();
+    }
+  } else if (e.key === "Enter" && dom.search.value.trim()) {
+    const firstRun = dom.groups.querySelector(".run:not(:disabled)");
+    if (firstRun) {
+      e.preventDefault();
+      firstRun.click();
+    } else {
+      const firstControl = dom.groups.querySelector("button:not(:disabled)");
+      if (firstControl) {
+        e.preventDefault();
+        firstControl.focus();
+      }
+    }
+  }
+};
 dom.report.onclick = () => diagnostics(false);
-document.addEventListener("contextmenu",e=>{
-  const slot=e.target.closest("[data-icon-slot]")?.dataset.iconSlot;
-  if(slot && DockIcons.targets.has(slot) && dom.sheet.hidden){
+document.addEventListener("contextmenu", (e) => {
+  const slot = e.target.closest("[data-icon-slot]")?.dataset.iconSlot;
+  if (slot && DockIcons.targets.has(slot) && dom.sheet.hidden) {
     e.preventDefault();
-    if(A.detachedSettings)SettingsWindow.open("icons/"+slot);
+    if (A.detachedSettings) SettingsWindow.open("icons/" + slot);
     else iconEditor(slot);
   }
 });
-const searchIcon=icon("search");searchIcon.dataset.icon="search";
+const searchIcon = icon("search");
+searchIcon.dataset.icon = "search";
 document.querySelector("[data-icon=search]").replaceWith(searchIcon);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (activeOverlay) {
+      e.preventDefault();
+      closeOverlays(true);
+      return;
+    }
     if (!dom.sheet.hidden) closeSheet();
     else if (dom.search.value) {
       dom.search.value = "";
@@ -1324,10 +2713,10 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     dom.search.focus();
   }
-  if (e.key === "Tab" && !dom.sheet.hidden) {
+  if (e.key === "Tab" && !dom.sheet.hidden && !activeOverlay) {
     const controls = [
       ...dom.sheet.querySelectorAll(
-        "button:not(:disabled),input:not(:disabled):not([hidden]),select:not(:disabled),textarea:not(:disabled),summary",
+        'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled):not([hidden]),select:not(:disabled),textarea:not(:disabled),summary',
       ),
     ].filter((n) => n.offsetParent !== null);
     if (!controls.length) return;
@@ -1343,94 +2732,133 @@ document.addEventListener("keydown", (e) => {
   }
 });
 lightScheme.addEventListener("change", appearance);
-let boardObserver = null, contextTimer = 0;
-if(!SettingsWindow.child){
-  boardObserver=new ResizeObserver(scheduleFitBoard);
+let boardObserver = null,
+  contextTimer = 0;
+if (!SettingsWindow.child) {
+  boardObserver = new ResizeObserver(scheduleFitBoard);
   boardObserver.observe(dom.workspace);
 }
 appearance();
 render();
 if (SettingsWindow.child) {
-  document.title="AE Tools Settings";
+  document.title = "AE Tools Settings";
   document.body.classList.add("settings-window");
-  openSheet("Settings").append(el("p","sub","Connecting to the dock…"));
+  openSheet("Settings").append(el("p", "sub", "Connecting to the dock…"));
 }
-SettingsWindow.init((rebuild=true)=>{$("settingsError")?.remove();appearance();if(rebuild)render();},view=>{
-  $("settingsError")?.remove();
-  if(view.startsWith("icons/") && DockIcons.targets.has(view.slice(6)))iconEditor(view.slice(6));
-  else if(view==="layout")layout();
-  else if(view==="refresh")refreshPreferences();
-  else settings();
-},msg=>{
-  setStatus(msg,"error");
-  if (SettingsWindow.child) {
-    let status=$("settingsError");
-    if (!status) { status=el("p","hint"); status.id="settingsError"; status.setAttribute("role","alert"); dom.sheet.prepend(status); }
-    status.textContent=msg;
-  }
-});
-let contextPending=false, contextSignature="", contextError="";
-function logContextFailure(command,error){
-  const text=command+" "+error.message;
-  if(text!==contextError){addLog(command,[],error.message);contextError=text;}
-}
-async function refreshDockContext(){
-  if(contextPending || busy || document.hidden || SettingsWindow.child || !AEBridge.available)return;
-  contextPending=true;
-  try {
-    const [width,height,fps]=await AEBridge.run("compositionInfo");
-    const info=dom.compositionInfo,rate=Number(fps);
-    if(Number(width)>0 && Number(height)>0 && rate>0){
-      info.textContent=width+" × "+height+" · "+Number(rate.toFixed(3))+" fps";
-    } else {info.textContent="No active composition";}
-    info.title="";
-  } catch(e){
-    dom.compositionInfo.title=e.message;
-    logContextFailure("compositionInfo",e);
-  }
-  try {
-    const rows=await AEBridge.run("savedButtonList");
-    if(rows.length%5)throw Error("Incomplete saved button list.");
-    const signature=JSON.stringify(rows);
-    if(signature!==contextSignature){
-      const saved=[];
-      for(let i=0;i<rows.length;i+=5){
-        const [item,kind,stamp,nonce,title]=rows.slice(i,i+5),id="saved."+stamp+"."+nonce+"."+item;
-        saved.push({id,title,category:"Saved buttons",help:"Insert "+title,icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[Number(item),Number(stamp),Number(nonce)]});
+SettingsWindow.init(
+  (rebuild = true) => {
+    $("settingsError")?.remove();
+    appearance();
+    if (rebuild) render();
+  },
+  (view) => {
+    $("settingsError")?.remove();
+    if (view.startsWith("icons/") && DockIcons.targets.has(view.slice(6))) iconEditor(view.slice(6));
+    else if (view === "layout") layout();
+    else if (view === "refresh") refreshPreferences();
+    else settings();
+  },
+  (msg) => {
+    setStatus(msg, "error");
+    if (SettingsWindow.child) {
+      let status = $("settingsError");
+      if (!status) {
+        status = el("p", "hint");
+        status.id = "settingsError";
+        status.setAttribute("role", "alert");
+        dom.sheet.prepend(status);
       }
-      contextSignature=signature;DockIcons.setSaved(saved);render();SettingsWindow.sync();
-      if(!dom.sheet.hidden && dom.sheetTitle.textContent==="Button icons")iconEditor();
+      status.textContent = msg;
     }
-  } catch(e){logContextFailure("savedButtonList",e);}
-  finally {contextPending=false;}
+  },
+);
+let contextPending = false,
+  contextSignature = "",
+  contextError = "";
+function logContextFailure(command, error) {
+  const text = command + " " + error.message;
+  if (text !== contextError) {
+    addLog(command, [], error.message);
+    contextError = text;
+  }
 }
-if(!SettingsWindow.child && AEBridge.available){
+async function refreshDockContext() {
+  if (contextPending || busy || document.hidden || SettingsWindow.child || !AEBridge.available) return;
+  contextPending = true;
+  try {
+    const [width, height, fps] = await AEBridge.run("compositionInfo");
+    const info = dom.compositionInfo,
+      rate = Number(fps);
+    if (Number(width) > 0 && Number(height) > 0 && rate > 0) {
+      info.textContent = width + " × " + height + " · " + Number(rate.toFixed(3)) + " fps";
+    } else {
+      info.textContent = "No active composition";
+    }
+    info.title = "";
+  } catch (e) {
+    dom.compositionInfo.title = e.message;
+    logContextFailure("compositionInfo", e);
+  }
+  try {
+    const rows = await AEBridge.run("savedButtonList");
+    if (rows.length % 5) throw Error("Incomplete saved button list.");
+    const signature = JSON.stringify(rows);
+    if (signature !== contextSignature) {
+      const saved = [];
+      for (let i = 0; i < rows.length; i += 5) {
+        const [item, kind, stamp, nonce, title] = rows.slice(i, i + 5),
+          id = "saved." + stamp + "." + nonce + "." + item;
+        saved.push({
+          id,
+          title,
+          category: "Saved buttons",
+          help: "Insert " + title,
+          icon: kind === "effects" ? "sliders-horizontal" : "layers-2",
+          saved: [Number(item), Number(stamp), Number(nonce)],
+        });
+      }
+      contextSignature = signature;
+      DockIcons.setSaved(saved);
+      render();
+      SettingsWindow.sync();
+      if (!dom.sheet.hidden && dom.sheetTitle.textContent === "Button icons") iconEditor();
+    }
+  } catch (e) {
+    logContextFailure("savedButtonList", e);
+  } finally {
+    contextPending = false;
+  }
+}
+if (!SettingsWindow.child && AEBridge.available) {
   refreshDockContext();
-  contextTimer=setInterval(refreshDockContext,1800);
-  window.addEventListener("focus",refreshDockContext);
-  document.addEventListener("visibilitychange",refreshDockContext);
+  contextTimer = setInterval(refreshDockContext, 1800);
+  window.addEventListener("focus", refreshDockContext);
+  document.addEventListener("visibilitychange", refreshDockContext);
 }
-window.addEventListener("pagehide",()=>{
-  clearMotionWatch();
-  cancelFitBoard();
-  if(contextTimer){clearInterval(contextTimer);contextTimer=0;}
-  boardObserver?.disconnect();
-  lightScheme.removeEventListener("change",appearance);
-  window.removeEventListener("focus",refreshDockContext);
-  document.removeEventListener("visibilitychange",refreshDockContext);
-},{once:true});
-if (SettingsWindow.child) { /* Preferences never require a host command. */ }
-else if (!AEBridge.available) setStatus("Browser preview · After Effects offline");
+window.addEventListener(
+  "pagehide",
+  () => {
+    flushAppearanceSave();
+    clearMotionWatch();
+    cancelFitBoard();
+    if (contextTimer) {
+      clearInterval(contextTimer);
+      contextTimer = 0;
+    }
+    boardObserver?.disconnect();
+    lightScheme.removeEventListener("change", appearance);
+    window.removeEventListener("focus", refreshDockContext);
+    document.removeEventListener("visibilitychange", refreshDockContext);
+  },
+  { once: true },
+);
+if (SettingsWindow.child) {
+  /* Preferences never require a host command. */
+} else if (!AEBridge.available) setStatus("Browser preview · After Effects offline");
 else
   AEBridge.run("ping")
     .then((fields) => {
-      host =
-        "After Effects " +
-        fields[1] +
-        " · build " +
-        fields[2] +
-        " · " +
-        fields[3];
+      host = "After Effects " + fields[1] + " · build " + fields[2] + " · " + fields[3];
       setStatus(ToolState.error || "", ToolState.error ? "error" : "online");
     })
     .catch((e) => {

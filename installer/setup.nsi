@@ -1,8 +1,11 @@
 Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
-Name "AE Tools 2.9"
-OutFile "..\build\AE-Tools-2.9-Setup.exe"
+!ifndef VERSION
+  !define VERSION "2.9.1"
+!endif
+Name "AE Tools ${VERSION}"
+OutFile "..\build\AE-Tools-${VERSION}-Setup.exe"
 RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma

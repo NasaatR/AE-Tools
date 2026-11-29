@@ -1,6 +1,27 @@
-# AE Tools · 2.9
+# AE Tools · 2.9.1
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.1 UX, controls & timeline upgrades (Wave 1)
+
+Built on `58e7de37d2d22d1209258b36933ff5d4c21c6673` (v2.8 remains immutable on GitHub Releases).
+
+- **Control semantics & theme-matched overlays:**
+  - Replaced instant checkboxes and binary On/Off choice groups (`detachedSettings`, `autoFit`, `motion`, `Favorite`, `autoFader.motion`) with accessible `role="switch"` controls.
+  - Upgraded 2–5 option choice groups (including `Transition Shifter` Shift target / Stagger target / Layer order) to `role="radiogroup"` / `role="radio"` with full WAI-ARIA APG arrow/Home/End keyboard navigation and hover-safe `--accent` border specificity.
+  - Replaced native `<select>` and oversized >5-item button grids (`sourceComp.label` 18 items, `transitionShifter.alignTarget` 6 items) with a body-mounted, pure `R=G=B` themed custom `listbox` with flip/shift collision positioning and typeahead.
+  - Replaced native `<input type="color">` with compact `hex + clickable swatch + per-color reset` rows and a Chromium-99-safe (`no oklch`) HSV Popover Color Picker (`Escape` returns focus to swatch).
+  - Fixed `#sheet` open transition opacity bleed-through, search placeholder truncation at 210 px, and `.pref-nav` wrapping at 320–480 px.
+- **Sliders, extended numeric inputs & portable defaults:**
+  - Added per-slider accessible Reset buttons (`rotate-ccw`), explicit unit suffixes (`px`, `fr`, `s`, `%`), `Extended` indicator when typing past everyday rail bounds (`ToolState.hardBounds` + extended catalog limits), live Density preset state (`Compact` / `Comfortable` / `Custom`), and double-click `pointerup`/debounce race guards preserving numeric input double-click selection.
+  - Enhanced **Copy settings** / **Import settings** with `.json` file load/export, live validation diff preview, **Save as default** / `"Also save as my default reset profile"` promotion (`Reset to my default` vs `Factory defaults`), and **Reset layout** in `Customize layout`.
+- **New Timeline tools & keyboard shortcuts:**
+  - `freezeLastFrame`: samples the last visible frame (`outPoint - frameDuration`), avoids the empty terminal keyframe, sets `HOLD` keyframe interpolation, and extends to `Composition end`, `Work area end`, or `Keep out point` with full rollback.
+  - `reverseKeys`: reverses values, swapped temporal ease, swapped interpolation, roving/labels, and inverted spatial tangents across selected properties (honoring ≥2 `selectedKeys`) or all keyed properties via shared `scanLayerProperties()`.
+  - Dock search supports `Enter` (run first matching tool) and `ArrowDown` (focus grid); Icon Editor links directly to **Tool options…** for parameterized tools.
+  - Updated `.github/workflows/check.yml` to Node 24-native `v7` GitHub Actions.
+- **Validation:** 95 automated unit/contract/host/window tests passed (`npm test`) including strict Acorn ES3 AST check, and the Playwright Chromium UI suite passed (`npm run test:ui`) across 210–925 px. Real Windows/AE 27 installation, ZXP/EXE packaging/signing, and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `fe2e5ec3593e8decfe0dc9f3d28d5752041bb2f9cc48f27caa62a3381ff46b87`
 
 ## 2.9.0 hardening and workflow updates (Antigravity)
 
