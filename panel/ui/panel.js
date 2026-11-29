@@ -1,5 +1,24 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const dom = {
+  groups: $("groups"),
+  search: $("search"),
+  favorites: $("favorites"),
+  layout: $("layout"),
+  settings: $("settings"),
+  report: $("report"),
+  status: $("status"),
+  dot: $("dot"),
+  compositionInfo: $("compositionInfo"),
+  sheet: $("sheet"),
+  sheetTitle: $("sheetTitle"),
+  sheetBody: $("sheetBody"),
+  close: $("close"),
+  workspace: $("workspace"),
+};
+const landmarks = [...document.querySelectorAll("body>header,body>main,body>footer")];
+const lightScheme = matchMedia("(prefers-color-scheme:light)");
+const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
@@ -10,7 +29,9 @@ let favoritesOnly = false,
   returnTo = null,
   statusMessage = "",
   host = "Browser preview",
-  logs = [];
+  logs = [],
+  motionWatchTimer = 0,
+  toolbarSignature = "";
 const categories = [
   ...new Set([
     "Layers",
@@ -49,7 +70,7 @@ function slotIcon(id,name){
 // Preserve glass shading. Imported silhouettes take the exact ink even if their source is black.
 function tintFilter(hex,solid){
   const id=(solid?"ae-ink-":"ae-tint-")+hex.slice(1);
-  if(!document.getElementById(id)){
+  if(!tintFilters.has(id)){
     const filter=document.createElementNS(svgNamespace,"filter"),matrix=document.createElementNS(svgNamespace,"feColorMatrix");
     filter.id=id;filter.setAttribute("color-interpolation-filters","sRGB");
     const rows=[1,3,5].map(i=>{
@@ -58,6 +79,7 @@ function tintFilter(hex,solid){
       return [.2126*channel,.7152*channel,.0722*channel,0,0].join(" ");
     });
     matrix.setAttribute("values",rows.join(" ")+" 0 0 0 1 0");filter.append(matrix);sprite.append(filter);
+    tintFilters.add(id);
   }
   return "url(#"+id+")";
 }
@@ -86,11 +108,11 @@ function button(label, fn, cls = "capsule") {
 }
 function setStatus(msg, kind) {
   statusMessage = msg;
-  const node = $("status");
+  const node = dom.status;
   node.textContent = msg;
   node.title = msg;
   node.classList.toggle("is-error", kind === "error");
-  $("dot").className = kind || "";
+  dom.dot.className = kind || "";
 }
 function persist() {
   const err = SettingsWindow.save();
@@ -103,10 +125,10 @@ function toggle(list, id) {
   else list.splice(i, 1);
 }
 function activePalette() {
-  return A.theme==="Light" || (A.theme==="System" && matchMedia("(prefers-color-scheme:light)").matches) ? "Light" : "Dark";
+  return A.theme==="Light" || (A.theme==="System" && lightScheme.matches) ? "Light" : "Dark";
 }
 function appearance() {
-  if(!SettingsWindow.child)requestAnimationFrame(fitBoard);
+  if(!SettingsWindow.child)scheduleFitBoard();
   const root = document.documentElement.style;
   Object.keys(ToolState.bounds).forEach((k) =>
     root.setProperty("--" + k, A[k] + "px"),
@@ -125,12 +147,7 @@ function appearance() {
         ? "Consolas,monospace"
         : "Arial,sans-serif",
   );
-  document.body.classList.toggle(
-    "light",
-    A.theme === "Light" ||
-      (A.theme === "System" &&
-        matchMedia("(prefers-color-scheme:light)").matches),
-  );
+  document.body.classList.toggle("light", theme === "Light");
 }
 function remember(id, p, v) {
   (S.params[id] ||= {})[p.key] = v;
@@ -219,34 +236,52 @@ function directionStrip() {
 function render() {
   document.body.dataset.iconStyle=A.iconStyle;
   if(SettingsWindow.child)return;
-  for(const [id,glyph] of [["favorites","star"],["layout","layout-grid"],["settings","settings-2"],["report","list-filter"]]){
-    const button=$(id),slot="bar."+id;button.dataset.iconSlot=slot;slotColors(button,slot);
-    if(id==="report" && !S.iconOverrides[slot])button.textContent="Details";
-    else button.replaceChildren(slotIcon(slot,glyph));
-    if(id==="report")button.setAttribute("aria-label","Details");
+  const barSlots=[["favorites","star"],["layout","layout-grid"],["settings","settings-2"],["report","list-filter"]];
+  const nextToolbarSig=A.iconStyle+"|"+barSlots.map(([id])=>{
+    const slot="bar."+id, c=S.buttonColors[slot];
+    return (S.iconOverrides[slot] || "")+":"+(c?.ink || "")+":"+(c?.fill || "");
+  }).join("|");
+  if(nextToolbarSig!==toolbarSignature){
+    toolbarSignature=nextToolbarSig;
+    for(const [id,glyph] of barSlots){
+      const btn=dom[id],slot="bar."+id;btn.dataset.iconSlot=slot;slotColors(btn,slot);
+      if(id==="report" && !S.iconOverrides[slot])btn.textContent="Details";
+      else btn.replaceChildren(slotIcon(slot,glyph));
+      if(id==="report")btn.setAttribute("aria-label","Details");
+    }
   }
-  const target = $("groups");
-  target.replaceChildren();
-  const q = $("search").value.trim().toLowerCase();
-  const tools = ordered().concat(DockIcons.saved).filter(
-    (t) =>
-      !S.hidden.includes(t.id) &&
-      (!favoritesOnly || S.favorites.includes(t.id)) &&
-      (!q ||
-        (buttonTitle(t) + " " + t.category + " " + t.help).toLowerCase().includes(q)),
-  );
+  const target = dom.groups;
+  const q = dom.search.value.trim().toLowerCase();
+  const hiddenSet = new Set(S.hidden);
+  const favSet = favoritesOnly ? new Set(S.favorites) : null;
+  const byCategory = new Map();
+  let total = 0;
+  for (const t of ordered().concat(DockIcons.saved)) {
+    if (hiddenSet.has(t.id)) continue;
+    if (favSet && !favSet.has(t.id)) continue;
+    if (q && !(buttonTitle(t) + " " + t.category + " " + t.help).toLowerCase().includes(q)) continue;
+    let group = byCategory.get(t.category);
+    if (!group) { group = []; byCategory.set(t.category, group); }
+    group.push(t);
+    total++;
+  }
+  const frag = document.createDocumentFragment();
   for (const cat of categories) {
-    const group = tools.filter((t) => t.category === cat);
-    if (!group.length) continue;
+    const group = byCategory.get(cat);
+    if (!group) continue;
     const section = el("section", "group"),
       grid = el("div", "grid");
     section.append(el("h2", "", cat), grid);
-    group.forEach((t) => grid.append(card(t)));
-    if (group.some(t=>["textMoveIn","textMoveOut","textMoveBoth"].includes(t.id))) grid.append(directionStrip());
-    target.append(section);
+    let hasTextMove = false;
+    for (const t of group) {
+      grid.append(card(t));
+      if (!hasTextMove && (t.id==="textMoveIn" || t.id==="textMoveOut" || t.id==="textMoveBoth")) hasTextMove = true;
+    }
+    if (hasTextMove) grid.append(directionStrip());
+    frag.append(section);
   }
-  if (!tools.length)
-    target.append(
+  if (!total)
+    frag.append(
       el(
         "p",
         "empty",
@@ -257,7 +292,8 @@ function render() {
             : "Show tools in Customize layout.",
       ),
     );
-  $("favorites").setAttribute("aria-pressed", favoritesOnly);
+  target.replaceChildren(frag);
+  dom.favorites.setAttribute("aria-pressed", favoritesOnly);
   fitBoard();
 }
 function setCommandBusy(value) {
@@ -312,27 +348,33 @@ function addLog(id, args, msg) {
   );
   logs = logs.slice(-12);
 }
+function clearMotionWatch() {
+  if (motionWatchTimer) {
+    clearTimeout(motionWatchTimer);
+    motionWatchTimer = 0;
+  }
+}
 function openSheet(title) {
-  if ($("sheet").hidden) returnTo = document.activeElement;
+  clearMotionWatch();
+  if (dom.sheet.hidden) returnTo = document.activeElement;
   $("prefNav")?.remove();
-  $("sheetTitle").textContent = title;
-  $("sheetBody").replaceChildren();
-  $("sheet").hidden = false;
-  if (document.activeElement!==$("close")) $("close").focus({preventScroll:true});
-  for(const n of document.querySelectorAll("body>header,body>main,body>footer")){
+  dom.sheetTitle.textContent = title;
+  dom.sheetBody.replaceChildren();
+  dom.sheet.hidden = false;
+  if (document.activeElement!==dom.close) dom.close.focus({preventScroll:true});
+  for(const n of landmarks){
     n.inert=true;n.setAttribute("aria-hidden","true");
   }
-  return $("sheetBody");
+  return dom.sheetBody;
 }
 function closeSheet() {
+  clearMotionWatch();
   if (SettingsWindow.child) { SettingsWindow.close(); return; }
-  if ($("sheet").hidden) return;
-  $("sheet").hidden = true;
-  for (const n of document.querySelectorAll(
-    "body>header,body>main,body>footer",
-  )) { n.inert=false;n.removeAttribute("aria-hidden"); }
+  if (dom.sheet.hidden) return;
+  dom.sheet.hidden = true;
+  for (const n of landmarks) { n.inert=false;n.removeAttribute("aria-hidden"); }
   if (returnTo?.isConnected) returnTo.focus({preventScroll:true});
-  else $("search").focus();
+  else dom.search.focus();
 }
 function choices(parent, label, items, value, onChange) {
   const wrap = el("div", "control");
@@ -373,7 +415,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     r.setAttribute("aria-valuetext",String(current/scale));
   }
   function commit(v) {
-    if (!Number.isInteger(v) || v<min || v>max) return;
+    if (!Number.isInteger(v) || v<min || v>max || v===current) return;
     current=v; draw(); change(v);
   }
   r.oninput=()=>{const v=r.valueAsNumber;commit(split?baseline+Math.round(v*(v<0?baseline-min:max-baseline)/half):v);};
@@ -405,7 +447,13 @@ async function motionEditor(family=0, phase=2) {
   const reload=()=>motionEditor(family,phase);
   header.append(status,button("Refresh selection",reload));view.append(header);body.append(view);
   let snapshot, selectionKey, dirty=false, stale=false;
-  const visible=()=>!SettingsWindow.closing && view.isConnected && !$("sheet").hidden;
+  const visible=()=>!SettingsWindow.closing && view.isConnected && !dom.sheet.hidden;
+  function scheduleWatch() {
+    clearMotionWatch();
+    if (visible() && AEBridge.available && !stale) {
+      motionWatchTimer = setTimeout(watch, 1200);
+    }
+  }
   const issue=el("div","manager-issue");
   view.append(issue);
   function showError(id,args,error) {
@@ -439,7 +487,7 @@ async function motionEditor(family=0, phase=2) {
         selectionKey=current;
       }catch(e){ /* Manual refresh remains available if the host is busy. */ }
     }
-    if(visible() && !stale)setTimeout(watch,1200);
+    if(visible() && !stale)scheduleWatch();
   }
   try {
     snapshot=await AEBridge.run("inspectAnimations");
@@ -449,11 +497,11 @@ async function motionEditor(family=0, phase=2) {
     status.classList.add("is-error");
     showError("inspectAnimations",[],e);
     try { [selectionKey]=await AEBridge.run("animationSelection"); } catch(unavailable) {}
-    if(visible())setTimeout(watch,1200);
+    if(visible())scheduleWatch();
     return;
   }
   selectionKey=snapshot[snapshot.length-1].split(":").slice(0,2).join(":");
-  setTimeout(watch,1200);
+  scheduleWatch();
   if (!visible()) return;
   const [count,textCount,fadeCount,revealCount,fadeData,ins,outs,entry,exit,revealData,scope]=snapshot;
   status.textContent=count+" selected · "+textCount+" text";
@@ -657,12 +705,15 @@ function guide() {
     ["Edit, remove and reapply","Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
     ["Share your settings","Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings to restore a copied profile. Double-click any preference slider to restore its factory value."],
     ...CATALOG.map(t=>[t.title,t.help])
-  ];
-  function draw(){list.replaceChildren();const q=search.value.trim().toLowerCase();
-    for(const [title,help] of guides.filter(([title,help])=>(title+" "+help).toLowerCase().includes(q))){
-      const row=el("section","guide-item");row.append(el("h3","",title),el("p","",help));list.append(row);
+  ].map(([title,help])=>[title,help,(title+" "+help).toLowerCase()]);
+  function draw(){
+    const q=search.value.trim().toLowerCase(), frag=document.createDocumentFragment();
+    for(const [title,help,haystack] of guides){
+      if(q && !haystack.includes(q))continue;
+      const row=el("section","guide-item");row.append(el("h3","",title),el("p","",help));frag.append(row);
     }
-    if(!list.childElementCount)list.append(el("p","hint","No matching tools or workflows."));
+    if(!frag.childElementCount)frag.append(el("p","hint","No matching tools or workflows."));
+    list.replaceChildren(frag);
   }
   search.oninput=draw;draw();
 }
@@ -764,6 +815,7 @@ function iconEditor(slot=selectedIcon){
     }
     function changeColor(value){
       const entry=S.buttonColors[selectedIcon] || {};
+      if((value || undefined)===entry[key])return;
       if(value)entry[key]=value;else delete entry[key];
       if(Object.keys(entry).length)S.buttonColors[selectedIcon]=entry;else delete S.buttonColors[selectedIcon];
       update(label+" updated.");
@@ -789,22 +841,23 @@ function iconEditor(slot=selectedIcon){
   });
   page.append(status,more);
   const pretty=id=>id.replace(/-/g," ").replace(/^./,s=>s.toUpperCase());
+  const glyphItems=DockIcons.glyphs.map(glyph=>{const label=pretty(glyph);return [glyph,label,label.toLowerCase()];});
+  const artItems=Array.from(DockIcons.art,([id,label])=>[id,label,label.toLowerCase()]);
   function option(value,label,visual){
     const b=button("",()=>setIcon(value),"art-option");
     b.title=label;b.setAttribute("aria-label","Use "+label);b.dataset.art=value;b.append(visual);
     return b;
   }
   function drawLibrary(){
-    gallery.replaceChildren();
-    const q=search.value.trim().toLowerCase();
-    for(const glyph of DockIcons.glyphs){
-      const label=pretty(glyph);
-      if(label.toLowerCase().includes(q))gallery.append(option("glyph:"+glyph,label,icon(glyph)));
+    const q=search.value.trim().toLowerCase(), frag=document.createDocumentFragment();
+    for(const [glyph,label,lower] of glyphItems){
+      if(!q || lower.includes(q))frag.append(option("glyph:"+glyph,label,icon(glyph)));
     }
-    for(const [id,label] of DockIcons.art){
-      if(label.toLowerCase().includes(q))gallery.append(option(id,label,DockIcons.picture("icons/glass/"+id+".webp")));
+    for(const [id,label,lower] of artItems){
+      if(!q || lower.includes(q))frag.append(option(id,label,DockIcons.picture("icons/glass/"+id+".webp")));
     }
-    if(!gallery.childElementCount)gallery.append(el("p","hint","No matching icons."));
+    if(!frag.childElementCount)frag.append(el("p","hint","No matching icons."));
+    gallery.replaceChildren(frag);
     markOptions();
   }
   function suggestions(){
@@ -884,14 +937,16 @@ function toolSettings() {
   refreshPreferences=toolSettings;
   const body=openSheet("Settings");
   tabs("Tool options");
+  const frag=document.createDocumentFragment();
   for (const category of categories) {
     const list=el("div","options-list");
     for (const t of ordered().filter(tool=>tool.category===category && tool.id!=="textMotion")) {
       const item=button("",()=>options(t)); item.setAttribute("aria-label","Options for "+t.title);
       item.append(slotIcon(t.id,t.icon),el("span","",t.title)); list.append(item);
     }
-    body.append(el("h3","section-label",category),list);
+    frag.append(el("h3","section-label",category),list);
   }
+  body.append(frag);
 }
 function parameterControls(body,t) {
   for (const p of t.params || []) {
@@ -996,7 +1051,7 @@ function settings(statusText="") {
     swatch.type="color"; hex.type="text"; hex.maxLength=7; hex.spellcheck=false;
     swatch.setAttribute("aria-label",label+" color"); hex.setAttribute("aria-label",label+" hex");
     hex.value=swatch.value=colors()[key];
-    function commit(v) { colors()[key]=v.toLowerCase(); appearance(); persist(); }
+    function commit(v) { const next=v.toLowerCase(); if(colors()[key]===next)return; colors()[key]=next; appearance(); persist(); }
     function normalizeHex(raw) {
       const bare=raw.trim().replace(/^#/,"");
       if(/^[0-9a-f]{6}$/i.test(bare))return "#"+bare.toLowerCase();
@@ -1079,9 +1134,10 @@ function layout(focusId, focusAction) {
     render();
     layout(id, focusAction);
   }
+  const frag = document.createDocumentFragment();
   for (const category of categories) {
     const group = ordered().filter((t) => t.category === category);
-    body.append(el("h3", "section-label", category));
+    frag.append(el("h3", "section-label", category));
     group.forEach((t, i) => {
       const row = el("div", "layout-row");
       row.draggable = true;
@@ -1157,10 +1213,11 @@ function layout(focusId, focusAction) {
         undefined,
         i === group.length - 1,
       );
-      body.append(row);
+      frag.append(row);
     });
   }
-  $("sheetBody").scrollTop = scroll;
+  body.append(frag);
+  dom.sheetBody.scrollTop = scroll;
   if (focusId) {
     const all = [...body.querySelectorAll("button")];
     const fallbackAction = focusAction === "Earlier" ? "Later" : focusAction === "Later" ? "Earlier" : focusAction;
@@ -1228,19 +1285,19 @@ function diagnostics(error) {
   );
   body.append(bar, ack);
 }
-$("favorites").onclick = () => {
+dom.favorites.onclick = () => {
   favoritesOnly = !favoritesOnly;
   render();
 };
-$("settings").onclick = () => A.detachedSettings ? SettingsWindow.open("settings") : settings();
-$("layout").onclick = () => layout();
-$("close").append(icon("x"));
-$("close").onclick = closeSheet;
-$("search").oninput = render;
-$("report").onclick = () => diagnostics(false);
+dom.settings.onclick = () => A.detachedSettings ? SettingsWindow.open("settings") : settings();
+dom.layout.onclick = () => layout();
+dom.close.append(icon("x"));
+dom.close.onclick = closeSheet;
+dom.search.oninput = render;
+dom.report.onclick = () => diagnostics(false);
 document.addEventListener("contextmenu",e=>{
   const slot=e.target.closest("[data-icon-slot]")?.dataset.iconSlot;
-  if(slot && DockIcons.targets.has(slot) && $("sheet").hidden){
+  if(slot && DockIcons.targets.has(slot) && dom.sheet.hidden){
     e.preventDefault();
     if(A.detachedSettings)SettingsWindow.open("icons/"+slot);
     else iconEditor(slot);
@@ -1250,26 +1307,26 @@ const searchIcon=icon("search");searchIcon.dataset.icon="search";
 document.querySelector("[data-icon=search]").replaceWith(searchIcon);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (!$("sheet").hidden) closeSheet();
-    else if ($("search").value) {
-      $("search").value = "";
+    if (!dom.sheet.hidden) closeSheet();
+    else if (dom.search.value) {
+      dom.search.value = "";
       render();
     }
   }
   if (
     e.key === "/" &&
-    $("sheet").hidden &&
+    dom.sheet.hidden &&
     !e.ctrlKey &&
     !e.metaKey &&
     !e.altKey &&
     !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
   ) {
     e.preventDefault();
-    $("search").focus();
+    dom.search.focus();
   }
-  if (e.key === "Tab" && !$("sheet").hidden) {
+  if (e.key === "Tab" && !dom.sheet.hidden) {
     const controls = [
-      ...$("sheet").querySelectorAll(
+      ...dom.sheet.querySelectorAll(
         "button:not(:disabled),input:not(:disabled):not([hidden]),select:not(:disabled),textarea:not(:disabled),summary",
       ),
     ].filter((n) => n.offsetParent !== null);
@@ -1285,11 +1342,12 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
-matchMedia("(prefers-color-scheme:light)").addEventListener(
-  "change",
-  appearance,
-);
-if(!SettingsWindow.child)new ResizeObserver(fitBoard).observe($("workspace"));
+lightScheme.addEventListener("change", appearance);
+let boardObserver = null, contextTimer = 0;
+if(!SettingsWindow.child){
+  boardObserver=new ResizeObserver(scheduleFitBoard);
+  boardObserver.observe(dom.workspace);
+}
 appearance();
 render();
 if (SettingsWindow.child) {
@@ -1307,7 +1365,7 @@ SettingsWindow.init((rebuild=true)=>{$("settingsError")?.remove();appearance();i
   setStatus(msg,"error");
   if (SettingsWindow.child) {
     let status=$("settingsError");
-    if (!status) { status=el("p","hint"); status.id="settingsError"; status.setAttribute("role","alert"); $("sheet").prepend(status); }
+    if (!status) { status=el("p","hint"); status.id="settingsError"; status.setAttribute("role","alert"); dom.sheet.prepend(status); }
     status.textContent=msg;
   }
 });
@@ -1321,13 +1379,13 @@ async function refreshDockContext(){
   contextPending=true;
   try {
     const [width,height,fps]=await AEBridge.run("compositionInfo");
-    const info=$("compositionInfo"),rate=Number(fps);
+    const info=dom.compositionInfo,rate=Number(fps);
     if(Number(width)>0 && Number(height)>0 && rate>0){
       info.textContent=width+" × "+height+" · "+Number(rate.toFixed(3))+" fps";
     } else {info.textContent="No active composition";}
     info.title="";
   } catch(e){
-    $("compositionInfo").title=e.message;
+    dom.compositionInfo.title=e.message;
     logContextFailure("compositionInfo",e);
   }
   try {
@@ -1341,16 +1399,26 @@ async function refreshDockContext(){
         saved.push({id,title,category:"Saved buttons",help:"Insert "+title,icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[Number(item),Number(stamp),Number(nonce)]});
       }
       contextSignature=signature;DockIcons.setSaved(saved);render();SettingsWindow.sync();
-      if(!$("sheet").hidden && $("sheetTitle").textContent==="Button icons")iconEditor();
+      if(!dom.sheet.hidden && dom.sheetTitle.textContent==="Button icons")iconEditor();
     }
   } catch(e){logContextFailure("savedButtonList",e);}
   finally {contextPending=false;}
 }
 if(!SettingsWindow.child && AEBridge.available){
-  refreshDockContext();setInterval(refreshDockContext,1800);
+  refreshDockContext();
+  contextTimer=setInterval(refreshDockContext,1800);
   window.addEventListener("focus",refreshDockContext);
   document.addEventListener("visibilitychange",refreshDockContext);
 }
+window.addEventListener("pagehide",()=>{
+  clearMotionWatch();
+  cancelFitBoard();
+  if(contextTimer){clearInterval(contextTimer);contextTimer=0;}
+  boardObserver?.disconnect();
+  lightScheme.removeEventListener("change",appearance);
+  window.removeEventListener("focus",refreshDockContext);
+  document.removeEventListener("visibilitychange",refreshDockContext);
+},{once:true});
 if (SettingsWindow.child) { /* Preferences never require a host command. */ }
 else if (!AEBridge.available) setStatus("Browser preview · After Effects offline");
 else

@@ -1,11 +1,50 @@
 // Place square footprints without changing the DOM or keyboard order.
+let boardEl = null,
+  mainEl = null,
+  fitRaf = 0,
+  lastLayoutKey = "",
+  lastBoardNodes = [];
+
+function cancelFitBoard() {
+  if (fitRaf) {
+    cancelAnimationFrame(fitRaf);
+    fitRaf = 0;
+  }
+}
+
+function scheduleFitBoard() {
+  if (fitRaf) return;
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    fitBoard();
+  });
+}
+
 function fitBoard() {
-  const board = document.getElementById("groups"), main = board.parentElement;
+  cancelFitBoard();
+  const board = (boardEl ||= document.getElementById("groups"));
+  const main = (mainEl ||= board.parentElement);
   const nodes = [...board.querySelectorAll(".tile,.direction-strip")];
-  if (!nodes.length || !main.clientWidth || !main.clientHeight) return;
-  const {tile, gap, icon, autoFit} = ToolState.data.appearance;
-  const width = Math.max(1,main.clientWidth-16), height = Math.max(1,main.clientHeight-10);
-  const horizontal = width > height*1.2;
+  if (!nodes.length || !main.clientWidth || !main.clientHeight) {
+    lastLayoutKey = "";
+    lastBoardNodes = [];
+    return;
+  }
+  const { tile, gap, icon, autoFit } = ToolState.data.appearance;
+  const width = Math.max(1, main.clientWidth - 16),
+    height = Math.max(1, main.clientHeight - 10);
+  const layoutKey =
+    width + "|" + height + "|" + tile + "|" + gap + "|" + icon + "|" + (autoFit ? 1 : 0);
+  if (
+    layoutKey === lastLayoutKey &&
+    nodes.length === lastBoardNodes.length &&
+    nodes.every((n, i) => n === lastBoardNodes[i])
+  ) {
+    return;
+  }
+  lastLayoutKey = layoutKey;
+  lastBoardNodes = nodes;
+  const horizontal = width > height * 1.2;
   const spatial = nodes.map(n=>n.dataset.id==="align" || n.dataset.id==="anchor");
   const large = nodes.map(n=>n.classList.contains("wide"));
   function pack(lanes,across,padSpan) {
