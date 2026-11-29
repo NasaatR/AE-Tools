@@ -70,3 +70,37 @@ test("native icon transfers reassemble out of order and ordinary preference ackn
   child.state.data.appearance.tile=24;child.win.save();assert.ok(!events[0].data.includes("XXXXX"));deliver();deliver();
   assert.deepEqual(child.state.data.iconOverrides,images);assert.equal(dock.state.data.appearance.tile,24);
 });
+
+
+test("rejected child edit clears pending counter on reconnect and dock sync pushes updated saved buttons",()=>{
+  const listeners={},shown=[],errors=[],events=[],jobs=[],syncedButtons=[];
+  const drain=()=>{while(jobs.length)jobs.shift()();};
+  const dockIcons={saved:[{id:"saved.1.2.3",title:"First"}],setSaved(b){syncedButtons.push(b);}};
+  function endpoint(child){
+    const id="com.nasaat.aetools."+(child?"settings":"panel"),state={data:{revision:0,appearance:{tile:16},iconOverrides:{}},
+      adopt(v){this.data=JSON.parse(JSON.stringify(v));},save(){this.data.revision++;}};
+    const cep={getExtensionId:()=>id,addEventListener(_,fn){listeners[id]=fn;},dispatchEvent(event){events.push(event);},requestOpenExtension(){}};
+    const ctx={ToolState:state,window:{__adobe_cep__:cep,addEventListener(){},DockIconsForSettings:dockIcons},location:{pathname:"",search:""},
+      setTimeout:fn=>jobs.push(fn),clearTimeout(){},setInterval(){},clearInterval(){}};
+    const win=vm.runInNewContext(script+"\nSettingsWindow",ctx);
+    win.init(()=>{},v=>shown.push(v),e=>errors.push(e));return {win,state};
+  }
+  const dock=endpoint(false),child=endpoint(true);
+  function deliver(){
+    const batch=events.splice(0);for(const event of batch)for(const fn of Object.values(listeners))fn(event);
+    drain();
+  }
+  deliver();deliver();
+  dock.state.data.revision=5;
+  dock.state.data.appearance.tile=32;
+  child.state.data.appearance.tile=99;
+  child.win.save();deliver();deliver();
+  assert.equal(errors.length,1);
+  dock.win.open("settings");drain();deliver();deliver();
+  assert.equal(dock.state.data.appearance.tile,32);
+  assert.equal(child.state.data.appearance.tile,32);
+  dockIcons.saved=[{id:"saved.1.2.3",title:"First"},{id:"saved.4.5.6",title:"Second"}];
+  dock.win.sync();deliver();deliver();
+  assert.equal(syncedButtons.at(-1).length,2);
+  assert.equal(syncedButtons.at(-1)[1].title,"Second");
+});

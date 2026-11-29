@@ -1,8 +1,8 @@
 Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
-Name "AE Tools 2.8"
-OutFile "..\build\AE-Tools-2.8-Setup.exe"
+Name "AE Tools 2.9"
+OutFile "..\build\AE-Tools-2.9-Setup.exe"
 RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma
@@ -21,6 +21,9 @@ Section "Install"
   System::Call 'kernel32::CreateMutexW(p 0,i 0,w "Local\Nasaat.AETools.Install")p.r4 ?e'
   Pop $5
   ${If} $5 = 183
+    ${If} $4 != 0
+      System::Call 'kernel32::CloseHandle(p r4)'
+    ${EndIf}
     Abort "Another AE Tools installer is running."
   ${EndIf}
   ; Refuse an unrecognized target or interrupted update; never overwrite it.
@@ -54,10 +57,21 @@ Section "Install"
   IfFileExists "$1\previous\*.*" 0 broken
   Rename "$1\previous" "$0"
   broken:
+  SetOutPath "$TEMP"
   RMDir /r "$1\staged"
+  ${If} $4 != 0
+    System::Call 'kernel32::CloseHandle(p r4)'
+  ${EndIf}
   Abort "AE Tools could not be installed. Inspect the destination and install-work folder before retrying."
   locked:
+  SetOutPath "$TEMP"
   RMDir /r "$1\staged"
+  ${If} $4 != 0
+    System::Call 'kernel32::CloseHandle(p r4)'
+  ${EndIf}
   Abort "Close After Effects and retry. The installed panel could not be moved."
   done:
+  ${If} $4 != 0
+    System::Call 'kernel32::CloseHandle(p r4)'
+  ${EndIf}
 SectionEnd

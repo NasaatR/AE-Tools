@@ -2,7 +2,7 @@
 function fitBoard() {
   const board = document.getElementById("groups"), main = board.parentElement;
   const nodes = [...board.querySelectorAll(".tile,.direction-strip")];
-  if (!nodes.length || !main.clientWidth) return;
+  if (!nodes.length || !main.clientWidth || !main.clientHeight) return;
   const {tile, gap, icon, autoFit} = ToolState.data.appearance;
   const width = Math.max(1,main.clientWidth-16), height = Math.max(1,main.clientHeight-10);
   const horizontal = width > height*1.2;

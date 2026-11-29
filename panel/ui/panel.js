@@ -2,7 +2,9 @@
 const $ = (id) => document.getElementById(id);
 const S = ToolState.data,
   A = S.appearance,
-  byId = new Map(CATALOG.map((t) => [t.id, t]));
+  byId = new Map(CATALOG.map((t) => [t.id, t])),
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.0",
+  PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
   returnTo = null,
@@ -258,6 +260,7 @@ function render() {
 }
 function setCommandBusy(value) {
   busy=value;
+  document.body.classList.toggle("busy",value);
   document.querySelectorAll("#groups .run,#groups .anchor-block button,#groups .align-action")
     .forEach(button=>button.disabled=value);
 }
@@ -266,25 +269,30 @@ async function execute(t,override) {
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
   setCommandBusy(true);
-  setStatus("Running " + t.title + "…");
+  setStatus("Running " + buttonTitle(t) + "…");
   const textOpacityOnly=t.params?.some(p=>p.creationOnly && p.key==="motion" && ToolState.param(t,p)===0);
-  const params = override || (t.params || []).filter(p=>!p.creationOnly).map(p=>
+  const wireParams = (t.params || []).filter(p=>!p.creationOnly);
+  const params = override || wireParams.map(p=>
     p.key==="travel" && textOpacityOnly ? 0 : ToolState.param(t,p));
+  let logged = params;
   try {
     const unit=t.params?.find(p=>p.key==="travelUnit");
     if(unit && ToolState.param(t,unit)===1){
-      const slot=t.params.findIndex(p=>p.key==="travel");
-      params[slot]=textOpacityOnly ? 0 : ToolState.param(t,t.params.find(p=>p.key==="travelPercent"));
-      params.push(1);
+      const slot=wireParams.findIndex(p=>p.key==="travel");
+      if(slot>=0){
+        params[slot]=textOpacityOnly ? 0 : ToolState.param(t,t.params.find(p=>p.key==="travelPercent"));
+        params.push(1);
+      }
     }
     const layerOptions=byId.get("saveLayers");
     const recall=t.saved && [...t.saved,ToolState.param(layerOptions,layerOptions.params[0])];
+    if (t.saved) logged = recall;
     const [msg] = t.saved ? await AEBridge.run("recallSaved",recall) : await AEBridge.run(t.id, params);
     setStatus(msg, "online");
-    addLog(t.id, params, msg);
+    addLog(t.id, logged, msg);
   } catch (e) {
     setStatus(e.message, "error");
-    addLog(t.id, params, e.message);
+    addLog(t.id, logged, e.message);
     diagnostics(true);
   } finally {
     setCommandBusy(false);
@@ -404,16 +412,16 @@ async function motionEditor(family=0, phase=2) {
     issue.replaceChildren();
     const ack=el("p","sub");ack.setAttribute("role","status");
     const copy=button("Copy error report",()=>{
-      copyText(issue,ack,["AE Tools 2.8.0",environment,"Manage animations",line].join("\n"),"Error report");
+      copyText(issue,ack,["AE Tools "+PRODUCT_VERSION,environment,"Manage animations",line].join("\n"),"Error report");
     });
-    let environment=AEBridge.available?"After Effects (CEP)":host;
-    if(AEBridge.available)AEBridge.run("ping").then(([,version,build,os])=>{
+    let environment=host!=="Browser preview"?host:(AEBridge.available?"After Effects (CEP)":host);
+    if(AEBridge.available && host==="Browser preview")AEBridge.run("ping").then(([,version,build,os])=>{
       if(version) environment="After Effects "+version+" · build "+build+" · "+os;
     }).catch(()=>{});
     issue.append(copy,ack);
   }
   async function watch(){
-    if(!visible() || !AEBridge.available)return;
+    if(!visible() || !AEBridge.available || stale)return;
     if(!document.hidden && !busy){
       try{
         const [current]=await AEBridge.run("animationSelection");
@@ -423,12 +431,13 @@ async function motionEditor(family=0, phase=2) {
           if(dirty){
             stale=true;status.textContent="Selection changed. Refresh selection to load it and discard these edits.";
             view.querySelectorAll(".manager > div:not(.manager-head):not(.manager-issue) button,.manager input").forEach(n=>n.disabled=true);
+            return;
           }
         }
         selectionKey=current;
       }catch(e){ /* Manual refresh remains available if the host is busy. */ }
     }
-    if(visible())setTimeout(watch,1200);
+    if(visible() && !stale)setTimeout(watch,1200);
   }
   try {
     snapshot=await AEBridge.run("inspectAnimations");
@@ -437,7 +446,7 @@ async function motionEditor(family=0, phase=2) {
     status.textContent=e.message;
     showError("inspectAnimations",[],e);
     try { [selectionKey]=await AEBridge.run("animationSelection"); } catch(unavailable) {}
-    setTimeout(watch,1200);
+    if(visible())setTimeout(watch,1200);
     return;
   }
   selectionKey=snapshot[snapshot.length-1].split(":").slice(0,2).join(":");
@@ -494,7 +503,7 @@ async function motionEditor(family=0, phase=2) {
       const fields=t.params.filter(p=>!p.creationOnly).map(managerField);
       const vals=fields.map((p,i)=>ToolState.valid(p,parsed[i])?parsed[i]:ToolState.param(t,p));
       let mask=0;
-      note(fadeData==="mixed"?"Faders have different values. Only controls you change are applied.":fadeData?"Only controls you change are applied. Duration offsets the marker. Phase above selects what Remove clears.":"Apply Auto Fader from the dock to create a grouped effect.");
+      note(fadeData==="mixed"?"Faders have different values. Only controls you change are applied.":fadeData?"Only controls you change are applied. Duration offsets the marker. Phase above selects what Remove clears.":Number(fadeCount)?"Legacy Auto Fader detected. Click Auto Fader in the dock to migrate, or Remove below.":"Apply Auto Fader from the dock to create a grouped effect.");
       const apply=button("Apply changes",()=>run("editFader",[mask,...vals]),"primary");apply.disabled=true;
       fields.forEach((p,i)=>{
         const set=v=>{dirty=true;vals[i]=v;mask|=1<<i;apply.disabled=!fadeData;};
@@ -504,7 +513,8 @@ async function motionEditor(family=0, phase=2) {
       footer.append(apply);
     } else {
       const parsed=revealData && revealData!=="mixed"?revealData.split(",").map(Number):[];
-      const t=byId.get("textReveal"), vals=[parsed[0] || ToolState.param(t,t.params[0]),parsed[1] || ToolState.param(t,t.params[2])];
+      const validReveal=v=>Number.isInteger(v) && v>=1 && v<=600;
+      const t=byId.get("textReveal"), vals=[validReveal(parsed[0])?parsed[0]:ToolState.param(t,t.params[0]),validReveal(parsed[1])?parsed[1]:ToolState.param(t,t.params[2])];
       note("Characters appear one by one up to In, then disappear from Out. Apply sets the duration for the chosen phase on existing reveals.");
       for (const i of [0,1]) if(phase===2 || phase===i) slider(content,i?"Out duration (frames)":"In duration (frames)",1,600,vals[i],v=>{dirty=true;vals[i]=v;},1,t.params[i?2:0].default);
       const apply=button("Apply timing",()=>run("editReveal",[phase,...vals]),"primary");apply.disabled=!Number(revealCount);footer.append(apply);
@@ -586,17 +596,40 @@ function transitionShifter() {
 }
 
 function copySettings(container,status) {
+  container.querySelector(".import-box")?.remove();
   container.querySelector("textarea")?.remove();
   const tools={};
   for (const t of CATALOG.filter(t=>t.id!=="textMotion")) {
     tools[t.id]=Object.fromEntries((t.params || []).map(p=>[p.key,ToolState.param(t,p)]));
   }
-  const data={format:"AE Tools settings",schema:1,productVersion:"2.8.0",appearance:{...A},layout:{order:S.order,hidden:S.hidden,wide:S.wide,favorites:S.favorites},tools};
+  const data={format:"AE Tools settings",schema:1,productVersion:PRODUCT_VERSION,appearance:{...A},layout:{order:S.order,hidden:S.hidden,wide:S.wide,favorites:S.favorites},tools};
   if(Object.keys(S.iconOverrides).length){
     data.icons=Object.fromEntries(Object.entries(S.iconOverrides).map(([key,value])=>[key,value.startsWith("data:")?"custom image":value]));
   }
   if(Object.keys(S.buttonColors).length)data.buttonColors=S.buttonColors;
   copyText(container,status,JSON.stringify(data,null,2),"Settings JSON");
+}
+function openImportSettings(container,status) {
+  container.querySelector("textarea.settings-copy")?.remove();
+  const existing=container.querySelector(".import-box");
+  if(existing){existing.remove();status.textContent="";return;}
+  const box=el("div","import-box");
+  const field=el("textarea","settings-copy");
+  field.placeholder="Paste AE Tools settings JSON…";
+  field.setAttribute("aria-label","Import settings JSON");
+  const bar=el("div","actions-bar");
+  bar.append(
+    button("Apply settings",()=>{
+      try{
+        ToolState.importSettings(field.value);
+        appearance();render();
+        const err=persist();
+        settings(err || "Settings imported.");
+      }catch(e){status.textContent=e.message;field.focus();}
+    },"primary"),
+    button("Cancel",()=>{box.remove();status.textContent="";})
+  );
+  box.append(field,bar);container.append(box);field.focus();
 }
 function copyText(container,status,text,label) {
   container.querySelector("textarea")?.remove();
@@ -617,7 +650,7 @@ function guide() {
     ["Text Move and Auto Fader","Use Text Move for lines or words. Auto Fader drives the whole layer. Drag In to set the end of the entrance, or Out to set the start of the exit. New animations use two seconds when the layer is long enough."],
     ["Timing multiple layers","Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
     ["Edit, remove and reapply","Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
-    ["Share your settings","Appearance → Copy settings copies your current appearance, layout and tool defaults. Paste them into a message. Double-click any preference slider to restore its factory value."],
+    ["Share your settings","Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings to restore a copied profile. Double-click any preference slider to restore its factory value."],
     ...CATALOG.map(t=>[t.title,t.help])
   ];
   function draw(){list.replaceChildren();const q=search.value.trim().toLowerCase();
@@ -632,7 +665,7 @@ function guide() {
 let refreshPreferences=()=>settings();
 function tabs(active) {
   const nav=el("nav","pref-nav"); nav.id="prefNav"; nav.setAttribute("aria-label","Settings sections");
-  for (const [name,fn,glyph] of [["Appearance",settings,"settings-2"],["Icons",()=>iconEditor(),"picture-in-picture-2"],["Animation",()=>animationDefaults(),"type-both"],["Tool options",toolSettings,"sliders-horizontal"],["Layout",()=>layout(),"layout-grid"],["Guide",guide,"search"]]) {
+  for (const [name,fn,glyph] of [["Appearance",()=>settings(),"settings-2"],["Icons",()=>iconEditor(),"picture-in-picture-2"],["Animation",()=>animationDefaults(),"type-both"],["Tool options",toolSettings,"sliders-horizontal"],["Layout",()=>layout(),"layout-grid"],["Guide",guide,"search"]]) {
     const tab=button("",fn,"pref-tab"); tab.title=name;tab.setAttribute("aria-label",name);tab.append(icon(glyph),el("span","",name));
     if (name===active) tab.setAttribute("aria-current","page");
     nav.append(tab);
@@ -736,7 +769,7 @@ function iconEditor(slot=selectedIcon){
       const full=bare.length===3?Array.from(bare,c=>c+c).join(""):bare;
       changeColor("#"+full.toLowerCase());
     }
-    picker.onchange=()=>changeColor(picker.value);
+    picker.oninput=()=>changeColor(picker.value);
     hex.onchange=applyHex;hex.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();hex.blur();}};
     colorUpdates.push(()=>{
       const value=S.buttonColors[selectedIcon]?.[key];
@@ -872,6 +905,7 @@ function parameterControls(body,t) {
   }
 }
 function animationDefaults(index=0) {
+  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
   refreshPreferences=()=>animationDefaults(index);
   const body=openSheet("Settings"); tabs("Animation");
   const ids=["autoFader","textMoveIn","textMoveOut","textMoveBoth"], t=byId.get(ids[index]);
@@ -899,9 +933,10 @@ function animationDefaults(index=0) {
     }
   }
   body.append(button("Reset these defaults",()=>{delete S.params[t.id];persist();animationDefaults(index);}));
+  $("sheetBody").scrollTop = scroll;
 }
 function options(t) {
-
+  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === t.title ? $("sheetBody").scrollTop : 0;
   refreshPreferences=()=>options(t);
   const body = openSheet(t.title);
   tabs("Tool options");
@@ -918,14 +953,20 @@ function options(t) {
     delete S.params[t.id]; persist(); options(t);
   }));
   body.append(bar);
+  $("sheetBody").scrollTop = scroll;
 }
-function settings() {
-  refreshPreferences=settings;
+function settings(statusText="") {
+  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
+  refreshPreferences=()=>settings();
   const body = openSheet("Settings");
   tabs("Appearance");
-  const actions=el("div","actions-bar copy-settings"), result=el("span","sub");
+  const actions=el("div","actions-bar copy-settings"), result=el("span","sub",typeof statusText==="string"?statusText:"");
   result.setAttribute("role","status");
-  actions.append(button("Copy settings",()=>copySettings(actions,result),"primary"),result);body.append(actions);
+  actions.append(
+    button("Copy settings",()=>copySettings(actions,result),"primary"),
+    button("Import settings",()=>openImportSettings(actions,result)),
+    result
+  );body.append(actions);
   checkbox(body,"Open Settings in a separate window",A.detachedSettings,v=>change("detachedSettings",v));
   body.append(el("h3","section-label","Theme"));
   function change(k, v) {
@@ -947,13 +988,20 @@ function settings() {
   for (const [key,label] of Object.entries(colorLabels)) {
     const row=el("div","row"),swatch=el("input"),hex=el("input","field hex");
     const colors=()=>key==="accent"?A:A.palettes[activePalette()];
-    swatch.type="color"; hex.type="text"; hex.maxLength=7;
+    swatch.type="color"; hex.type="text"; hex.maxLength=7; hex.spellcheck=false;
     swatch.setAttribute("aria-label",label+" color"); hex.setAttribute("aria-label",label+" hex");
     hex.value=swatch.value=colors()[key];
-    function commit(v) { colors()[key]=v; appearance(); persist(); }
+    function commit(v) { colors()[key]=v.toLowerCase(); appearance(); persist(); }
+    function normalizeHex(raw) {
+      const bare=raw.trim().replace(/^#/,"");
+      if(/^[0-9a-f]{6}$/i.test(bare))return "#"+bare.toLowerCase();
+      if(/^[0-9a-f]{3}$/i.test(bare))return "#"+Array.from(bare,c=>c+c).join("").toLowerCase();
+      return null;
+    }
     swatch.oninput=()=>{ hex.value=swatch.value; commit(swatch.value); };
-    hex.oninput=()=>{ if (/^#[0-9a-f]{6}$/i.test(hex.value)) {swatch.value=hex.value;commit(hex.value);} };
-    hex.onblur=()=>{hex.value=colors()[key];};
+    hex.oninput=()=>{ if (/^#[0-9a-f]{6}$/i.test(hex.value)) { const norm=hex.value.toLowerCase(); swatch.value=norm; commit(norm); } };
+    hex.onchange=()=>{ const norm=normalizeHex(hex.value); if(norm){ hex.value=swatch.value=norm; commit(norm); } };
+    hex.onblur=()=>{ const norm=normalizeHex(hex.value); hex.value=norm || colors()[key]; if(norm && norm!==colors()[key]){ swatch.value=norm; commit(norm); } };
     const pair=el("div","pair"); pair.append(hex,swatch); row.append(el("span","",label),pair);palette.append(row);
   }
   palette.append(button("Reset palette",()=>{ Object.assign(A.palettes[activePalette()],ToolState.palettes[activePalette()]);A.accent=ToolState.defaults.accent;appearance();persist();settings(); }));
@@ -1006,10 +1054,12 @@ function settings() {
   body.append(
     bar,
     el("h3", "section-label", "About"),
-    el("p", "about", "AE Tools 2.8 · Made by Nasaat"),
+    el("p", "about", PRODUCT_LABEL + " · Made by Nasaat"),
   );
+  $("sheetBody").scrollTop = scroll;
 }
 function layout(focusId, focusAction) {
+  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Customize layout" ? $("sheetBody").scrollTop : 0;
   refreshPreferences=()=>layout();
   const body = openSheet("Customize layout");
   tabs("Layout");
@@ -1096,21 +1146,21 @@ function layout(focusId, focusAction) {
       body.append(row);
     });
   }
+  $("sheetBody").scrollTop = scroll;
   if (focusId) {
-    const b = [...body.querySelectorAll("button")].find(
-      (n) =>
-        n.dataset.tool === focusId &&
-        n.dataset.action === focusAction &&
-        !n.disabled,
-    );
-    if (b) b.focus();
+    const all = [...body.querySelectorAll("button")];
+    const fallbackAction = focusAction === "Earlier" ? "Later" : focusAction === "Later" ? "Earlier" : focusAction;
+    const b =
+      all.find((n) => n.dataset.tool === focusId && n.dataset.action === focusAction && !n.disabled) ||
+      all.find((n) => n.dataset.tool === focusId && n.dataset.action === fallbackAction && !n.disabled);
+    if (b) b.focus({ preventScroll: true });
   }
 }
 function diagnostics(error) {
   const body = openSheet(error ? "Command details" : "Diagnostics");
   if (error) body.append(el("p", "hint", statusMessage));
   const report =
-    "AE Tools 2.8.0\n" +
+    "AE Tools " + PRODUCT_VERSION + "\n" +
     host +
     "\n" +
     (ToolState.error ? "Settings: " + ToolState.error + "\n" : "") +
@@ -1188,8 +1238,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSheet();
   if (e.key === "Tab" && !$("sheet").hidden) {
     const controls = [
-      ...$("sheet").querySelectorAll("button:not(:disabled),input,textarea"),
-    ];
+      ...$("sheet").querySelectorAll(
+        "button:not(:disabled),input:not(:disabled):not([hidden]),select:not(:disabled),textarea:not(:disabled),summary",
+      ),
+    ].filter((n) => n.offsetParent !== null);
+    if (!controls.length) return;
     const first = controls[0],
       last = controls[controls.length - 1];
     if (e.shiftKey && document.activeElement === first) {
@@ -1213,7 +1266,8 @@ if (SettingsWindow.child) {
   document.body.classList.add("settings-window");
   openSheet("Settings").append(el("p","sub","Connecting to the dock…"));
 }
-SettingsWindow.init((rebuild=true)=>{appearance();if(rebuild)render();},view=>{
+SettingsWindow.init((rebuild=true)=>{$("settingsError")?.remove();appearance();if(rebuild)render();},view=>{
+  $("settingsError")?.remove();
   if(view.startsWith("icons/") && DockIcons.targets.has(view.slice(6)))iconEditor(view.slice(6));
   else if(view==="layout")layout();
   else if(view==="refresh")refreshPreferences();
@@ -1255,7 +1309,7 @@ async function refreshDockContext(){
         const [item,kind,stamp,nonce,title]=rows.slice(i,i+5),id="saved."+stamp+"."+nonce+"."+item;
         saved.push({id,title,category:"Saved buttons",help:"Insert "+title,icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[Number(item),Number(stamp),Number(nonce)]});
       }
-      contextSignature=signature;DockIcons.setSaved(saved);render();
+      contextSignature=signature;DockIcons.setSaved(saved);render();SettingsWindow.sync();
       if(!$("sheet").hidden && $("sheetTitle").textContent==="Button icons")iconEditor();
     }
   } catch(e){logContextFailure("savedButtonList",e);}

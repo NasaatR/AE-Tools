@@ -95,10 +95,10 @@ window.ToolState = (() => {
       for (const theme of ["Dark","Light"]) {
         for (const name of Object.keys(palettes[theme])) {
           const color=a.palettes?.[theme]?.[name];
-          if (/^#[0-9a-f]{6}$/i.test(color)) s.appearance.palettes[theme][name]=color;
+          if (/^#[0-9a-f]{6}$/i.test(color)) s.appearance.palettes[theme][name]=color.toLowerCase();
         }
       }
-      if (/^#[0-9a-f]{6}$/i.test(a.accent)) s.appearance.accent = a.accent;
+      if (/^#[0-9a-f]{6}$/i.test(a.accent)) s.appearance.accent = a.accent.toLowerCase();
       if (!x.layoutVersion || x.layoutVersion < 3) {
         // Older versions stored a fully materialized appearance, including factory values.
         const old={tile:40,height:36,gap:5,icon:18,font:13,accent:"#e8bd84"};
@@ -155,6 +155,53 @@ window.ToolState = (() => {
   function param(t, p) {
     return data.params[t.id]?.[p.key] ?? p.default;
   }
+  function importSettings(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(String(rawText || "").trim());
+    } catch (e) {
+      throw Error("Paste valid AE Tools settings JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || parsed.format !== "AE Tools settings" || parsed.schema !== 1) {
+      throw Error("Unsupported settings format or schema.");
+    }
+    const layout = parsed.layout && typeof parsed.layout === "object" ? parsed.layout : {};
+    const iconOverrides = {};
+    if (parsed.icons && typeof parsed.icons === "object") {
+      for (const [id, value] of Object.entries(parsed.icons)) {
+        if (!DockIcons.validSlot(id)) continue;
+        if (value === "custom image") {
+          if (data.iconOverrides[id]?.startsWith("data:")) iconOverrides[id] = data.iconOverrides[id];
+          continue;
+        }
+        if (typeof value === "string" && !value.startsWith("data:") && DockIcons.valid(value)) {
+          iconOverrides[id] = value;
+        }
+      }
+    } else {
+      for (const [id, value] of Object.entries(data.iconOverrides || {})) {
+        if (value.startsWith("data:")) iconOverrides[id] = value;
+      }
+    }
+    const snapshot = {
+      version: 1,
+      layoutVersion: 3,
+      revision: data.revision,
+      appearance: parsed.appearance && typeof parsed.appearance === "object" ? parsed.appearance : {},
+      order: Array.isArray(layout.order) ? layout.order : data.order,
+      hidden: Array.isArray(layout.hidden) ? layout.hidden : [],
+      wide: Array.isArray(layout.wide) ? layout.wide : [],
+      favorites: Array.isArray(layout.favorites) ? layout.favorites : [],
+      params: parsed.tools && typeof parsed.tools === "object" ? parsed.tools : {},
+      iconOverrides,
+      buttonColors: parsed.buttonColors && typeof parsed.buttonColors === "object" ? parsed.buttonColors : {},
+      buttonNames: { ...data.buttonNames },
+    };
+    const next = read(JSON.stringify(snapshot));
+    const appearance = data.appearance;
+    Object.assign(appearance, next.appearance);
+    Object.assign(data, next, { appearance });
+  }
   return {
     data,
     adopt(snapshot) {
@@ -163,6 +210,7 @@ window.ToolState = (() => {
       Object.assign(appearance,next.appearance);
       Object.assign(data,next,{appearance});
     },
+    importSettings,
     defaults, palettes,
     bounds,
     valid,

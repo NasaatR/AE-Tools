@@ -76,6 +76,9 @@ summary:focus-visible {
 }
 button:disabled {
   opacity: 0.55;
+  cursor: default;
+}
+body.busy #groups button:disabled {
   cursor: wait;
 }
 button[aria-pressed="true"],
@@ -303,6 +306,7 @@ footer button {
   border-bottom: 1px solid var(--edge);
 }
 #sheetBody {
+  flex: 1;
   overflow: auto;
   padding: 12px;
   scrollbar-width: thin;
@@ -546,6 +550,8 @@ body.no-motion #groups button .icon,body.no-motion #groups .anchor-block button:
 .remove-action {border:1px solid var(--edge);border-radius:5px;padding:6px 10px;color:var(--fg);background:var(--surface);}
 .copy-settings {flex-wrap:wrap;}
 .settings-copy {flex-basis:100%;min-height:90px;}
+.import-box {flex-basis:100%;display:grid;gap:6px;margin-top:4px;}
+.import-box .actions-bar {margin:0;}
 .guide-search {position:sticky;z-index:1;top:0;background:var(--surface);color:var(--fg);border:1px solid var(--edge);border-radius:6px;padding:9px;width:100%;}
 .guide-item {padding:10px 0;border-bottom:1px solid var(--edge);}
 .guide-item h3,.guide-item p {margin:0;}
@@ -553,7 +559,7 @@ body.no-motion #groups button .icon,body.no-motion #groups .anchor-block button:
 
 .shifter { max-width:40em;margin:0 auto; }
 .shift-modes { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:var(--surface);padding:3px;border-radius:var(--round); }
-.shift-modes button { padding:7px 2px;min-width:0;border:1px solid transparent;color:var(--sub); }
+.shift-modes button { padding:7px 2px;min-width:0;border:1px solid transparent;color:var(--sub);text-align:center; }
 .shift-fields,.pref-section { background:var(--surface);border:1px solid var(--edge);border-radius:var(--round);padding:10px 12px;margin:10px 0; }
 .shift-field,.shift-step { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);align-items:center;gap:7px;margin:5px 0; }
 .shift-field select,.shift-step .field { min-width:0;width:100%;color:var(--fg);background:var(--bg);border:1px solid var(--edge);border-radius:var(--round);padding:6px;font:inherit; }
@@ -564,7 +570,7 @@ body.no-motion #groups button .icon,body.no-motion #groups .anchor-block button:
 .shift-fields .hint { margin:9px 0;line-height:1.45; }
 .pref-section .section-label { margin:0 0 8px; }
 @media(max-width:300px) {
-  .shift-field {grid-template-columns:1fr;}
+  .shift-field,.shift-step {grid-template-columns:1fr;}
   .layout-row {flex-wrap:wrap;}
   .pref-nav,.settings-window #sheetBody {padding:6px;}
 }
@@ -599,7 +605,6 @@ body.no-motion #groups button .icon,body.no-motion #groups .anchor-block button:
 .art-option[aria-pressed=true] {background:var(--raised);border-color:var(--fg);}
 
 #groups .art-anchor button {background:transparent;}
-#groups .art-anchor button:hover {background:rgba(255,255,255,.08);}
 #groups .art-anchor button:is(:hover,:active) {border-radius:50%;background:transparent;}
 .icon-sizes {display:flex;align-items:end;gap:14px;margin:7px 0 12px;}
 .icon-sizes span {display:grid;justify-items:center;gap:3px;min-width:32px;}

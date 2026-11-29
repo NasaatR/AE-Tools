@@ -1,6 +1,7 @@
 // Stable slots keep artwork independent of translated tool names and toolbar order.
 const DockIcons=(()=>{
-  const targets=new Map(), art=new Map(CATALOG.filter(t=>t.category!=="Saved buttons").map(t=>[t.id,t.title]));
+  const availableGlass=new Set(window.GLASS_ICONS || []);
+  const targets=new Map(), art=new Map(CATALOG.filter(t=>availableGlass.size?availableGlass.has(t.id):t.category!=="Saved buttons").map(t=>[t.id,t.title]));
   const add=(id,title,glyph,group)=>targets.set(id,{id,title,glyph,group});
   for(const t of CATALOG)add(t.id,t.title,t.icon,"Tools");
   const anchor=CATALOG.find(t=>t.id==="anchor"),align=CATALOG.find(t=>t.id==="align");
@@ -26,7 +27,7 @@ const DockIcons=(()=>{
   const glyphs=Object.keys(window.GLYPHS);
   function recommended(id){
     const target=targets.get(id);
-    return [...new Set([target.glyph,...suggestions[id.split(".")[0]]])];
+    return [...new Set([target.glyph,...(suggestions[id.split(".")[0]] || [])])];
   }
   function valid(value){
     return typeof value==="string" && (art.has(value) || value==="line" || (value.startsWith("glyph:") && glyphs.includes(value.slice(6))) ||

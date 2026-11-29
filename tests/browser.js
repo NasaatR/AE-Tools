@@ -35,11 +35,13 @@ const path = require("node:path");
       await btn(w,"Options for "+title).click();
     }
     await p.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
+    const { version: productVersion } = require("../package.json");
     const factoryProfile=require("./fixtures/factory-profile-2.0.json");
     factoryProfile.appearance.iconStyle="Line";
     factoryProfile.layout.order.push("saveLayers","saveEffects");
     for(const id of ["textMoveIn","textMoveOut","textMoveBoth","autoFader"])Object.assign(factoryProfile.tools[id],{travelUnit:1,travelPercent:5});
     factoryProfile.tools.saveLayers={adapt:1};factoryProfile.tools.saveEffects={};
+    factoryProfile.tools.trimKeys={scope:0,edges:0};factoryProfile.tools.sequence={overlap:0};
     factoryProfile.tools.trimBelow.range=0;factoryProfile.tools.trimAbove.range=0;
     async function exportedProfile(){
       await w.evaluate(()=>{document.execCommand=()=>false;});
@@ -47,9 +49,41 @@ const path = require("node:path");
       return JSON.parse(await w.getByRole("textbox",{name:"Settings JSON"}).inputValue());
     }
     await preferences();
-    assert.deepEqual(await exportedProfile(),{...factoryProfile,productVersion:"2.8.0"});
+    assert.deepEqual(await exportedProfile(),{...factoryProfile,productVersion});
+    // Test Import settings validation, live adoption, and preservation of local uploaded custom icons.
+    await btn(w,"Import settings").click();
+    await w.getByRole("textbox",{name:"Import settings JSON"}).fill("{not json");
+    await btn(w,"Apply settings").click();
+    await w.getByText("Paste valid AE Tools settings JSON.").waitFor();
+    const customImport={
+      ...factoryProfile,
+      productVersion,
+      appearance:{...factoryProfile.appearance,theme:"Light",accent:"#3388ff",gap:2},
+      tools:{...factoryProfile.tools,sequence:{overlap:8},trimKeys:{scope:1,edges:2}},
+      icons:{parent:"glyph:group","direction.2":"custom image"},
+      buttonColors:{parent:{fill:"#112233"}}
+    };
+    await w.getByRole("textbox",{name:"Import settings JSON"}).fill(JSON.stringify(customImport));
+    await btn(w,"Apply settings").click();
+    await w.getByText("Settings imported.").waitFor();
+    await p.waitForFunction(()=>document.body.classList.contains("light") && getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()==="#3388ff");
+    assert.equal(await p.evaluate(()=>ToolState.data.params.sequence?.overlap===8 && ToolState.data.params.trimKeys?.edges===2),true);
+    await btn(w,"Reset appearance").click();
+    await btn(w,"Tool options").click();
+    await btn(w,"Options for Sequence layers").click();
+    await btn(w,"Reset tool defaults").click();
+    await btn(w,"Back to tools").click();
+    await btn(w,"Options for Trim to keys").click();
+    await btn(w,"Reset tool defaults").click();
     await btn(w,"Icons").click();
     const pick=id=>w.locator('[data-edit-slot="'+id+'"]');
+    await pick("parent").click();
+    await btn(w,"Use pack default").click();
+    await w.locator(".button-color").filter({hasText:"Button color"}).getByRole("button",{name:"Auto",exact:true}).click();
+    // Shift+Tab from the first visible control wraps to a visible control, never a hidden file or saved-name input.
+    await w.locator("#close").focus();
+    await w.keyboard.press("Shift+Tab");
+    assert.equal(await w.evaluate(()=>document.activeElement?.offsetParent!==null && !document.activeElement?.hidden),true);
     assert.equal(await w.locator(".tool-picker button").count(),22);
     assert.equal(await w.locator("[data-edit-slot]").count(),45);
     assert.equal(await w.locator(".icon-workspace select").count(),0);
@@ -219,6 +253,8 @@ const path = require("node:path");
     await w
       .getByRole("button", { name: "Earlier · Trim to layer below" })
       .click();
+    // Moving Trim to layer below to the first Timeline slot keeps focus on its Later button instead of dropping to Close.
+    assert.equal(await w.evaluate(()=>document.activeElement?.getAttribute("aria-label")),"Later · Trim to layer below");
     await btn(p,"Close").click();
     assert.equal(await p.locator('[data-id="sequence"]').count(), 0);
     assert.equal(
@@ -253,6 +289,7 @@ const path = require("node:path");
     await btn(w,"Opacity only").click();
     await p.waitForFunction(()=>ToolState.data.params.autoFader?.motion===1 && ToolState.data.params.textMoveBoth?.motion===0);
     await btn(w,"Appearance").click();
+    assert.equal(await w.locator(".copy-settings [role=status]").textContent(),"");
     await w.screenshot({path:"build/panel-settings.png"});
     assert.ok((await w.evaluate(()=>innerWidth))>=(await p.evaluate(()=>innerWidth))+100);
     assert.equal(await w.evaluate(()=>document.getElementById("sheetBody").scrollWidth>innerWidth),false);

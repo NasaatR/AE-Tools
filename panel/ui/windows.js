@@ -34,7 +34,7 @@ const SettingsWindow = (() => {
   }
   function unpack(m){
     if(m.kind!=="part")return m;
-    if(!Number.isSafeInteger(m.token) || !Number.isInteger(m.count) || m.count<1 || m.count>48 ||
+    if(!Number.isSafeInteger(m.token) || !Number.isInteger(m.count) || m.count<1 || m.count>128 ||
        !Number.isInteger(m.i) || m.i<0 || m.i>=m.count || typeof m.text!=="string" || m.text.length>chunkSize)return;
     let packet=partial.get(m.token);
     if(!packet){
@@ -82,7 +82,7 @@ const SettingsWindow = (() => {
     if (m.kind!=="state" || !m.state) return;
     if (m.notify && !closing) send({kind:"listening",revision:m.state.revision});
     if (ready && m.route && displayedLaunch===m.launch && revision===m.state.revision && !m.ack && !m.reject) return;
-    if (m.reject) { ready=false; closing=false; discardOffered=false; clearTimeout(closeTimer); sent=null; report(m.reject); return; }
+    if (m.reject) { ready=false; closing=false; discardOffered=false; clearTimeout(closeTimer); sent=null; edits=0; report(m.reject); return; }
     if (sent && m.ack!==sent.seq) return;
     clearInterval(helloTimer);
     acknowledgedIcons=m.state.iconOverrides || sent?.icons || acknowledgedIcons;
@@ -141,6 +141,9 @@ const SettingsWindow = (() => {
       // at most one unacknowledged update to a window which is no longer open.
       if (!error && active) { active=false; snapshot({notify:true}); }
       return error;
+    },
+    sync() {
+      if (!child && active) { active=false; snapshot({notify:true}); }
     },
     open(view) {
       route=view;launch++;
