@@ -74,7 +74,7 @@ const SettingsWindow = (() => {
         const error=ToolState.save();
         if (error) { ToolState.adopt(before); snapshot({reject:error}); return; }
         const next=ToolState.data;
-        const rebuild=before.appearance?.iconStyle!==next.appearance?.iconStyle || ["order","hidden","favorites","wide","params","iconOverrides","buttonColors","buttonNames"].some(k=>JSON.stringify(before[k])!==JSON.stringify(next[k]));
+        const rebuild=before.appearance?.iconStyle!==next.appearance?.iconStyle || ["order","hidden","favorites","wide","activePreset","presets","params","iconOverrides","buttonColors","buttonNames"].some(k=>JSON.stringify(before[k])!==JSON.stringify(next[k]));
         changed(rebuild); snapshot({ack:m.seq});
       }
       return;

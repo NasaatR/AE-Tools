@@ -2,7 +2,7 @@ Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !ifndef VERSION
-  !define VERSION "2.9.1"
+  !define VERSION "2.9.2"
 !endif
 Name "AE Tools ${VERSION}"
 OutFile "..\build\AE-Tools-${VERSION}-Setup.exe"

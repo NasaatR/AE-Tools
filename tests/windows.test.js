@@ -104,3 +104,27 @@ test("rejected child edit clears pending counter on reconnect and dock sync push
   assert.equal(syncedButtons.at(-1).length,2);
   assert.equal(syncedButtons.at(-1)[1].title,"Second");
 });
+
+test("child edits to activePreset or presets trigger dock rebuild",()=>{
+  const listeners={},events=[],jobs=[],rebuilds=[];
+  const drain=()=>{while(jobs.length)jobs.shift()();};
+  function endpoint(child){
+    const id="com.nasaat.aetools."+(child?"settings":"panel"),state={data:{revision:0,appearance:{},activePreset:"all",presets:{},iconOverrides:{}},
+      adopt(v){this.data=JSON.parse(JSON.stringify(v));},save(){this.data.revision++;}};
+    const cep={getExtensionId:()=>id,addEventListener(_,fn){listeners[id]=fn;},dispatchEvent(event){events.push(event);},requestOpenExtension(){}};
+    const ctx={ToolState:state,window:{__adobe_cep__:cep,addEventListener(){}},location:{pathname:"",search:""},
+      setTimeout:fn=>jobs.push(fn),clearTimeout(){},setInterval(){},clearInterval(){}};
+    const win=vm.runInNewContext(script+"\nSettingsWindow",ctx);
+    win.init((rebuild)=>rebuilds.push(rebuild),()=>{},e=>assert.fail(e));return {win,state};
+  }
+  const dock=endpoint(false),child=endpoint(true);
+  function deliver(){
+    const batch=events.splice(0);for(const event of batch)for(const fn of Object.values(listeners))fn(event);
+    drain();
+  }
+  deliver();deliver();
+  child.state.data.activePreset="timeline-cut";
+  child.win.save();deliver();deliver();
+  assert.equal(dock.state.data.activePreset,"timeline-cut");
+  assert.equal(rebuilds.at(-1),true);
+});

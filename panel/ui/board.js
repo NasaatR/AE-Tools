@@ -86,7 +86,7 @@ function fitBoard() {
   } else {
     // If the board cannot fit, wrap in the available width and allow vertical scrolling.
     const desired=autoFit?Math.min(32,tile):tile;
-    const initial=Math.min(desired,(width-gap*(minLanes-1))/minLanes);
+    const initial=Math.max(1,Math.min(desired,(width-gap*(minLanes-1))/minLanes));
     const padSpan=hasPad?Math.max(2,Math.ceil((64+gap)/(initial+gap))):2;
     const needed=hasPad?padSpan:minLanes;
     side=Math.max(1,Math.min(initial,(width-gap*(needed-1))/needed));

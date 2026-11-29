@@ -671,6 +671,184 @@ const path = require("node:path");
     await btn(p, "Settings").click();
     await sw(p, "Open Settings in a separate window").waitFor();
     await btn(p, "Close").click();
+
+    // Wave 2: Alt+Click Quick Options + Run, Alt+Enter search, > Command Mode, spatial grid arrows, Workflow Presets.
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await p.setViewportSize({ width: 380, height: 560 });
+
+    // Multi-word token search & Alt+Enter opens Quick Options inline.
+    await p.keyboard.press("/");
+    await p.getByRole("searchbox").fill("freeze frame");
+    assert.equal(await p.locator('[data-id="freezeLastFrame"]').count(), 1);
+    await p.getByRole("searchbox").press("Alt+Enter");
+    await p.getByRole("heading", { name: "Freeze last frame" }).waitFor();
+    await btn(p, "Close").click();
+    await p.getByRole("searchbox").fill("");
+
+    // Alt+Click Sequence layers in dock (even with detachedSettings ON) -> inline Quick Options -> edit overlap -> Run.
+    await p.locator('[data-id="sequence"] .run').click({ modifiers: ["Alt"] });
+    await p.getByRole("heading", { name: "Sequence layers" }).waitFor();
+    await p.getByRole("spinbutton", { name: "Overlap (frames) exact value" }).fill("12");
+    await btn(p, "Run Sequence layers").click();
+    await p.waitForFunction(() => document.getElementById("sheet").hidden === true);
+    assert.ok(await p.evaluate(() => window.motionRequests.some((x) => x.includes("'sequence','12'"))));
+
+    // > Command Mode in search + Alt+Click Star Workflow Presets menu + Customize layout custom preset lifecycle.
+    await p.getByRole("searchbox").fill(">preset text");
+    await p.locator(".command-item").filter({ hasText: "Preset · Text & Motion" }).waitFor();
+    await p.getByRole("searchbox").press("Enter");
+    assert.equal(await p.locator("article").count(), 8);
+    await p.getByRole("button", { name: "Show favorites" }).click({ modifiers: ["Alt"] });
+    const presetList = p.getByRole("listbox", { name: "Workflow presets" });
+    await presetList.waitFor();
+    await presetList.getByRole("option", { name: "Timeline & Cut" }).click();
+    assert.equal(await p.locator("article").count(), 8);
+    await p.locator('[data-id="freezeLastFrame"]').waitFor();
+
+    // Save custom preset in Customize layout, verify persistence across reload, then delete.
+    await btn(p, "Customize layout").click();
+    await btn(p, "Save preset…").click();
+    await p.getByRole("textbox", { name: "New preset name" }).fill("My Cut Set");
+    await btn(p, "Save").click();
+    await p.getByRole("button", { name: "Workflow preset" }).filter({ hasText: "My Cut Set" }).waitFor();
+    await btn(p, "Close").click();
+    await p.reload();
+    assert.equal(await p.locator("article").count(), 8);
+    await btn(p, "Customize layout").click();
+    await btn(p, "Delete preset").click();
+    await p.getByRole("button", { name: "Workflow preset" }).filter({ hasText: "All tools" }).waitFor();
+    await btn(p, "Close").click();
+    assert.equal(await p.locator("article").count(), 24);
+
+    // Dock spatial Arrow navigation (Search -> ArrowDown -> Anchor 3x3 grid -> ArrowUp back to Search).
+    await p.getByRole("searchbox").focus();
+    await p.keyboard.press("ArrowDown");
+    assert.equal(await p.evaluate(() => document.activeElement?.dataset.iconSlot), "anchor.0");
+    await p.keyboard.press("ArrowRight");
+    assert.equal(await p.evaluate(() => document.activeElement?.dataset.iconSlot), "anchor.1");
+    await p.keyboard.press("ArrowDown");
+    assert.equal(await p.evaluate(() => document.activeElement?.dataset.iconSlot), "anchor.4");
+    await p.keyboard.press("ArrowUp");
+    await p.keyboard.press("ArrowUp");
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "search");
+
+    // Wave 2 Settings & UX Stress Test (clean browser page without mock popup blocking).
+    const stressPage = await browser.newPage({ viewport: { width: 380, height: 560 } });
+    stressPage.on("pageerror", (e) => errors.push(String(e)));
+    stressPage.on("requestfailed", (r) => errors.push(r.url()));
+    await stressPage.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
+    const stressPopupPromise = stressPage.waitForEvent("popup");
+    await btn(stressPage, "Settings").click();
+    const swWin = await stressPopupPromise;
+    swWin.on("pageerror", (e) => errors.push(String(e)));
+    await swWin.getByRole("heading", { name: "Settings" }).waitFor();
+
+    // 1. Color Picker multi-format (HEX / RGB / HSL), partial Escape revert, R=G=B cue, Tab trap, and 210px popover fit.
+    await swWin.locator("summary").filter({ hasText: "Colors" }).click();
+    const sBgHex = swWin.getByRole("textbox", { name: "Background hex" });
+    await sBgHex.fill("#1z");
+    await sBgHex.press("Enter");
+    assert.equal(await sBgHex.getAttribute("aria-invalid"), "true");
+    await sBgHex.press("Escape");
+    assert.equal(await sBgHex.inputValue(), "#191919");
+    assert.equal(await swWin.locator("#sheet").isVisible(), true);
+    await sBgHex.fill("rgb(48, 48, 48)");
+    await sBgHex.press("Enter");
+    assert.equal(await sBgHex.inputValue(), "#303030");
+    await sBgHex.fill("hsl(0, 0%, 25%)");
+    await sBgHex.press("Enter");
+    assert.equal(await sBgHex.inputValue(), "#404040");
+    const sBgSwatch = swWin.getByRole("button", { name: "Background color" });
+    await sBgSwatch.click();
+    const sPicker = swWin.getByRole("dialog", { name: "Background color picker" });
+    await sPicker.waitFor();
+    assert.equal(await sPicker.locator(".cp-mono").textContent(), "R=G=B");
+    await radio(sPicker, "RGB").click();
+    assert.equal(await sPicker.getByRole("textbox", { name: "Background formatted color" }).inputValue(), "rgb(64, 64, 64)");
+    await radio(sPicker, "HSL").click();
+    assert.equal(await sPicker.getByRole("textbox", { name: "Background formatted color" }).inputValue(), "hsl(0, 0%, 25%)");
+    const fmtInput = sPicker.getByRole("textbox", { name: "Background formatted color" });
+    await fmtInput.fill("rgb(32, 32, 32)");
+    await fmtInput.press("Enter");
+    assert.equal(await sBgHex.inputValue(), "#202020");
+    // Verify Tab wraps inside open color popover.
+    await sPicker.getByRole("button", { name: "Done" }).focus();
+    await swWin.keyboard.press("Tab");
+    assert.equal(await sPicker.evaluate((pop) => pop.contains(document.activeElement)), true);
+    await swWin.setViewportSize({ width: 210, height: 650 });
+    await sBgSwatch.click(); // resize closes floating overlay cleanly; single click reopens at 210px
+    const popBox = await swWin.getByRole("dialog", { name: "Background color picker" }).boundingBox();
+    assert.ok(popBox && popBox.x >= 0 && popBox.x + popBox.width <= 210.5, JSON.stringify(popBox));
+    await swWin.keyboard.press("Escape");
+    await btn(swWin, "Reset palette").click();
+
+    // 2. Extreme numeric inputs (invalid 99999/-5 revert, valid font=256 + gap=512 + tile=2000 stability).
+    await swWin.setViewportSize({ width: 320, height: 650 });
+    const sTileNum = swWin.getByRole("spinbutton", { name: "Button size (px) exact value" });
+    await sTileNum.fill("99999");
+    assert.equal(await sTileNum.getAttribute("aria-invalid"), "true");
+    await sTileNum.press("Escape");
+    assert.equal(await sTileNum.inputValue(), "16");
+    await sTileNum.fill("2000");
+    await swWin.getByRole("spinbutton", { name: "Text size (px) exact value" }).fill("256");
+    await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).fill("512");
+    await sw(swWin, "Fit tools to panel size").click();
+    await stressPage.waitForFunction(() => ToolState.data.appearance.font === 256 && ToolState.data.appearance.gap === 512 && ToolState.data.appearance.autoFit === false);
+    // Settings sheet itself stays readable & within 210px viewport despite extreme 256px dock font.
+    await swWin.setViewportSize({ width: 210, height: 650 });
+    assert.equal(await swWin.evaluate(() => document.getElementById("sheetBody").scrollWidth <= document.getElementById("sheetBody").clientWidth + 1), true);
+    await btn(swWin, "Reset appearance").click();
+
+    // 3. Dblclick race when first click moves thumb onto baseline (4) while dirty -> must still persist 4!
+    const sGapRange = swWin.getByRole("slider", { name: "Grid gap (px)", exact: true });
+    await sGapRange.evaluate((el) => {
+      el.value = "10";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await sGapRange.evaluate((el) => {
+      el.value = "4";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await sGapRange.dblclick();
+    await swWin.waitForTimeout(260);
+    assert.equal(await swWin.locator(".save-badge").textContent(), "Saved");
+    assert.equal(await stressPage.evaluate(() => JSON.parse(localStorage.getItem("com.nasaat.aetools.preferences.v1")).appearance.gap), 4);
+
+    // 4. Promote falsy 0/false defaults, verify per-slider dblclick resets to 0 (not factory 4) and persists across reload.
+    await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).fill("0");
+    await swWin.getByRole("spinbutton", { name: "Corner radius (px) exact value" }).fill("0");
+    await sw(swWin, "Interface motion").click();
+    await sw(swWin, "Fit tools to panel size").click();
+    await btn(swWin, "Save as default").click();
+    await swWin.getByText("Current settings saved as your default.").waitFor();
+    await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).fill("10");
+    await swWin.getByRole("slider", { name: "Grid gap (px)", exact: true }).dblclick();
+    assert.equal(await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).inputValue(), "0");
+    await swWin.reload();
+    await swWin.getByRole("heading", { name: "Settings" }).waitFor();
+    assert.equal(await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).inputValue(), "0");
+    assert.equal(await sw(swWin, "Interface motion").getAttribute("aria-checked"), "false");
+
+    // 5. Pref-nav Arrow navigation & 210px/320px responsive reflow across ALL 6 Settings tabs.
+    await swWin.getByRole("button", { name: "Appearance", exact: true }).focus();
+    await swWin.keyboard.press("ArrowRight");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Icons");
+    await swWin.keyboard.press("End");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Guide");
+    for (const tabName of ["Appearance", "Icons", "Animation", "Tool options", "Layout", "Guide"]) {
+      await btn(swWin, tabName).click();
+      for (const width of [210, 320]) {
+        await swWin.setViewportSize({ width, height: 650 });
+        const ok = await swWin.evaluate(() => {
+          const s = document.getElementById("sheetBody"),
+            n = document.getElementById("prefNav");
+          return s.scrollWidth <= s.clientWidth + 1 && n.scrollWidth <= window.innerWidth + 1;
+        });
+        assert.ok(ok, tabName + " overflowed at " + width + "px");
+      }
+    }
+    await stressPage.close();
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");
   } finally {

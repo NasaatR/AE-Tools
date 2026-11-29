@@ -1,6 +1,20 @@
-# AE Tools · 2.9.1
+# AE Tools · 2.9.2
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.2 Workflow presets, Quick Options & UX stress-test hardening (Wave 2)
+
+Built on `a37c2e7bcbbde71baadfec1f1d41d46a5e86307d` (v2.8 remains immutable on GitHub Releases).
+
+- **High-value workflow upgrades (informed by KBar, Motion Tools Pro & FX Console UX patterns):**
+  - **Quick Tool Options & Inline Run (`Alt + Click` / `Alt + Enter`):** `Alt + Click` on any parameterized dock tile (or `Alt + Enter` in Search) opens inline Quick Options directly in the dock (even when detached Settings is enabled) with an immediate **Run** primary button that executes and closes on success.
+  - **Workflow Presets (built-in + custom):** Added curated non-destructive task views (**All tools**, **Text & Motion**, **Timeline & Cut**, **Layers & Comp**) plus user-saved custom presets (up to 16) in **Customize layout** and quick-switch via **`Alt + Click` on the Star button** (`Workflow presets` themed `listbox`) or Command Mode.
+  - **Command Mode (`>`) & Spatial Dock Navigation:** Prefixing Search with `>` switches the dock into Command Mode (presets, panel views, and tools); normal search now supports multi-word token matching (`"freeze frame"`, `"trim key"`). Added spatial `ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`/`Home`/`End` navigation across dock tiles and the 3×3 anchor grid, plus Arrow/Home/End navigation across Settings tabs.
+- **Multi-format color picker & extreme edge-case hardening:**
+  - Upgraded row color inputs (`maxLength = 32`) and the HSV Color Picker popover to accept and switch cleanly between **HEX**, **RGB**, and **HSL** formats (`Escape` reverts invalid draft text without closing Settings), added non-blocking `R=G=B` / `Tinted` monochrome cues, trapped `Tab` focus inside open color dialogs, and clamped `.color-popover` width + wrapped `.color-row` cleanly at `210 px`.
+  - Fixed slider `dblclick` race when click #1 lands directly on the baseline while `appearanceDirty` is active; wired per-slider reset baselines to promoted personal defaults (`ToolState.defaultAppearanceValue`); added `aria-invalid` + `Escape`/`blur` revert on out-of-`hardBounds` numeric input; clamped `#sheet` typography (`clamp(9px, var(--font), 16px)`) so extreme dock font sizes (`256 px`) keep Settings usable; guarded `board.js` `initial` floor at `gap = 512` and tightened `925 × 235` compact Transition Shifter layout; synced `activePreset` / `presets` dock rebuilds in `windows.js`.
+- **Validation:** 99 automated unit/contract/host/state/window tests passed (`npm test`) and Playwright Chromium Wave 2 stress tests passed (`npm run test:ui`) across 210–925 px (multi-format colors, extreme inputs, `0`/`false` persistence, slider races, keyboard navigation, and all 6 tabs at 210/320 px). Real Windows/AE 27 installation, ZXP/EXE packaging/signing, and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `fe2e5ec3593e8decfe0dc9f3d28d5752041bb2f9cc48f27caa62a3381ff46b87`
 
 ## 2.9.1 UX, controls & timeline upgrades (Wave 1)
 

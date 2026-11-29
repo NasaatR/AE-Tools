@@ -41,6 +41,24 @@ window.ToolState = (() => {
     Compact: { tile: defaults.tile, height: defaults.height, gap: defaults.gap },
     Comfortable: { tile: 48, height: 48, gap: 7 },
   };
+  const builtinPresets = [
+    { id: "all", name: "All tools", ids: null },
+    {
+      id: "text-motion",
+      name: "Text & Motion",
+      ids: ["textMoveIn", "textMoveOut", "textMoveBoth", "textReveal", "textMotion", "removeMotion", "autoFader", "transitionShifter"],
+    },
+    {
+      id: "timeline-cut",
+      name: "Timeline & Cut",
+      ids: ["trimKeys", "trimBelow", "trimAbove", "workArea", "sequence", "freezeLastFrame", "reverseKeys", "transitionShifter"],
+    },
+    {
+      id: "layers-comp",
+      name: "Layers & Comp",
+      ids: ["anchor", "align", "parent", "sourceComp", "trimComp", "folders", "sortItems"],
+    },
+  ];
   const initial = () => ({
     version: 1,
     layoutVersion: 3,
@@ -49,6 +67,8 @@ window.ToolState = (() => {
     hidden: [],
     wide: [],
     favorites: [],
+    activePreset: "all",
+    presets: {},
     params: {},
     revision: 0,
     iconOverrides: {},
@@ -88,6 +108,18 @@ window.ToolState = (() => {
       for (const [id, name] of Object.entries(x.buttonNames || {})) {
         if (id.startsWith("saved.") && DockIcons.validSlot(id) && typeof name === "string" && name.trim())
           s.buttonNames[id] = name.trim().slice(0, 80);
+      }
+      const validPresetTool = (id) => ids.has(id) || /^saved\.\d{1,16}\.\d{1,9}\.\d{1,10}$/.test(id);
+      if (x.presets && typeof x.presets === "object" && !Array.isArray(x.presets)) {
+        for (const [pid, entry] of Object.entries(x.presets).slice(0, 16)) {
+          if (!/^custom\.[a-z0-9-]+$/.test(pid) || !entry || typeof entry !== "object") continue;
+          const pname = typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "";
+          const pids = [...new Set((Array.isArray(entry.ids) ? entry.ids : []).filter(validPresetTool))];
+          if (pname && pids.length) s.presets[pid] = { name: pname, ids: pids };
+        }
+      }
+      if (typeof x.activePreset === "string" && (builtinPresets.some((p) => p.id === x.activePreset) || Object.hasOwn(s.presets, x.activePreset))) {
+        s.activePreset = x.activePreset;
       }
       const a = x.appearance || {};
       if (["Line", "Frosted"].includes(a.iconStyle)) s.appearance.iconStyle = a.iconStyle;
@@ -205,6 +237,8 @@ window.ToolState = (() => {
       layout: { order: [...data.order], hidden: [...data.hidden], wide: [...data.wide], favorites: [...data.favorites] },
       tools,
     };
+    if (data.activePreset && data.activePreset !== "all") out.layout.preset = data.activePreset;
+    if (Object.keys(data.presets).length) out.presets = JSON.parse(JSON.stringify(data.presets));
     if (Object.keys(data.iconOverrides).length) {
       out.icons = Object.fromEntries(
         Object.entries(data.iconOverrides).map(([slot, value]) => [slot, value.startsWith("data:") ? "custom image" : value]),
@@ -251,13 +285,20 @@ window.ToolState = (() => {
       hidden: !appearanceOnly && Array.isArray(layout.hidden) ? layout.hidden : appearanceOnly ? data.hidden : [],
       wide: !appearanceOnly && Array.isArray(layout.wide) ? layout.wide : appearanceOnly ? data.wide : [],
       favorites: !appearanceOnly && Array.isArray(layout.favorites) ? layout.favorites : appearanceOnly ? data.favorites : [],
+      activePreset: !appearanceOnly && typeof layout.preset === "string" ? layout.preset : appearanceOnly ? data.activePreset : "all",
+      presets: !appearanceOnly && parsed.presets && typeof parsed.presets === "object" ? parsed.presets : appearanceOnly ? data.presets : {},
       params: !appearanceOnly && parsed.tools && typeof parsed.tools === "object" ? parsed.tools : appearanceOnly ? data.params : {},
       iconOverrides,
       buttonColors: !appearanceOnly && parsed.buttonColors && typeof parsed.buttonColors === "object" ? parsed.buttonColors : appearanceOnly ? data.buttonColors : {},
       buttonNames: { ...data.buttonNames },
     };
     const next = read(JSON.stringify(snapshot));
-    const appearanceChanges = Object.keys(defaults).filter((k) => next.appearance[k] !== data.appearance[k]).length;
+    let appearanceChanges = Object.keys(defaults).filter((k) => next.appearance[k] !== data.appearance[k]).length;
+    for (const theme of ["Dark", "Light"]) {
+      for (const name of Object.keys(palettes[theme])) {
+        if (next.appearance.palettes[theme][name] !== data.appearance.palettes[theme][name]) appearanceChanges++;
+      }
+    }
     const toolCount = Object.keys(next.params).length;
     const iconCount = Object.keys(parsed.icons || {}).length;
     return {
@@ -270,6 +311,7 @@ window.ToolState = (() => {
         appearanceChanges,
         toolCount,
         iconCount,
+        presetCount: Object.keys(next.presets).length,
       },
     };
   }
@@ -326,17 +368,56 @@ window.ToolState = (() => {
     });
     return "factory";
   }
+  function defaultAppearanceValue(k) {
+    const saved = getUserDefault();
+    return saved?.appearance?.[k] ?? defaults[k];
+  }
+  function listPresets() {
+    return [
+      ...builtinPresets.map((p) => ({ ...p, custom: false })),
+      ...Object.entries(data.presets).map(([id, p]) => ({ id, name: p.name, ids: [...p.ids], custom: true })),
+    ];
+  }
+  function presetById(id) {
+    return listPresets().find((p) => p.id === id) || builtinPresets[0];
+  }
+  function savePreset(rawName, toolIds) {
+    const name = String(rawName || "").trim().slice(0, 40);
+    if (!name) throw Error("Enter a preset name.");
+    const ids = [...new Set((toolIds || []).filter(Boolean))];
+    if (!ids.length) throw Error("Show at least one tool before saving a preset.");
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "preset";
+    const existing = Object.entries(data.presets).find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
+    let id = existing?.[0] || "custom." + slug;
+    if (!existing && Object.keys(data.presets).length >= 16) throw Error("Preset limit reached (16 custom presets).");
+    if (!existing && data.presets[id]) {
+      let n = 2;
+      while (data.presets["custom." + slug + "-" + n]) n++;
+      id = "custom." + slug + "-" + n;
+    }
+    data.presets[id] = { name, ids };
+    data.activePreset = id;
+    return id;
+  }
+  function deletePreset(id) {
+    if (!Object.hasOwn(data.presets, id)) return false;
+    delete data.presets[id];
+    if (data.activePreset === id) data.activePreset = "all";
+    return true;
+  }
   function resetLayout(mode = "default") {
     const saved = mode === "default" ? getUserDefault() : null;
     if (saved) {
       data.order = [...saved.order];
       data.hidden = [...saved.hidden];
       data.wide = [...saved.wide];
+      data.activePreset = saved.activePreset || "all";
       return "saved";
     }
     data.order = CATALOG.map((t) => t.id);
     data.hidden = [];
     data.wide = [];
+    data.activePreset = "all";
     return "factory";
   }
   function resetTool(id, mode = "default") {
@@ -363,6 +444,11 @@ window.ToolState = (() => {
     hasUserDefault,
     saveUserDefault,
     clearUserDefault,
+    defaultAppearanceValue,
+    listPresets,
+    presetById,
+    savePreset,
+    deletePreset,
     resetAppearance,
     resetLayout,
     resetTool,
