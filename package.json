@@ -1,9 +1,10 @@
 {
   "name": "ae-tools",
-  "version": "2.9.4",
+  "version": "2.9.5",
   "private": true,
   "scripts": {
     "build": "node tools/build.js",
+    "pack": "node tools/pack.js",
     "test": "node tools/build.js && node --test tests/*.test.js",
     "test:ui": "node tests/browser.js"
   },

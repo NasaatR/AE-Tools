@@ -1034,7 +1034,9 @@ const path = require("node:path");
     assert.equal(await w4Gap.getAttribute("aria-invalid"), null);
     await btn(swWin, "Reset appearance").click();
     const swDone = swWin.waitForEvent("close");
-    await swWin.keyboard.press("Escape");
+    await swWin.keyboard.down("Escape").catch((e) => {
+      if (!swWin.isClosed()) throw e;
+    });
     await swDone;
 
     // Alt+Click on Anchor point opens Icon Editor directly (matching tooltip) & footer stays within 210px width
@@ -1061,6 +1063,105 @@ const path = require("node:path");
     await p.getByText("2 selected · 2 text").waitFor();
     assert.equal(await p.evaluate(() => document.getElementById("sheetBody").scrollWidth <= document.getElementById("sheetBody").clientWidth + 1), true);
     await btn(p, "Close").click();
+
+    // Wave 4 Craft: Ctrl+K Command Mode, Repeat Last (pinned + Alt+Shift+R), Alt+Enter Quick Options inside Command Mode, ? Shortcuts Guide under Cyrillic, enriched Diagnostics, and Import Merge vs Replace diff.
+    await p.setViewportSize({ width: 380, height: 560 });
+    await p.evaluate(() => { window.motionRequests = []; });
+    await p.locator('[data-icon-slot="anchor.8"]').click();
+    await p.waitForFunction(() => window.motionRequests.some((x) => x.includes("'anchor','8'")));
+    await p.evaluate(() => { window.motionRequests = []; });
+
+    // Ctrl+K (layout-independent KeyK) opens Command Mode with Repeat · Move anchor pinned first
+    await p.evaluate(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "л", code: "KeyK", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    assert.equal(await p.getByRole("searchbox").inputValue(), ">");
+    await p.locator(".command-item").filter({ hasText: "Repeat · Move anchor" }).waitFor();
+    assert.match(await p.locator(".command-item").first().textContent(), /Bottom right/);
+
+    // 210px Command Mode reflow check
+    await p.setViewportSize({ width: 210, height: 560 });
+    assert.equal(await p.evaluate(() => document.getElementById("workspace").scrollWidth <= document.getElementById("workspace").clientWidth + 1), true);
+    await p.setViewportSize({ width: 380, height: 560 });
+
+    // Press Enter on > to execute Repeat · Move anchor (Bottom right -> anchor 8)
+    await p.getByRole("searchbox").press("Enter");
+    await p.waitForFunction(() => window.motionRequests.some((x) => x.includes("'anchor','8'")));
+    assert.equal(await p.getByRole("searchbox").inputValue(), "");
+
+    // Alt+Shift+R (layout-independent KeyR) repeats Move anchor again
+    await p.evaluate(() => {
+      window.motionRequests = [];
+      document.activeElement?.blur?.();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "К", code: "KeyR", altKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await p.waitForFunction(() => window.motionRequests.some((x) => x.includes("'anchor','8'")));
+
+    // Alt+Enter inside Command Mode opens Quick Options for matching parameterized tool
+    await p.getByRole("searchbox").fill(">freeze last");
+    await p.getByRole("searchbox").press("Alt+Enter");
+    await p.getByRole("heading", { name: "Freeze last frame" }).waitFor();
+    await btn(p, "Close").click();
+    await p.getByRole("searchbox").fill("");
+
+    // ? (Shift+Slash even on Cyrillic layout) opens Tool guide (detached popup when detachedSettings=true) with Keyboard shortcuts card
+    const guidePopPromise = p.waitForEvent("popup");
+    await p.evaluate(() => {
+      document.activeElement?.blur?.();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    const guidePop = await guidePopPromise;
+    await guidePop.getByRole("heading", { name: "Tool guide" }).waitFor();
+    await guidePop.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+    const guideDone = guidePop.waitForEvent("close");
+    await guidePop.keyboard.down("Escape").catch((e) => {
+      if (!guidePop.isClosed()) throw e;
+    });
+    await guideDone;
+
+    // Enriched Diagnostic report includes Comp, State, Overrides, Last command, and sanitized Logs
+    await btn(p, "Details").click();
+    const diagText = await p.getByRole("textbox", { name: "Diagnostic report" }).inputValue();
+    assert.match(diagText, /Comp: 1080 × 1920/);
+    assert.match(diagText, /State: Dark/);
+    assert.match(diagText, /Last command: anchor \(Bottom right\)/);
+    await btn(p, "Close").click();
+
+    // Import Settings Merge vs Replace mode radio + live pre-flight diff preview in detached Settings
+    await p.evaluate(() => {
+      ToolState.data.favorites = ["anchor"];
+      ToolState.savePreset("Local Keep", ["anchor", "align"]);
+      ToolState.save();
+    });
+    const mergePopPromise = p.waitForEvent("popup");
+    await btn(p, "Settings").click();
+    const mWin = await mergePopPromise;
+    mWin.on("pageerror", (e) => errors.push(String(e)));
+    await mWin.getByRole("heading", { name: "Settings" }).waitFor();
+    await btn(mWin, "Import settings").click();
+    const mergeSnap = {
+      format: "AE Tools settings",
+      schema: 1,
+      productVersion,
+      appearance: { theme: "Light", gap: 2 },
+      layout: { favorites: ["sequence"] },
+      tools: { sequence: { overlap: 9 } },
+      presets: { "custom.pack": { name: "Pack Set", ids: ["sequence"] } },
+    };
+    await mWin.getByRole("textbox", { name: "Import settings JSON" }).fill(JSON.stringify(mergeSnap));
+    await mWin.waitForFunction(() => document.querySelector(".import-preview")?.textContent.includes("(Replace)"));
+    await radio(mWin, "Merge into current").click();
+    await mWin.waitForFunction(() => document.querySelector(".import-preview")?.textContent.includes("(Merge)"));
+    assert.match(await mWin.locator(".import-preview").textContent(), /1 tool.*1 preset/);
+    await btn(mWin, "Apply settings").click();
+    await mWin.getByText("Settings merged into workspace.").waitFor();
+    await p.waitForFunction(() => ToolState.data.favorites.includes("anchor") && ToolState.data.favorites.includes("sequence") && Object.hasOwn(ToolState.data.presets, "custom.local-keep") && Object.hasOwn(ToolState.data.presets, "custom.pack") && ToolState.data.params.sequence?.overlap === 9);
+    const mergeDone = mWin.waitForEvent("close");
+    await mWin.keyboard.down("Escape").catch((e) => {
+      if (!mWin.isClosed()) throw e;
+    });
+    await mergeDone;
+
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");
   } finally {

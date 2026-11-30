@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.4",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.5",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -30,6 +30,8 @@ let favoritesOnly = false,
   statusMessage = "",
   host = "Browser preview",
   logs = [],
+  lastCommand = null,
+  recentToolIds = [],
   motionWatchTimer = 0,
   toolbarSignature = "",
   activeOverlay = null,
@@ -399,6 +401,66 @@ function directionStrip() {
   }
   return strip;
 }
+function formatCommandSummary(t, override) {
+  if (!t) return "";
+  if (t.saved) return "Saved button";
+  if (t.id === "anchor") {
+    const idx = override?.[0] ?? ToolState.param(t, t.params[0]);
+    return t.params[0].choices[idx] || "";
+  }
+  if (t.id === "align") {
+    const ref = override?.[0] ?? ToolState.param(t, t.params[0]);
+    const op = override?.[1] ?? ToolState.param(t, t.params[1]);
+    return (ref ? "Sel" : "Comp") + " · " + (t.params[1].choices[op] || "");
+  }
+  if (!t.params?.length) return "";
+  if (t.id === "sequence") return ToolState.param(t, t.params[0]) + " fr";
+  if (t.id === "freezeLastFrame") return t.params[0].choices[ToolState.param(t, t.params[0])] || "";
+  if (t.id === "reverseKeys") return ToolState.param(t, t.params[0]) ? "All keyed" : "Selected";
+  if (t.id === "trimKeys") {
+    return (ToolState.param(t, t.params[0]) ? "Sel" : "All") + " · " + ["Both", "In", "Out"][ToolState.param(t, t.params[1])];
+  }
+  if (t.id === "trimBelow" || t.id === "trimAbove") return ToolState.param(t, t.params[0]) ? "Overlap" : "Match";
+  if (t.id === "parent") return ToolState.param(t, t.params[0]) ? "Per layer" : "Shared";
+  if (t.id === "sourceComp") return t.params[0].choices[ToolState.param(t, t.params[0])] || "";
+  if (t.id === "textReveal") {
+    return ToolState.param(t, t.params[0]) + " fr" + (ToolState.param(t, t.params[1]) ? " + Exit" : "");
+  }
+  if (t.id === "textMoveIn" || t.id === "textMoveOut" || t.id === "textMoveBoth") {
+    const unit = ToolState.param(t, t.params[0]) ? "Words" : "Lines";
+    const motionOn = ToolState.param(t, t.params.find((p) => p.key === "motion")) !== 0;
+    const distUnit = ToolState.param(t, t.params.find((p) => p.key === "travelUnit"));
+    const dist = !motionOn
+      ? "Opacity"
+      : distUnit
+        ? ToolState.param(t, t.params.find((p) => p.key === "travelPercent")) + "%"
+        : ToolState.param(t, t.params.find((p) => p.key === "travel")) + " px";
+    return unit + " · " + dist;
+  }
+  if (t.id === "autoFader") {
+    return ["In+Out", "In", "Out"][ToolState.param(t, t.params[0])] + " · " + ToolState.param(t, t.params[1]) / 10 + "s";
+  }
+  if (t.id === "removeMotion") {
+    return (t.params[0].choices[ToolState.param(t, t.params[0])] || "") + " · " + ["In", "Out", "In+Out"][ToolState.param(t, t.params[1])];
+  }
+  if (t.id === "transitionShifter") return t.params[0].choices[ToolState.param(t, t.params[0])] || "";
+  if (t.id === "saveLayers") return ToolState.param(t, t.params[0]) ? "Adapt" : "Original";
+  return "";
+}
+function repeatLastCommand() {
+  if (busy) return;
+  if (!lastCommand) {
+    setStatus("Run a tool first to repeat it.");
+    return;
+  }
+  const live = byId.get(lastCommand.id) || DockIcons.saved.find((s) => s.id === lastCommand.id);
+  if (!live) {
+    lastCommand = null;
+    setStatus("Last command is no longer available.", "error");
+    return;
+  }
+  return execute(live, lastCommand.override ? [...lastCommand.override] : undefined);
+}
 function render() {
   document.body.dataset.iconStyle = A.iconStyle;
   if (SettingsWindow.child) return;
@@ -440,7 +502,35 @@ function render() {
     const list = el("div", "command-list");
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", "Commands");
+    const allTools = ordered().concat(DockIcons.saved);
+    const recentSet = new Set(recentToolIds);
+    const recentTools = recentToolIds
+      .map((id) => allTools.find((t) => t.id === id))
+      .filter(Boolean);
+    const rankedTools = [...recentTools, ...allTools.filter((t) => !recentSet.has(t.id))];
+    const repeatLive = lastCommand && (byId.get(lastCommand.id) || DockIcons.saved.find((s) => s.id === lastCommand.id));
     const commands = [
+      ...(repeatLive
+        ? [
+            {
+              title: "Repeat · " + lastCommand.title,
+              meta: (lastCommand.summary ? lastCommand.summary + " · " : "") + "Alt+Shift+R",
+              kind: "Last",
+              glyph: lastCommand.icon,
+              tool: repeatLive,
+              search: "repeat last previous again " + lastCommand.title.toLowerCase() + " " + lastCommand.summary.toLowerCase(),
+              run(e) {
+                if (e?.altKey) {
+                  openQuickTool(repeatLive);
+                  return;
+                }
+                dom.search.value = "";
+                render();
+                repeatLastCommand();
+              },
+            },
+          ]
+        : []),
       ...ToolState.listPresets().map((preset) => ({
         title: "Preset · " + preset.name,
         kind: preset.id === S.activePreset ? "Active" : "Preset",
@@ -487,10 +577,10 @@ function render() {
         run: () => motionEditor(),
       },
       {
-        title: "Tool guide",
-        kind: "Panel",
+        title: "Tool guide & shortcuts",
+        kind: "Panel · ?",
         glyph: "search",
-        search: "tool guide help documentation",
+        search: "tool guide help documentation shortcuts",
         run: () => (A.detachedSettings ? SettingsWindow.open("guide") : guide()),
       },
       {
@@ -500,29 +590,48 @@ function render() {
         search: "diagnostics error report logs",
         run: () => diagnostics(false),
       },
-      ...ordered()
-        .concat(DockIcons.saved)
-        .map((t) => ({
+      ...rankedTools.map((t) => {
+        const meta = formatCommandSummary(t);
+        return {
           title: buttonTitle(t),
-          kind: t.category,
+          meta,
+          kind: recentSet.has(t.id) ? "Recent · " + t.category : t.category,
           glyph: t.icon,
-          search: (buttonTitle(t) + " " + t.category + " " + t.help).toLowerCase(),
-          run: (e) => (e?.altKey ? openQuickTool(t) : execute(t)),
-        })),
+          tool: t,
+          search: (buttonTitle(t) + " " + t.category + " " + t.help + " " + meta).toLowerCase(),
+          run(e) {
+            if (e?.altKey) {
+              openQuickTool(t);
+              return;
+            }
+            dom.search.value = "";
+            render();
+            execute(t);
+          },
+        };
+      }),
     ];
     for (const cmd of commands) {
       if (cq && !matchesQuery(cmd.search + " " + cmd.title.toLowerCase(), cq)) continue;
       const item = button("", cmd.run, "command-item");
-      item.append(icon(cmd.glyph), el("span", "command-title", cmd.title), el("span", "command-kind", cmd.kind));
+      if (cmd.tool) {
+        item._tool = cmd.tool;
+        item.title = cmd.title + (cmd.meta ? " (" + cmd.meta + ")" : "") + " · Enter runs · Alt+Enter options";
+      }
+      item.append(icon(cmd.glyph), el("span", "command-title", cmd.title));
+      if (cmd.meta) item.append(el("span", "command-meta", cmd.meta));
+      item.append(el("span", "command-kind", cmd.kind));
       list.append(item);
     }
     if (!list.childElementCount) list.append(el("p", "empty", "No matching commands."));
+    target.classList.add("is-commands");
     target.style.gridTemplateColumns = "";
     target.style.gridTemplateRows = "";
     target.replaceChildren(list);
     dom.favorites.setAttribute("aria-pressed", favoritesOnly);
     return;
   }
+  target.classList.remove("is-commands");
   const hiddenSet = new Set(S.hidden);
   const presetSet = activePreset.ids ? new Set(activePreset.ids) : null;
   const favSet = favoritesOnly ? new Set(S.favorites) : null;
@@ -585,6 +694,7 @@ async function execute(t, override) {
   if (busy) return;
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
+  const savedOverride = override ? [...override] : null;
   setCommandBusy(true);
   setStatus("Running " + buttonTitle(t) + "…");
   const textOpacityOnly = t.params?.some((p) => p.creationOnly && p.key === "motion" && ToolState.param(t, p) === 0);
@@ -604,6 +714,14 @@ async function execute(t, override) {
     const recall = t.saved && [...t.saved, ToolState.param(layerOptions, layerOptions.params[0])];
     if (t.saved) logged = recall;
     const [msg] = t.saved ? await AEBridge.run("recallSaved", recall) : await AEBridge.run(t.id, params);
+    lastCommand = {
+      id: t.id,
+      title: buttonTitle(t),
+      icon: t.icon,
+      override: savedOverride,
+      summary: formatCommandSummary(t, savedOverride),
+    };
+    recentToolIds = [t.id, ...recentToolIds.filter((x) => x !== t.id)].slice(0, 6);
     setStatus(msg, "online");
     addLog(t.id, logged, msg);
     return true;
@@ -2129,7 +2247,8 @@ function openImportSettings(container, status) {
   field.setAttribute("aria-describedby", preview.id);
   status.textContent = "";
   status.classList.remove("is-error");
-  let promoteAsDefault = false;
+  let promoteAsDefault = false,
+    importMode = "replace";
   const fileInput = el("input");
   fileInput.type = "file";
   fileInput.accept = ".json,application/json";
@@ -2147,6 +2266,29 @@ function openImportSettings(container, status) {
       preview.classList.add("is-error");
     }
   };
+  function formatDiffSummary(s) {
+    const parts = [];
+    if (s.appearanceChanges) parts.push(s.appearanceChanges + " appearance");
+    if (s.toolChanges) parts.push(s.toolChanges + " tool" + (s.toolChanges === 1 ? "" : "s"));
+    if (s.presetChanges) parts.push(s.presetChanges + " preset" + (s.presetChanges === 1 ? "" : "s"));
+    if (s.layoutChanges) parts.push(s.layoutChanges + " layout");
+    if (s.iconChanges) parts.push(s.iconChanges + " icon" + (s.iconChanges === 1 ? "" : "s"));
+    if (s.colorChanges) parts.push(s.colorChanges + " color" + (s.colorChanges === 1 ? "" : "s"));
+    const delta = parts.length ? parts.join(", ") : "matches current";
+    return (
+      "Valid · " +
+      s.theme +
+      " · " +
+      s.tile +
+      " px · " +
+      delta +
+      " (" +
+      (importMode === "merge" ? "Merge" : "Replace") +
+      ") · " +
+      s.toolCount +
+      " tool presets"
+    );
+  }
   function validatePreview() {
     const raw = field.value.trim();
     if (!raw) {
@@ -2155,21 +2297,9 @@ function openImportSettings(container, status) {
       return null;
     }
     try {
-      const info = ToolState.parseSettingsSnapshot(raw);
-      const s = info.summary;
+      const info = ToolState.parseSettingsSnapshot(raw, { mode: importMode });
       preview.classList.remove("is-error");
-      preview.textContent =
-        "Valid · " +
-        s.theme +
-        " · " +
-        s.tile +
-        " px · " +
-        s.appearanceChanges +
-        " appearance change" +
-        (s.appearanceChanges === 1 ? "" : "s") +
-        " · " +
-        s.toolCount +
-        " tool presets";
+      preview.textContent = formatDiffSummary(info.summary);
       return info;
     } catch (e) {
       preview.classList.add("is-error");
@@ -2178,6 +2308,11 @@ function openImportSettings(container, status) {
     }
   }
   field.oninput = validatePreview;
+  const modeChoice = choices(box, "Import mode", ["Replace all", "Merge into current"], 0, (i) => {
+    importMode = i ? "merge" : "replace";
+    validatePreview();
+  });
+  modeChoice.wrap.classList.add("import-mode");
   const promoteCheck = checkbox(box, "Also save as my default reset profile", false, (v) => {
     promoteAsDefault = v;
   });
@@ -2201,13 +2336,23 @@ function openImportSettings(container, status) {
       "Apply settings",
       () => {
         try {
-          ToolState.importSettings(field.value);
-          if (promoteAsDefault) ToolState.saveUserDefault(PRODUCT_VERSION, field.value);
+          ToolState.importSettings(field.value, { mode: importMode });
+          if (promoteAsDefault) {
+            ToolState.saveUserDefault(PRODUCT_VERSION, importMode === "merge" ? undefined : field.value);
+          }
           appearance();
           render();
           status.classList.remove("is-error");
           const err = persist();
-          settings(err || (promoteAsDefault ? "Settings imported and saved as default." : "Settings imported."), '[data-pref-action="importSettings"]');
+          settings(
+            err ||
+              (promoteAsDefault
+                ? "Settings imported and saved as default."
+                : importMode === "merge"
+                  ? "Settings merged into workspace."
+                  : "Settings imported."),
+            '[data-pref-action="importSettings"]',
+          );
         } catch (e) {
           preview.textContent = e.message;
           preview.classList.add("is-error");
@@ -2219,7 +2364,7 @@ function openImportSettings(container, status) {
     button("Load file…", () => fileInput.click()),
     button("Cancel", () => closeImportBox(true)),
   );
-  box.append(field, preview, fileInput, bar);
+  box.append(field, modeChoice.wrap, preview, fileInput, bar);
   const checkRow = box.querySelector(".import-promote");
   if (checkRow) box.insertBefore(checkRow, bar);
   container.append(box);
@@ -2259,13 +2404,14 @@ function guide() {
   const list = el("div", "guide-list");
   body.append(search, list);
   const guides = [
-    ["Update and open", "Close After Effects, run the Windows installer, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
+    ["Keyboard shortcuts", "Dock: / focuses Search (works on EN & RU layouts) · Ctrl+K opens Command Mode (>) · Alt+Shift+R repeats the last command · ? opens this Guide. Search: Enter runs top match · Alt+Enter opens Quick Options. Tiles: Alt+Click opens Quick Options (or Icon Editor on Anchor) · Alt+Click Star switches Workflow Presets · Right-click customizes any icon. Modals: Esc steps back LIFO without losing drafts."],
+    ["Update and open", "Close After Effects, run the Windows installer, or extract the portable CEP ZIP into %APPDATA%\\Adobe\\CEP\\extensions\\, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
     ["Text Move and Auto Fader", "Use Text Move for lines or words. Auto Fader drives the whole layer. Drag In to set the end of the entrance, or Out to set the start of the exit. New animations use two seconds when the layer is long enough."],
     ["Timing multiple layers", "Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
     ["Freeze last frame & Reverse keyframes", "Freeze last frame samples the last visible frame cleanly without hitting the empty terminal keyframe and holds to comp end, work area end or current out point. Reverse keyframes swaps temporal ease and inverts spatial tangents across selected keys or properties."],
     ["Edit, remove and reapply", "Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
-    ["Share and promote settings", "Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings to apply or promote a pasted snapshot to your local reset default. Double-click any slider track or use its Reset button to restore defaults."],
-    ["Quick options, presets & command mode", "Alt+Click any parameterized dock tile (or press Alt+Enter in Search) to open Quick Options and run immediately. Type > in Search for Command Mode, or Alt+Click the Star button to switch Workflow Presets."],
+    ["Share, merge and promote settings", "Appearance → Copy settings copies your current appearance, layout and tool defaults as portable JSON. Use Import settings in Replace all or Merge into current mode, preview exact diffs, and optionally save the result as your personal reset default. Double-click any slider track or use its Reset button to restore defaults."],
+    ["Quick options, presets & command mode", "Alt+Click any parameterized dock tile (or press Alt+Enter in Search or Command Mode) to open Quick Options and run immediately. Press Ctrl+K (or type >) for Command Mode with Repeat Last pinned first, or Alt+Click the Star button to switch Workflow Presets."],
     ...CATALOG.map((t) => [t.title, t.help]),
   ].map(([title, help]) => [title, help, (title + " " + help).toLowerCase()]);
   function draw() {
@@ -3293,17 +3439,55 @@ function layout(focusId, focusAction, focusSelector = "") {
     ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
   }
 }
+function diagnosticReportText() {
+  const activePreset = ToolState.presetById(S.activePreset);
+  const comp = dom.compositionInfo?.textContent || "No active composition";
+  const overrides = [];
+  for (const t of CATALOG) {
+    const entry = S.params[t.id];
+    if (!entry) continue;
+    for (const p of t.params || []) {
+      if (Object.hasOwn(entry, p.key) && entry[p.key] !== p.default) {
+        overrides.push(t.id + "." + p.key + "=" + entry[p.key]);
+      }
+    }
+  }
+  const lines = [
+    "AE Tools " + PRODUCT_VERSION,
+    "Host: " + host,
+    "Comp: " + comp,
+    "State: " +
+      A.theme +
+      " (" +
+      activePalette() +
+      ") · " +
+      A.tile +
+      " px (" +
+      ToolState.densityPreset(A) +
+      ") · Auto-fit " +
+      (A.autoFit ? "on" : "off") +
+      " · Detached " +
+      (A.detachedSettings ? "on" : "off") +
+      " · Preset: " +
+      activePreset.name +
+      " · User default: " +
+      (ToolState.hasUserDefault() ? "yes" : "no") +
+      " · Saved buttons: " +
+      DockIcons.saved.length,
+    "Overrides: " +
+      (overrides.length
+        ? overrides.slice(0, 20).join(", ") + (overrides.length > 20 ? " (+" + (overrides.length - 20) + " more)" : "")
+        : "none"),
+  ];
+  if (lastCommand) lines.push("Last command: " + lastCommand.id + (lastCommand.summary ? " (" + lastCommand.summary + ")" : ""));
+  if (ToolState.error) lines.push("Settings: " + ToolState.error);
+  if (logs.length) lines.push("Logs:\n" + logs.join("\n"));
+  return lines.join("\n");
+}
 function diagnostics(error) {
   const body = openSheet(error ? "Command details" : "Diagnostics");
   if (error) body.append(el("p", "hint", statusMessage));
-  const report =
-    "AE Tools " +
-    PRODUCT_VERSION +
-    "\n" +
-    host +
-    "\n" +
-    (ToolState.error ? "Settings: " + ToolState.error + "\n" : "") +
-    logs.join("\n");
+  const report = diagnosticReportText();
   const field = el("textarea");
   field.readOnly = true;
   field.value = report;
@@ -3316,7 +3500,24 @@ function diagnostics(error) {
     button("Copy report", () => {
       field.focus();
       field.select();
-      ack.textContent = document.execCommand("copy") ? "Copied." : "Select and copy the report.";
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch (e) {}
+      if (copied) {
+        ack.textContent = "Copied.";
+      } else if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(report)
+          .then(() => {
+            ack.textContent = "Copied.";
+          })
+          .catch(() => {
+            ack.textContent = "Select and copy the report.";
+          });
+      } else {
+        ack.textContent = "Select and copy the report.";
+      }
     }),
     button("Save TXT", () => {
       try {
@@ -3370,7 +3571,8 @@ dom.search.onkeydown = (e) => {
       const firstCmd = dom.groups.querySelector(".command-item:not(:disabled)");
       if (firstCmd) {
         e.preventDefault();
-        firstCmd.click();
+        if (e.altKey && firstCmd._tool) openQuickTool(firstCmd._tool);
+        else firstCmd.click();
       }
       return;
     }
@@ -3398,8 +3600,13 @@ dom.search.onkeydown = (e) => {
 };
 dom.groups.onkeydown = (e) => {
   if (!dom.sheet.hidden || e.target.closest(".align-refs")) return;
-  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
   const cmdList = dom.groups.querySelector(".command-list");
+  if (cmdList && e.key === "Enter" && e.altKey && e.target._tool) {
+    e.preventDefault();
+    openQuickTool(e.target._tool);
+    return;
+  }
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
   if (cmdList) {
     const cmds = [...cmdList.querySelectorAll(".command-item:not(:disabled)")];
     const idx = cmds.indexOf(e.target);
@@ -3507,6 +3714,50 @@ document.addEventListener("keydown", (e) => {
       dom.search.value = "";
       render();
     }
+  }
+  if (
+    !SettingsWindow.child &&
+    dom.sheet.hidden &&
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    e.code === "KeyK"
+  ) {
+    e.preventDefault();
+    if (!dom.search.value.trim().startsWith(">")) {
+      dom.search.value = ">";
+      render();
+    }
+    dom.search.focus();
+    const len = dom.search.value.length;
+    dom.search.setSelectionRange?.(len, len);
+    return;
+  }
+  if (
+    !SettingsWindow.child &&
+    dom.sheet.hidden &&
+    e.altKey &&
+    e.shiftKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    e.code === "KeyR"
+  ) {
+    e.preventDefault();
+    repeatLastCommand();
+    return;
+  }
+  if (
+    !SettingsWindow.child &&
+    dom.sheet.hidden &&
+    ((e.code === "Slash" && e.shiftKey) || e.key === "?") &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
+  ) {
+    e.preventDefault();
+    if (A.detachedSettings) SettingsWindow.open("guide");
+    else guide();
+    return;
   }
   if (
     (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) &&

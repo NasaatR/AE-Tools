@@ -1,5 +1,7 @@
 # AE Tools
 
+**[Русская версия](README.ru.md)** · [Project state](PROJECT_STATE.md) · [Roadmap](docs/ROADMAP.md) · [Releases](https://github.com/NasaatR/AE-Tools/releases)
+
 Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move anchors, align bounds, parent to centered nulls, trim spans, freeze last frames, reverse keyframes, wrap footage at source FPS/size, sort bins, and drive text or fade animations with editable markers.
 
 ---
@@ -40,17 +42,18 @@ Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move an
 ## Controls, Presets & Accessibility
 
 - **Neutral Monochrome & Contrast (`R=G=B`):** Dark (`#191919` / `#212121`) and Light (`#f1f1f1` / `#fcfcfc`) themes, CEP 12 / Chromium 99 safe (no `oklch()`), auto-contrasted `--accent-ui` in Light mode (`>= 4.5:1`), Windows High Contrast (`forced-colors`) support, themed `listbox` dropdowns, and an HSV Color Picker supporting **HEX**, **RGB**, and **HSL** with `R=G=B` / `Tinted` indicators.
-- **WCAG 2.2 AA & Keyboard Ergonomics:** Full `radiogroup`, `switch`, `listbox`, and 2D color `slider` semantics; layout-independent `/` Search shortcut (`KeyboardEvent.code`); spatial dock & 3×3 anchor arrow navigation; in-place focus retention across settings redraws/tabs; sticky scroll clearance; wheel-safe numeric inputs; and `PageUp` / `PageDown` / `Home` / `End` slider keys.
-- **Quick Tool Options (`Alt + Click` / `Alt + Enter`):** Open inline options for any parameterized dock tile without leaving the dock and execute immediately via **Run**.
-- **Workflow Presets & Command Mode (`>`):** Switch curated task views (**All tools**, **Text & Motion**, **Timeline & Cut**, **Layers & Comp**) or save custom presets (up to 16) in **Customize layout** and via **`Alt + Click` on the Star button**. Type `>` in Search for Command Mode or search with multi-word tokens (`freeze frame`, `trim key`).
-- **Per-Slot Icon Customization:** **Right-click any dock button** (or toolbar/pad slot) to pick a Lucide glyph, Frosted artwork, uploaded SVG/PNG/WebP/JPEG silhouette, custom ink/fill colors, or jump to **Tool options…**.
+- **WCAG 2.2 AA & Keyboard Ergonomics:** Full `radiogroup`, `switch`, `listbox`, and 2D color `slider` semantics; layout-independent `/`, `Ctrl+K`, `Alt+Shift+R`, and `?` shortcuts (`KeyboardEvent.code`); spatial dock & 3×3 anchor arrow navigation; in-place focus retention across settings redraws/tabs; sticky scroll clearance; wheel-safe numeric inputs; and `PageUp` / `PageDown` / `Home` / `End` slider keys.
+- **Quick Tool Options (`Alt + Click` / `Alt + Enter`):** Open inline options for any parameterized dock tile (including from Search or Command Mode) without leaving the dock and execute immediately via **Run**.
+- **Command Mode (`Ctrl + K` / `>`), Repeat Last & Recent Ranking:** Press `Ctrl+K` (or type `>`) to launch Command Mode with **Repeat · Last command** (`Alt+Shift+R`) pinned first, recently run tools ranked ahead of unused tools, live active-parameter badges, and `210 px` narrow-dock reflow.
+- **Workflow Presets & Multi-Word Search:** Switch curated task views (**All tools**, **Text & Motion**, **Timeline & Cut**, **Layers & Comp**) or save custom presets (up to 16) in **Customize layout** and via **`Alt + Click` on the Star button**; search supports multi-word tokens (`freeze frame`, `trim key`).
+- **Per-Slot Icon Customization & Rich Diagnostics:** **Right-click any dock button** (or toolbar/pad slot) to pick a Lucide glyph, Frosted artwork, uploaded SVG/PNG/WebP/JPEG silhouette, custom ink/fill colors, or jump to **Tool options…**. **Details / Diagnostics** exports a sanitized report with host, active comp, workspace state, non-default overrides, and recent command logs.
 
 ---
 
 ## Settings Snapshot Copy/Paste & Default Promotion
 
 1. **Copy:** In **Settings → Appearance**, click **Copy settings** (or **Export JSON**) to copy a versioned, allowlisted JSON snapshot (`appearance`, `layout`, `tools`, custom `presets`, built-in icon choices, and button colors — zero secrets, local paths, or uploaded image bytes).
-2. **Paste & Preview:** Click **Import settings**, paste JSON (or click **Load file…**), and inspect the live validation summary (theme, tile size, appearance change count, and tool preset count).
+2. **Paste, Choose Mode & Preview Diff:** Click **Import settings**, paste JSON (or click **Load file…**), and choose **Replace all** or **Merge into current** (which keeps existing favorites, hidden/wide layout, custom presets, custom icons, and unmentioned tool overrides) while inspecting the live per-category diff summary.
 3. **Apply or Promote to Default:**
    - Click **Apply settings** to update your live workspace immediately.
    - Check **Also save as my default reset profile** before applying (or click **Save as default** anytime) to promote that configuration as your personal reset baseline (**Reset to my default** / **Reset layout** / **Reset tool defaults** vs **Factory defaults**).
@@ -62,9 +65,11 @@ Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move an
 
 | Shortcut | Context | Action |
 |---|---|---|
-| `/` | Dock (EN or RU layout) | Focus tool search (`>` prefix enters Command Mode) |
-| `Enter` / `Alt + Enter` | Dock search | Run top matching tool (`Enter`) or open Quick Options (`Alt + Enter`) |
-| `Alt + Click` | Dock tile / Star button | Open Quick Options + Run (tile) or Workflow Presets menu (Star) |
+| `/` or `Ctrl + K` | Dock (EN or RU layout) | Focus tool search (`/`) or open Command Mode `>` (`Ctrl+K`) |
+| `Alt + Shift + R` | Dock (EN or RU layout) | Repeat the last executed command with its exact parameters |
+| `?` | Dock (EN or RU layout) | Open **Tool guide & shortcuts** |
+| `Enter` / `Alt + Enter` | Search or Command Mode | Run top/focused command (`Enter`) or open Quick Options (`Alt+Enter`) |
+| `Alt + Click` | Dock tile / Star button | Open Quick Options + Run (tile), Icon Editor (Anchor), or Workflow Presets (Star) |
 | `Arrow` keys / `Home` / `End` | Dock grid / Anchor pad / Tabs / Radios | Navigate spatially across tiles, 3×3 anchor grid, Settings tabs, or options |
 | `PageUp` / `PageDown` / `Home` / `End` | Sliders / 2D color area | Step by `10` or jump to bounds (`Shift + Arrow` also steps `10`) |
 | `Escape` | Draft input / Popover / Sheet / Search | Revert invalid/uncommitted draft → close top popover → close sheet → clear search |
@@ -75,26 +80,26 @@ Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move an
 ## Install & Development
 
 ### End-User Install (Windows)
-1. Download the release installer from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published preview: `v2.8`).
-2. Close After Effects, run `AE-Tools-<version>-Setup.exe`, then restart AE and open **Window → Extensions → AE Tools**.
-3. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel` (delete that folder while AE is closed to uninstall).
+- **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published preview: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
+- **Portable CEP ZIP (`2.9.5`):** Run `npm run pack` (or copy the verified `AE-Tools-2.9.5-CEP.zip` from `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
 
 ### Local Build & Verification
 Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH` optional).
 
 ```bash
 npm ci
-npm test         # Builds panel/, emits host.jsx, checks Acorn ES3 AST, runs 102 host/state/window tests
+npm test         # Builds panel/, emits host.jsx, checks Acorn ES3 AST, runs 104 host/state/pack/window tests
 npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px) & updates build/*.png
+npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.5-CEP.zip (+ .sha256)
 ```
 
-Open `build/panel/index.html` in Chromium for offline UI inspection. Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
+Open `build/panel/index.html` in Chromium for offline UI inspection. Signed Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
 
-### Verified Checks (2.9.4)
+### Verified Checks (2.9.5)
 - **Strict ES3 Host Gate:** `tools/build.js` validates `host.jsx` and all expression drivers with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method/static-call AST checks).
-- **Automated Tests:** 102 unit/contract/host/state/window tests (`npm test`) covering Wave 4 AE host safety (empty comp/selection/locked-layer preflights, 1-keyframe Anchor guard, `trimBelow`/`trimAbove` overlap-sliver guard, `freezeLastFrame` and `reverseKeys` Time Remap minimum-key invariants, Bezier spatial tangent curve preservation, non-spatial `KeyframeEase` speed inversion, `fitSavedLayers` expression-driven Scale/Rotation routing, generated expression ES3 checks), plus `trimKeys`, `sequence` overlap, `anchor`, `parent`, `sourceComp`, `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, workflow presets + falsy/out-of-range/prototype-pollution snapshot guards (`tests/state.test.js`), and multi-window `SettingsWindow` sync.
-- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` covering Light-mode `--accent-ui` / `--success` contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, in-place focus retention across theme/animation redraws and `#prefNav` tab activation, `Alt+Click` Quick Options (`anchor` opens Icon Editor matching tooltip), `>` Command Mode, Workflow Presets, multi-format `HEX`/`RGB`/`HSL` color pickers + `pointerup` flush + blur retention + LIFO `Escape`, `badInput` + invalid-draft Reset recovery + `-0` normalization + slider `PageUp`/`Home`/`End`, Cyrillic `Slash` shortcut, empty-search grid cleanup, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer` at `210 px`.
-- **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
+- **Automated Tests:** 104 unit/contract/host/state/pack/window tests (`npm test`) covering `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks (`tests/pack.test.js`), `Merge into current` vs `Replace all` snapshot diff & promotion (`tests/state.test.js`), Wave 4 AE host safety & Bezier invariants (`tests/host.test.js`), `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, and multi-window `SettingsWindow` sync.
+- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` covering `Ctrl+K` Command Mode (`Repeat · Last`, recent ranking, `210 px` reflow), `Alt+Shift+R`, `Alt+Enter` Quick Options in Command Mode, `?` Shortcuts Guide under Cyrillic layout, enriched Diagnostic report (`Comp`, `State`, `Last command`), `Merge` vs `Replace` Import diff UI, plus Light-mode contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, multi-format `HEX`/`RGB`/`HSL` color pickers, LIFO `Escape`, `badInput` recovery, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer`.
+- **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, signed ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ---
 

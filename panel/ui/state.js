@@ -247,7 +247,8 @@ window.ToolState = (() => {
     if (Object.keys(data.buttonColors).length) out.buttonColors = JSON.parse(JSON.stringify(data.buttonColors));
     return out;
   }
-  function parseSettingsSnapshot(rawText) {
+  function parseSettingsSnapshot(rawText, opts = {}) {
+    const merge = opts?.mode === "merge";
     let parsed;
     try {
       parsed = JSON.parse(String(rawText || "").trim());
@@ -259,10 +260,10 @@ window.ToolState = (() => {
     }
     const appearanceOnly = parsed.scope === "appearance";
     const layout = !appearanceOnly && parsed.layout && typeof parsed.layout === "object" ? parsed.layout : {};
-    const iconOverrides = {};
+    const iconOverrides = merge ? { ...data.iconOverrides } : {};
     if (!appearanceOnly && parsed.icons && typeof parsed.icons === "object") {
       for (const [id, value] of Object.entries(parsed.icons)) {
-        if (!DockIcons.validSlot(id)) continue;
+        if (id === "__proto__" || !DockIcons.validSlot(id)) continue;
         if (value === "custom image") {
           if (data.iconOverrides[id]?.startsWith("data:")) iconOverrides[id] = data.iconOverrides[id];
           continue;
@@ -271,25 +272,98 @@ window.ToolState = (() => {
           iconOverrides[id] = value;
         }
       }
-    } else {
+    } else if (!merge) {
       for (const [id, value] of Object.entries(data.iconOverrides || {})) {
         if (appearanceOnly || value.startsWith("data:")) iconOverrides[id] = value;
       }
     }
+    let nextAppearance = parsed.appearance && typeof parsed.appearance === "object" ? parsed.appearance : {};
+    if (merge) {
+      const mergedAppearance = {
+        ...data.appearance,
+        palettes: {
+          Dark: { ...data.appearance.palettes.Dark },
+          Light: { ...data.appearance.palettes.Light },
+        },
+      };
+      for (const [k, v] of Object.entries(nextAppearance)) {
+        if (k === "__proto__" || k === "palettes") continue;
+        mergedAppearance[k] = v;
+      }
+      if (nextAppearance.palettes && typeof nextAppearance.palettes === "object") {
+        for (const theme of ["Dark", "Light"]) {
+          const incomingPalette = nextAppearance.palettes[theme];
+          if (incomingPalette && typeof incomingPalette === "object") {
+            Object.assign(mergedAppearance.palettes[theme], incomingPalette);
+          }
+        }
+      }
+      nextAppearance = mergedAppearance;
+    }
+    let nextParams = !appearanceOnly && parsed.tools && typeof parsed.tools === "object" ? parsed.tools : appearanceOnly ? data.params : {};
+    if (merge && !appearanceOnly) {
+      const mergedParams = JSON.parse(JSON.stringify(data.params || {}));
+      if (parsed.tools && typeof parsed.tools === "object") {
+        for (const t of CATALOG) {
+          const incomingTool = Object.hasOwn(parsed.tools, t.id) ? parsed.tools[t.id] : null;
+          if (!incomingTool || typeof incomingTool !== "object") continue;
+          for (const p of t.params || []) {
+            if (Object.hasOwn(incomingTool, p.key) && valid(p, incomingTool[p.key])) {
+              (mergedParams[t.id] ||= {})[p.key] = incomingTool[p.key];
+            }
+          }
+        }
+      }
+      nextParams = mergedParams;
+    }
+    let nextPresets = !appearanceOnly && parsed.presets && typeof parsed.presets === "object" ? parsed.presets : appearanceOnly ? data.presets : {};
+    if (merge && !appearanceOnly) {
+      const mergedPresets = JSON.parse(JSON.stringify(data.presets || {}));
+      if (parsed.presets && typeof parsed.presets === "object") {
+        for (const [pid, entry] of Object.entries(parsed.presets)) {
+          if (pid === "__proto__" || pid === "constructor" || pid === "prototype") continue;
+          mergedPresets[pid] = entry;
+        }
+      }
+      nextPresets = mergedPresets;
+    }
+    let nextButtonColors = !appearanceOnly && parsed.buttonColors && typeof parsed.buttonColors === "object" ? parsed.buttonColors : appearanceOnly ? data.buttonColors : {};
+    if (merge && !appearanceOnly) {
+      const mergedColors = JSON.parse(JSON.stringify(data.buttonColors || {}));
+      if (parsed.buttonColors && typeof parsed.buttonColors === "object") {
+        for (const [id, entry] of Object.entries(parsed.buttonColors)) {
+          if (id === "__proto__" || !DockIcons.validSlot(id) || !entry || typeof entry !== "object") continue;
+          mergedColors[id] = { ...(mergedColors[id] || {}), ...entry };
+        }
+      }
+      nextButtonColors = mergedColors;
+    }
+    const mergedFavorites = merge && !appearanceOnly
+      ? [...data.favorites, ...(Array.isArray(layout.favorites) ? layout.favorites : [])]
+      : !appearanceOnly && Array.isArray(layout.favorites)
+        ? layout.favorites
+        : appearanceOnly
+          ? data.favorites
+          : [];
     const snapshot = {
       version: 1,
       layoutVersion: 3,
       revision: data.revision,
-      appearance: parsed.appearance && typeof parsed.appearance === "object" ? parsed.appearance : {},
-      order: !appearanceOnly && Array.isArray(layout.order) ? layout.order : data.order,
-      hidden: !appearanceOnly && Array.isArray(layout.hidden) ? layout.hidden : appearanceOnly ? data.hidden : [],
-      wide: !appearanceOnly && Array.isArray(layout.wide) ? layout.wide : appearanceOnly ? data.wide : [],
-      favorites: !appearanceOnly && Array.isArray(layout.favorites) ? layout.favorites : appearanceOnly ? data.favorites : [],
-      activePreset: !appearanceOnly && typeof layout.preset === "string" ? layout.preset : appearanceOnly ? data.activePreset : "all",
-      presets: !appearanceOnly && parsed.presets && typeof parsed.presets === "object" ? parsed.presets : appearanceOnly ? data.presets : {},
-      params: !appearanceOnly && parsed.tools && typeof parsed.tools === "object" ? parsed.tools : appearanceOnly ? data.params : {},
+      appearance: nextAppearance,
+      order: !merge && !appearanceOnly && Array.isArray(layout.order) ? layout.order : data.order,
+      hidden: !merge && !appearanceOnly && Array.isArray(layout.hidden) ? layout.hidden : merge || appearanceOnly ? data.hidden : [],
+      wide: !merge && !appearanceOnly && Array.isArray(layout.wide) ? layout.wide : merge || appearanceOnly ? data.wide : [],
+      favorites: mergedFavorites,
+      activePreset:
+        !appearanceOnly && typeof layout.preset === "string" && (!merge || layout.preset !== "all")
+          ? layout.preset
+          : appearanceOnly || merge
+            ? data.activePreset
+            : "all",
+      presets: nextPresets,
+      params: nextParams,
       iconOverrides,
-      buttonColors: !appearanceOnly && parsed.buttonColors && typeof parsed.buttonColors === "object" ? parsed.buttonColors : appearanceOnly ? data.buttonColors : {},
+      buttonColors: nextButtonColors,
       buttonNames: { ...data.buttonNames },
     };
     const next = read(JSON.stringify(snapshot));
@@ -299,24 +373,51 @@ window.ToolState = (() => {
         if (next.appearance.palettes[theme][name] !== data.appearance.palettes[theme][name]) appearanceChanges++;
       }
     }
+    const toolChanges = CATALOG.filter((t) =>
+      (t.params || []).some((p) => (next.params[t.id]?.[p.key] ?? p.default) !== param(t, p)),
+    ).length;
+    const allPresetKeys = new Set([...Object.keys(data.presets || {}), ...Object.keys(next.presets || {})]);
+    let presetChanges = next.activePreset !== data.activePreset ? 1 : 0;
+    for (const k of allPresetKeys) {
+      if (JSON.stringify(next.presets[k]) !== JSON.stringify(data.presets[k])) presetChanges++;
+    }
+    const layoutChanges = ["order", "hidden", "wide", "favorites"].filter(
+      (k) => JSON.stringify(next[k]) !== JSON.stringify(data[k]),
+    ).length;
+    const allIconKeys = new Set([...Object.keys(data.iconOverrides || {}), ...Object.keys(next.iconOverrides || {})]);
+    let iconChanges = 0;
+    for (const k of allIconKeys) {
+      if (next.iconOverrides[k] !== data.iconOverrides[k]) iconChanges++;
+    }
+    const allColorKeys = new Set([...Object.keys(data.buttonColors || {}), ...Object.keys(next.buttonColors || {})]);
+    let colorChanges = 0;
+    for (const k of allColorKeys) {
+      if (JSON.stringify(next.buttonColors[k]) !== JSON.stringify(data.buttonColors[k])) colorChanges++;
+    }
     const toolCount = Object.keys(next.params).length;
     const iconCount = Object.keys(parsed.icons || {}).length;
     return {
       parsed,
       next,
       appearanceOnly,
+      mode: merge ? "merge" : "replace",
       summary: {
         theme: next.appearance.theme,
         tile: next.appearance.tile,
         appearanceChanges,
+        toolChanges,
+        presetChanges,
+        layoutChanges,
+        iconChanges,
+        colorChanges,
         toolCount,
         iconCount,
         presetCount: Object.keys(next.presets).length,
       },
     };
   }
-  function importSettings(rawText) {
-    const { next } = parseSettingsSnapshot(rawText);
+  function importSettings(rawText, opts = {}) {
+    const { next } = parseSettingsSnapshot(rawText, opts);
     const appearance = data.appearance;
     Object.assign(appearance, next.appearance);
     Object.assign(data, next, { appearance });

@@ -1,6 +1,24 @@
-# AE Tools · 2.9.4
+# AE Tools · 2.9.5
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.5 Wave 4 Power Workflows, Import Merge Diff, Enriched Diagnostics & Artifact Sync
+
+Built on `dde4f78` (v2.8 remains immutable on GitHub Releases).
+
+- **Power Command Mode, Repeat Last & Cyrillic-Safe Shortcuts (`panel/index.html`, `panel/ui/panel.js`, `panel/ui/panel.css`):**
+  - Added layout-independent **`Ctrl/Cmd + K`** (`e.code === "KeyK"`) to launch Command Mode (`>`), **`Alt + Shift + R`** (`e.code === "KeyR"`) to repeat the last completed command (`lastCommand`) with its exact parameters (including `anchor` point and `align` target), and **`?`** (`Shift + Slash`) to open **Tool guide & shortcuts** (respecting `detachedSettings`).
+  - Pinned **`Repeat · <Last command>`** at the top of Command Mode, ranked recently executed tools ahead of unused tools, added concise active-parameter badges (`.command-meta`), added `Alt + Enter` Quick Options support directly inside Command Mode Search and `.command-list`, and fixed narrow `210 px` Command Mode grid clamping (`#groups.is-commands` + `minmax(0, 1fr)`).
+- **Import Snapshot `Merge` vs `Replace` Pre-Flight Diff & Enriched Diagnostics (`panel/ui/state.js`, `panel/ui/panel.js`):**
+  - Added **`Replace all`** / **`Merge into current`** mode support to `ToolState.parseSettingsSnapshot()` and `ToolState.importSettings()`: Merge preserves existing `hidden`/`wide`/`order` layout, unions `favorites`, merges custom `presets` (capped at 16), merges per-tool parameters and `buttonColors`, preserves existing uploaded `data:` icons, and surfaces live per-category diff counts (`appearance`, `tools`, `presets`, `layout`, `icons`, `colors`) in `.import-preview`.
+  - Upgraded **Details / Diagnostics** (`diagnosticReportText()`) with sanitized host, active composition (`dom.compositionInfo`), workspace theme/density/preset/default state, non-default tool parameter overrides, last command summary, and `navigator.clipboard` fallback alongside `Save TXT`.
+- **Docs, Portable CEP ZIP Packager & Artifact Sync (`README.md`, `README.ru.md`, `tools/pack.js`, `tests/pack.test.js`):**
+  - Added Russian user documentation [README.ru.md](README.ru.md) cross-linked with [README.md](README.md) and updated `installer/NOTES.md`.
+  - Added zero-dependency reproducible packager `tools/pack.js` (`npm run pack`) creating `build/AE-Tools-2.9.5-CEP.zip` + `.sha256` (`com.nasaat.aetools.panel/`, 103 files) with full inflate/CRC-32/SHA-256 round-trip, manifest version parity, and `host.jsx` ES3 verification, and synced the verified ZIP + `.sha256` to `D:\YandexDisk\GitHub\AE-Tools\`.
+  - Fixed detached popup close race in `tests/browser.js` (`keyboard.down("Escape")` catch guard) and added unit + Playwright UI coverage (`tests/state.test.js`, `tests/pack.test.js`, `tests/browser.js`).
+- **Validation:** 104 automated unit/contract/host/state/pack/window tests passed (`npm test`) including strict Acorn ES3 AST checks and ZIP round-trip verification (also independently checked via Python `zipfile.testzip()`), and Playwright Chromium UI tests passed (`npm run test:ui`) across `210–925 px`. Real Windows/AE 27 installation, signed ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `ed69110019c0bd296089767524ceb0bc49c490d452cbf8574008d55b99dc4b9b`
+- `AE-Tools-2.9.5-CEP.zip` SHA-256 `a5b6ba6f2c0d3d7b51ca64ba78e2959078f00ba12b30cd71e85f110a94d9a6a2`
 
 ## 2.9.4 AE Host Safety, Strict ES3 AST & Edge-Case Verification (Wave 4)
 
