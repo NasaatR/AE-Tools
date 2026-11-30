@@ -326,7 +326,7 @@ const path = require("node:path");
     await gapRange.dblclick();
     await w.waitForTimeout(200);
     assert.equal(await w.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).inputValue(), "4");
-    assert.equal(await p.evaluate(() => ToolState.data.appearance.gap), 4);
+    await p.waitForFunction(() => ToolState.data.appearance.gap === 4);
 
     await btn(w, "Copy settings").click();
     await w.getByText("Copied · ready to paste.").waitFor();
@@ -812,8 +812,8 @@ const path = require("node:path");
     });
     await sGapRange.dblclick();
     await swWin.waitForTimeout(260);
-    assert.equal(await swWin.locator(".save-badge").textContent(), "Saved");
-    assert.equal(await stressPage.evaluate(() => JSON.parse(localStorage.getItem("com.nasaat.aetools.preferences.v1")).appearance.gap), 4);
+    await swWin.waitForFunction(() => document.querySelector(".save-badge")?.textContent === "Saved");
+    await stressPage.waitForFunction(() => JSON.parse(localStorage.getItem("com.nasaat.aetools.preferences.v1"))?.appearance?.gap === 4);
 
     // 4. Promote falsy 0/false defaults, verify per-slider dblclick resets to 0 (not factory 4) and persists across reload.
     await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).fill("0");
@@ -921,7 +921,8 @@ const path = require("node:path");
     assert.equal(await gapSpin.getAttribute("aria-invalid"), null);
 
     await gapSpin.fill("-0");
-    assert.equal(await stressPage.evaluate(() => Object.is(ToolState.data.appearance.gap, 0)), true);
+    await stressPage.waitForFunction(() => Object.is(ToolState.data.appearance.gap, 0));
+    assert.equal(await swWin.evaluate(() => Object.is(ToolState.data.appearance.gap, 0)), true);
     await sGapRange.focus();
     await swWin.keyboard.press("PageUp");
     assert.equal(await gapSpin.inputValue(), "10");
