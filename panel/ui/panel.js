@@ -192,26 +192,35 @@ function contrastRatio(hexA, hexB) {
     lb = relativeLuminance(hexB);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
+let lastContrastAccentKey = "",
+  lastContrastAccentValue = "";
 function contrastSafeAccent(accentHex, palette) {
   const targetBg = palette.raised || palette.surface || palette.bg;
+  const cacheKey = accentHex + "|" + targetBg + "|" + palette.bg;
+  if (cacheKey === lastContrastAccentKey) return lastContrastAccentValue;
+  let result;
   if (contrastRatio(accentHex, targetBg) >= 4.5 && contrastRatio(accentHex, palette.bg) >= 4.5) {
-    return accentHex;
+    result = accentHex;
+  } else {
+    const darkSurface = relativeLuminance(targetBg) < 0.18;
+    const [r, g, b] = hexToRgb(accentHex);
+    let lo = 0,
+      hi = 1;
+    for (let step = 0; step < 14; step++) {
+      const mid = (lo + hi) / 2;
+      const cand = darkSurface
+        ? rgbToHex(r + (255 - r) * mid, g + (255 - g) * mid, b + (255 - b) * mid)
+        : rgbToHex(r * (1 - mid), g * (1 - mid), b * (1 - mid));
+      if (contrastRatio(cand, targetBg) >= 4.5 && contrastRatio(cand, palette.bg) >= 4.5) hi = mid;
+      else lo = mid;
+    }
+    result = darkSurface
+      ? rgbToHex(r + (255 - r) * hi, g + (255 - g) * hi, b + (255 - b) * hi)
+      : rgbToHex(r * (1 - hi), g * (1 - hi), b * (1 - hi));
   }
-  const darkSurface = relativeLuminance(targetBg) < 0.18;
-  const [r, g, b] = hexToRgb(accentHex);
-  let lo = 0,
-    hi = 1;
-  for (let step = 0; step < 14; step++) {
-    const mid = (lo + hi) / 2;
-    const cand = darkSurface
-      ? rgbToHex(r + (255 - r) * mid, g + (255 - g) * mid, b + (255 - b) * mid)
-      : rgbToHex(r * (1 - mid), g * (1 - mid), b * (1 - mid));
-    if (contrastRatio(cand, targetBg) >= 4.5 && contrastRatio(cand, palette.bg) >= 4.5) hi = mid;
-    else lo = mid;
-  }
-  return darkSurface
-    ? rgbToHex(r + (255 - r) * hi, g + (255 - g) * hi, b + (255 - b) * hi)
-    : rgbToHex(r * (1 - hi), g * (1 - hi), b * (1 - hi));
+  lastContrastAccentKey = cacheKey;
+  lastContrastAccentValue = result;
+  return result;
 }
 function appearance() {
   if (!SettingsWindow.child) scheduleFitBoard();
@@ -428,7 +437,8 @@ function render() {
   if (q.startsWith(">")) {
     const cq = q.slice(1).trim();
     const list = el("div", "command-list");
-    list.setAttribute("role", "list");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Commands");
     const commands = [
       ...ToolState.listPresets().map((preset) => ({
         title: "Preset · " + preset.name,
@@ -1410,19 +1420,27 @@ function colorControl(parent, opts) {
       v = Math.max(0, Math.min(100, Math.round((1 - (e.clientY - box.top) / box.height) * 100)));
       applyPicker(null, false);
     }
+    let cancelDrag = null;
     sv.onpointerdown = (e) => {
       e.preventDefault();
       sv.focus({ preventScroll: true });
       sv.setPointerCapture?.(e.pointerId);
+      cancelDrag?.();
       moveSV(e);
       const onMove = (ev) => moveSV(ev);
-      const onUp = () => {
+      const cleanup = (commitDrag) => {
         sv.removeEventListener("pointermove", onMove);
         sv.removeEventListener("pointerup", onUp);
-        applyPicker(null, true);
+        sv.removeEventListener("pointercancel", onCancel);
+        cancelDrag = null;
+        if (commitDrag) applyPicker(null, true);
       };
+      const onUp = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      cancelDrag = () => cleanup(false);
       sv.addEventListener("pointermove", onMove);
       sv.addEventListener("pointerup", onUp);
+      sv.addEventListener("pointercancel", onCancel);
     };
     sv.onkeydown = (e) => {
       const step = e.shiftKey ? 10 : 2;
@@ -1466,6 +1484,7 @@ function colorControl(parent, opts) {
       element: pop,
       trapFocus: true,
       close(restoreFocus) {
+        cancelDrag?.();
         document.removeEventListener("pointerdown", onDocDown, true);
         dom.sheetBody.removeEventListener("scroll", onWinChange);
         window.removeEventListener("resize", onWinChange);
@@ -2160,6 +2179,19 @@ function openImportSettings(container, status) {
   });
   promoteCheck.closest("label")?.classList.add("import-promote");
   const bar = el("div", "actions-bar");
+  function closeImportBox(restoreFocus = false) {
+    box.remove();
+    status.textContent = "";
+    status.classList.remove("is-error");
+    if (restoreFocus) container.querySelector('[data-pref-action="importSettings"]')?.focus({ preventScroll: true });
+  }
+  box.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeImportBox(true);
+    }
+  };
   bar.append(
     button(
       "Apply settings",
@@ -2181,11 +2213,7 @@ function openImportSettings(container, status) {
       "primary",
     ),
     button("Load file…", () => fileInput.click()),
-    button("Cancel", () => {
-      box.remove();
-      status.textContent = "";
-      status.classList.remove("is-error");
-    }),
+    button("Cancel", () => closeImportBox(true)),
   );
   box.append(field, preview, fileInput, bar);
   const checkRow = box.querySelector(".import-promote");
@@ -3519,7 +3547,10 @@ document.addEventListener("keydown", (e) => {
     if (!controls.length) return;
     const first = controls[0],
       last = controls[controls.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    if (!dom.sheet.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {

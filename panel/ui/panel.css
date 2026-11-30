@@ -343,7 +343,7 @@ textarea::placeholder {
   border-radius: 50%;
 }
 .anchor-block button:is(:hover,:active):before {
-  background: var(--point-ink,var(--accent));
+  background: var(--point-ink,var(--accent-ui, var(--accent)));
   width: 7px;
   height: 7px;
 }
@@ -375,7 +375,7 @@ footer {
   50% { opacity: 0.35; }
 }
 body.busy:not(.no-motion) #dot {
-  background: var(--accent);
+  background: var(--accent-ui, var(--accent));
   animation: ae-pulse 1s ease-in-out infinite;
 }
 #status {
@@ -935,7 +935,7 @@ input[type="number"] {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-ui, var(--accent));
   flex: none;
 }
 .options-list button .icon {

@@ -964,12 +964,25 @@ const path = require("node:path");
     await btn(swWin, "Appearance").click();
     await btn(swWin, "Reset appearance").click();
 
+    await btn(swWin, "Import settings").click();
+    await swWin.getByRole("textbox", { name: "Import settings JSON" }).press("Escape");
+    assert.equal(await swWin.locator(".import-box").count(), 0);
+    assert.equal(await swWin.evaluate(() => document.activeElement?.dataset.prefAction), "importSettings");
+    await btn(swWin, "Import settings").click();
+    await btn(swWin, "Cancel").click();
+    assert.equal(await swWin.evaluate(() => document.activeElement?.dataset.prefAction), "importSettings");
+    await swWin.evaluate(() => document.activeElement?.blur?.());
+    await swWin.keyboard.press("Tab");
+    assert.equal(await swWin.evaluate(() => document.getElementById("sheet").contains(document.activeElement)), true);
+
     await stressPage.bringToFront();
     await stressPage.evaluate(() => {
       document.activeElement?.blur?.();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: ".", code: "Slash", bubbles: true, cancelable: true }));
     });
     assert.equal(await stressPage.evaluate(() => document.activeElement?.id), "search");
+    await stressPage.getByRole("searchbox").fill(">");
+    assert.equal(await stressPage.locator(".command-list").getAttribute("role"), "group");
     await stressPage.getByRole("searchbox").fill("zzzzz");
     await stressPage.locator("#groups .empty").waitFor();
     const emptyGrid = await stressPage.evaluate(() => {
