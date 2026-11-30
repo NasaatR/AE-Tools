@@ -825,6 +825,7 @@ const path = require("node:path");
     await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).fill("10");
     await swWin.getByRole("slider", { name: "Grid gap (px)", exact: true }).dblclick();
     assert.equal(await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).inputValue(), "0");
+    await stressPage.waitForFunction(() => ToolState.data.appearance.gap === 0 && ToolState.data.appearance.motion === false);
     await swWin.reload();
     await swWin.getByRole("heading", { name: "Settings" }).waitFor();
     assert.equal(await swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" }).inputValue(), "0");
