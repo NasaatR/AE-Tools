@@ -1,8 +1,27 @@
 # AE Tools
 
+[![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
+![Version](https://img.shields.io/badge/version-2.9.5-191919)
+![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
+![License: MIT](https://img.shields.io/badge/license-MIT-191919)
+
 **[English documentation](README.md)** · [Состояние проекта](PROJECT_STATE.md) · [Дорожная карта](docs/ROADMAP.md) · [Релизы](https://github.com/NasaatR/AE-Tools/releases)
 
-Док-панель CEP 12 для Adobe After Effects под Windows 11 (`AEFT` 25.x–27.x). Сдвиг якорных точек с учётом масштаба/поворота/PAR, выравнивание границ, нули-родители, подрезка слоёв и ключей, заморозка последнего кадра, реверс ключей с кривыми Безье, оборачивание футажей по исходному FPS, сортировка бина и маркерная анимация текста и фейдов.
+Док-панель CEP 12 (`com.nasaat.aetools.panel`) для Adobe After Effects под Windows 11 (`AEFT` 25.x–27.x). Сдвиг якорных точек с учётом масштаба/поворота/PAR, выравнивание границ, нули-родители, подрезка слоёв и ключей, заморозка последнего кадра, реверс ключей с кривыми Безье, оборачивание футажей по исходному FPS, сортировка бина и маркерная анимация текста и фейдов.
+
+---
+
+## Превью
+
+- **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит 9 живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
+- **Наборы иконок:** Доступны **Line** (Lucide по умолчанию) и опциональные **Frosted** для 47 настраиваемых слотов (24 инструмента, 9 якорных точек, 6 действий Align, 4 стрелки направления, 4 кнопки панели).
+
+<details>
+<summary>Мастер-лист 20 иконок Frosted (<code>artwork/AE-Tools-Glass.png</code>)</summary>
+
+<img src="artwork/AE-Tools-Glass.png" alt="AE Tools Frosted 20-tool icon master" width="420" />
+
+</details>
 
 ---
 
@@ -50,9 +69,10 @@
 
 ## Снимки настроек: Copy / Paste / Merge / Default Promotion
 
-1. **Copy:** В **Settings → Appearance** нажми **Copy settings** или **Export JSON** — выгружается версионированный JSON (`appearance`, `layout`, `tools`, пресеты, встроенные иконки и цвета) без секретов, локальных путей и байтов загруженных картинок.
-2. **Paste, выбор режима и diff-превью:** Нажми **Import settings**, вставь JSON (или загрузи `.json`), выбери **Replace all** или **Merge into current** (сохраняет текущие избранные, скрытые кнопки, свои пресеты, загруженные иконки и нетронутые настройки инструментов) и сразу проверь число изменений по категориям.
-3. **Применение или закрепление по умолчанию:** Нажми **Apply settings**, либо включи **Also save as my default reset profile** (или **Save as default**), чтобы двойной клик по слайдерам и сбросы возвращали именно твой эталон.
+1. **Copy / Export:** В **Settings → Appearance** нажми **Copy settings** или **Export JSON** — выгружается версионированный JSON (`format: "AE Tools settings"`, `schema: 1`, `productVersion`, `appearance`, `layout`, `tools`, опционально `presets`, `icons`, `buttonColors`) без секретов, локальных путей, байтов загруженных `data:`-картинок (заменяются на `"custom image"`) и `buttonNames`.
+2. **Paste, выбор режима и diff-превью:** Нажми **Import settings**, вставь JSON (или загрузи `.json`), выбери **Replace all** или **Merge into current** (сохраняет текущие избранные, скрытые/широкие кнопки, порядок, свои пресеты, локальные загруженные иконки и нетронутые настройки инструментов) и сразу проверь число изменений по категориям.
+3. **Применение или закрепление по умолчанию:** Нажми **Apply settings**, либо включи **Also save as my default reset profile** (или **Save as default**), чтобы двойной клик по слайдерам и сбросы (**Reset to my default** vs **Factory defaults** / **Clear saved default**) возвращали именно твой эталон.
+4. **Сброс слайдеров и LIFO `Escape`:** Двойной клик по дорожке слайдера или кнопка **Reset** (`rotate-ccw`) восстанавливает эталон (`0`/`false` сохраняются точно), а `Escape` пошагово отменяет неверный ввод без закрытия Settings.
 
 ---
 
@@ -76,15 +96,15 @@
 
 ### Установка в Windows
 - **Подписанный установщик:** Скачай `AE-Tools-<версия>-Setup.exe` со страницы [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (актуальный опубликованный пререлиз: `v2.8`), закрой After Effects и запусти установку в `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Портативный CEP ZIP (`2.9.5`):** Собери через `npm run pack` (или возьми проверенный архив `AE-Tools-2.9.5-CEP.zip` из `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
+- **Портативный CEP ZIP (`2.9.5`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
 
 ### Локальная разработка и проверки (Node 22+, Chrome/Chromium)
 ```bash
 npm ci
 npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 104 автотеста (включая ZIP)
-npm run test:ui  # Playwright Chromium UI-набор (210–925 px) и скриншоты build/*.png
+npm run test:ui  # Playwright Chromium UI-набор (210–925 px), проверка 0 ошибок консоли и скриншоты build/*.png
 npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.5-CEP.zip (+ .sha256)
 ```
 
-- **Проверено локально (`2.9.5`):** Acorn ES3 AST-проверка `host.jsx` и выражений, `104` модульных/контрактных/host/ZIP тестов (`npm test`), а также Chromium Playwright (`npm run test:ui`) для `Ctrl+K`, `Alt+Shift+R`, `Alt+Enter` в Command Mode, `?` под кириллицей, обогащённой диагностики, `Merge` vs `Replace` импорта, контраста `>= 4.5:1`, цветов HEX/RGB/HSL и перекомпоновки `210–925 px`.
+- **Проверено локально (`2.9.5`):** Acorn ES3 AST-проверка `host.jsx` и выражений, `104` модульных/контрактных/host/ZIP тестов (`npm test`), а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) для `Ctrl+K`, `Alt+Shift+R`, `Alt+Enter` в Command Mode, `?` под кириллицей, обогащённой диагностики, `Merge` vs `Replace` импорта, контраста `>= 4.5:1`, цветов HEX/RGB/HSL и перекомпоновки `210–925 px`.
 - **Открытый этап на живом AE:** Установка на реальной машине с Windows 11 / AE 25–27, подписанный пакет `.zxp` / `.exe` (`ZXPSignCmd` + NSIS 3 + сертификат владельца) и визуальная сверка 4 эталонных FFX остаются открытыми в [PROJECT_STATE.md](PROJECT_STATE.md).

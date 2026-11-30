@@ -9,10 +9,18 @@ const path = require("node:path");
       : { channel: "chrome" },
   );
   try {
-    const p = await browser.newPage({ viewport: { width: 380, height: 560 } }),
-      errors = [];
-    p.on("pageerror", (e) => errors.push(String(e)));
-    p.on("requestfailed", (r) => errors.push(r.url()));
+    const errors = [];
+    const trackPage = (page) => {
+      page.on("pageerror", (e) => errors.push(String(e)));
+      page.on("requestfailed", (r) => errors.push(r.url()));
+      page.on("console", (msg) => {
+        if (msg.type() === "error" || msg.type() === "warning") {
+          errors.push("console." + msg.type() + ": " + msg.text());
+        }
+      });
+    };
+    const p = await browser.newPage({ viewport: { width: 380, height: 560 } });
+    trackPage(p);
     let w;
     const btn = (page, name) => page.getByRole("button", { name, exact: true });
     const radio = (page, name) => page.getByRole("radio", { name, exact: true });
@@ -21,7 +29,7 @@ const path = require("node:path");
       const opened = p.waitForEvent("popup");
       await btn(p, label).click();
       w = await opened;
-      w.on("pageerror", (e) => errors.push(String(e)));
+      trackPage(w);
       await w.getByRole("heading", { name: label }).waitFor();
       await w.waitForFunction(() => document.getElementById("sheetBody").querySelector("button"));
       return w;
@@ -194,6 +202,7 @@ const path = require("node:path");
     const iconPopup = p.waitForEvent("popup");
     await p.locator('[data-icon-slot="direction.2"]').click({ button: "right" });
     w = await iconPopup;
+    trackPage(w);
     await pick("direction.2").waitFor();
     assert.equal(await pick("direction.2").getAttribute("aria-pressed"), "true");
     await btn(w, "Use pack default").click();
@@ -472,6 +481,7 @@ const path = require("node:path");
       await p.screenshot({ path: "build/panel-" + flow + ".png" });
     }
     const geometryPage = await browser.newPage();
+    trackPage(geometryPage);
     await geometryPage.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
     for (const [width, height, autoFit, gap, size] of [[210, 210, false, 4, 16], [260, 240, false, 32, 250], [1000, 220, true, 3, 30], [300, 790, true, 4, 16], [480, 480, true, 0, 16]]) {
       await geometryPage.setViewportSize({ width, height });
@@ -506,6 +516,7 @@ const path = require("node:path");
     }
     await geometryPage.close();
     const scaled = await browser.newPage({ viewport: { width: 385, height: 565 }, deviceScaleFactor: 1.25 });
+    trackPage(scaled);
     await scaled.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
     const glyph = scaled.locator('[data-id="textMoveBoth"] .icon');
     const inspectGlyph = () =>
@@ -561,6 +572,7 @@ const path = require("node:path");
     const savedEditor = p.waitForEvent("popup");
     await btn(p, "Title Group").click({ button: "right" });
     w = await savedEditor;
+    trackPage(w);
     const savedName = w.getByRole("textbox", { name: "Button name" });
     await savedName.fill("My title");
     await savedName.press("Tab");
@@ -624,6 +636,7 @@ const path = require("node:path");
     assert.ok(await p.evaluate(() => window.motionRequests.some((s) => s.includes("'transitionShifter','2,2,0,5,3,7,1'"))));
     await btn(p, "Close").click();
 
+    await p.setViewportSize({ width: 380, height: 560 });
     await btn(p, "Manage animations").click();
     w = p;
     await w.getByText("2 selected · 2 text").waitFor();
@@ -735,13 +748,12 @@ const path = require("node:path");
 
     // Wave 2 Settings & UX Stress Test (clean browser page without mock popup blocking).
     const stressPage = await browser.newPage({ viewport: { width: 380, height: 560 } });
-    stressPage.on("pageerror", (e) => errors.push(String(e)));
-    stressPage.on("requestfailed", (r) => errors.push(r.url()));
+    trackPage(stressPage);
     await stressPage.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
     const stressPopupPromise = stressPage.waitForEvent("popup");
     await btn(stressPage, "Settings").click();
     const swWin = await stressPopupPromise;
-    swWin.on("pageerror", (e) => errors.push(String(e)));
+    trackPage(swWin);
     await swWin.getByRole("heading", { name: "Settings" }).waitFor();
 
     // 1. Color Picker multi-format (HEX / RGB / HSL), partial Escape revert, R=G=B cue, Tab trap, and 210px popover fit.
@@ -1112,6 +1124,7 @@ const path = require("node:path");
       document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Slash", shiftKey: true, bubbles: true, cancelable: true }));
     });
     const guidePop = await guidePopPromise;
+    trackPage(guidePop);
     await guidePop.getByRole("heading", { name: "Tool guide" }).waitFor();
     await guidePop.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
     const guideDone = guidePop.waitForEvent("close");
@@ -1137,7 +1150,7 @@ const path = require("node:path");
     const mergePopPromise = p.waitForEvent("popup");
     await btn(p, "Settings").click();
     const mWin = await mergePopPromise;
-    mWin.on("pageerror", (e) => errors.push(String(e)));
+    trackPage(mWin);
     await mWin.getByRole("heading", { name: "Settings" }).waitFor();
     await btn(mWin, "Import settings").click();
     const mergeSnap = {

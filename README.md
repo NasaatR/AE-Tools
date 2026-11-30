@@ -1,8 +1,27 @@
 # AE Tools
 
+[![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
+![Version](https://img.shields.io/badge/version-2.9.5-191919)
+![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
+![License: MIT](https://img.shields.io/badge/license-MIT-191919)
+
 **[Русская версия](README.ru.md)** · [Project state](PROJECT_STATE.md) · [Roadmap](docs/ROADMAP.md) · [Releases](https://github.com/NasaatR/AE-Tools/releases)
 
-Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move anchors, align bounds, parent to centered nulls, trim spans, freeze last frames, reverse keyframes, wrap footage at source FPS/size, sort bins, and drive text or fade animations with editable markers.
+Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 (`AEFT` 25.x–27.x). Move anchors, align bounds, parent to centered nulls, trim spans, freeze last frames, reverse keyframes, wrap footage at source FPS/size, sort bins, and drive text or fade animations with editable markers.
+
+---
+
+## Previews
+
+- **Dock & Dialog Previews:** Running `npm run test:ui` renders 9 live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
+- **Icon Packs:** Ships with crisp **Line** (Lucide default) and optional **Frosted** dock artwork across 47 customizable slots (24 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons).
+
+<details>
+<summary>Frosted 20-tool icon master sheet (<code>artwork/AE-Tools-Glass.png</code>)</summary>
+
+<img src="artwork/AE-Tools-Glass.png" alt="AE Tools Frosted 20-tool icon master" width="420" />
+
+</details>
 
 ---
 
@@ -52,12 +71,14 @@ Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move an
 
 ## Settings Snapshot Copy/Paste & Default Promotion
 
-1. **Copy:** In **Settings → Appearance**, click **Copy settings** (or **Export JSON**) to copy a versioned, allowlisted JSON snapshot (`appearance`, `layout`, `tools`, custom `presets`, built-in icon choices, and button colors — zero secrets, local paths, or uploaded image bytes).
-2. **Paste, Choose Mode & Preview Diff:** Click **Import settings**, paste JSON (or click **Load file…**), and choose **Replace all** or **Merge into current** (which keeps existing favorites, hidden/wide layout, custom presets, custom icons, and unmentioned tool overrides) while inspecting the live per-category diff summary.
+1. **Copy / Export:** In **Settings → Appearance**, click **Copy settings** (or **Export JSON**) to export a versioned, allowlisted JSON snapshot (`format: "AE Tools settings"`, `schema: 1`, `productVersion`, `appearance`, `layout`, `tools`, plus optional custom `presets`, built-in `icons`, and `buttonColors`). Local secrets, paths, custom uploaded `data:` icon bytes (`"custom image"` placeholder), and `buttonNames` stay private and local.
+2. **Paste, Choose Mode & Preview Diff:** Click **Import settings**, paste JSON (or click **Load file…**), and inspect the live per-category diff (`appearance`, `tools`, `presets`, `layout`, `icons`, `colors`):
+   - **Replace all:** Replaces appearance, layout order/hidden/wide/favorites, tool defaults, custom presets, built-in icon overrides, and colors (retaining existing local uploaded `data:` icons on `"custom image"` placeholders).
+   - **Merge into current:** Unions `favorites`, preserves existing `hidden`/`wide`/`order` and local uploaded `data:` icons, merges custom `presets` (up to 16), and updates only mentioned tool overrides and colors.
 3. **Apply or Promote to Default:**
    - Click **Apply settings** to update your live workspace immediately.
-   - Check **Also save as my default reset profile** before applying (or click **Save as default** anytime) to promote that configuration as your personal reset baseline (**Reset to my default** / **Reset layout** / **Reset tool defaults** vs **Factory defaults**).
-4. **Slider Resets:** Double-click any slider track or click its **Reset** button (`rotate-ccw`) to restore its baseline (`0`/`false` preserved cleanly; Reset remains clickable to clear invalid drafts, and `Escape` reverts uncommitted input drafts LIFO without closing Settings).
+   - Check **Also save as my default reset profile** before applying (or click **Save as default** anytime) to promote that snapshot as your personal reset baseline (**Reset to my default** / **Reset layout** / **Reset tool defaults** vs **Factory defaults** / **Clear saved default**).
+4. **Slider Resets & LIFO Cancel:** Double-click any slider track or click its **Reset** button (`rotate-ccw`) to restore its baseline (`0`/`false` preserved cleanly; Reset remains clickable to clear invalid drafts, and `Escape` reverts uncommitted input drafts LIFO without closing Settings).
 
 ---
 
@@ -80,16 +101,16 @@ Dockable After Effects CEP 12 panel for Windows 11 (`AEFT` 25.x–27.x). Move an
 ## Install & Development
 
 ### End-User Install (Windows)
-- **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published preview: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Portable CEP ZIP (`2.9.5`):** Run `npm run pack` (or copy the verified `AE-Tools-2.9.5-CEP.zip` from `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
+- **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published pre-release: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
+- **Portable CEP ZIP (`2.9.5`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
 
 ### Local Build & Verification
 Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH` optional).
 
 ```bash
 npm ci
-npm test         # Builds panel/, emits host.jsx, checks Acorn ES3 AST, runs 104 host/state/pack/window tests
-npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px) & updates build/*.png
+npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 104 host/state/pack/window tests
+npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px), enforces 0 console/page errors & updates build/*.png
 npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.5-CEP.zip (+ .sha256)
 ```
 
@@ -98,7 +119,7 @@ Open `build/panel/index.html` in Chromium for offline UI inspection. Signed Wind
 ### Verified Checks (2.9.5)
 - **Strict ES3 Host Gate:** `tools/build.js` validates `host.jsx` and all expression drivers with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method/static-call AST checks).
 - **Automated Tests:** 104 unit/contract/host/state/pack/window tests (`npm test`) covering `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks (`tests/pack.test.js`), `Merge into current` vs `Replace all` snapshot diff & promotion (`tests/state.test.js`), Wave 4 AE host safety & Bezier invariants (`tests/host.test.js`), `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, and multi-window `SettingsWindow` sync.
-- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` covering `Ctrl+K` Command Mode (`Repeat · Last`, recent ranking, `210 px` reflow), `Alt+Shift+R`, `Alt+Enter` Quick Options in Command Mode, `?` Shortcuts Guide under Cyrillic layout, enriched Diagnostic report (`Comp`, `State`, `Last command`), `Merge` vs `Replace` Import diff UI, plus Light-mode contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, multi-format `HEX`/`RGB`/`HSL` color pickers, LIFO `Escape`, `badInput` recovery, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer`.
+- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` with zero console/page/request errors, covering `Ctrl+K` Command Mode (`Repeat · Last`, recent ranking, `210 px` reflow), `Alt+Shift+R`, `Alt+Enter` Quick Options in Command Mode, `?` Shortcuts Guide under Cyrillic layout, enriched Diagnostic report (`Comp`, `State`, `Last command`), `Merge` vs `Replace` Import diff UI, plus Light-mode contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, multi-format `HEX`/`RGB`/`HSL` color pickers, LIFO `Escape`, `badInput` recovery, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer`.
 - **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, signed ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ---
