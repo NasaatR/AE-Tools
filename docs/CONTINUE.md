@@ -1,6 +1,6 @@
 # Continue AE Tools
 
-**Current main checkpoint: 2.9.2 (source ready on `main`, build/test/UI verified; real AE 27 Windows packaging & acceptance pending).** Parent `main` commit `a37c2e7bcbbde71baadfec1f1d41d46a5e86307d` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.2 Quick Options (`Alt+Click`), `>` Command Mode, Workflow Presets, multi-format color picker, edge-case hardening, `host.jsx` SHA-256 and pending real-host acceptance.
+**Current main checkpoint: 2.9.3 (source ready on `main`, build/test/UI verified; real AE 27 Windows packaging & acceptance pending).** Parent `main` commit `88c22aff8a0ef35abd334eb1aa1d5d610f6d597e` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.3 Wave 3 WCAG 2.2 AA contrast/focus/forced-colors/lifecycle upgrades, `host.jsx` SHA-256 and pending real-host acceptance.
 
 **Prior B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
 

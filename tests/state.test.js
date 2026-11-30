@@ -29,8 +29,8 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   const { ToolState } = makeToolState();
   const initialNames = plain(ToolState.listPresets()).map((p) => p.id);
   assert.deepEqual(initialNames, ["all", "text-motion", "timeline-cut", "layers-comp"]);
-  assert.equal("preset" in ToolState.exportSnapshot("2.9.2").layout, false);
-  assert.equal("presets" in ToolState.exportSnapshot("2.9.2"), false);
+  assert.equal("preset" in ToolState.exportSnapshot("2.9.3").layout, false);
+  assert.equal("presets" in ToolState.exportSnapshot("2.9.3"), false);
 
   assert.throws(() => ToolState.savePreset("   ", ["anchor"]), /Enter a preset name/);
   assert.throws(() => ToolState.savePreset("Empty", []), /Show at least one tool/);
@@ -40,7 +40,7 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   assert.equal(ToolState.data.activePreset, customId);
   assert.equal(ToolState.presetById(customId).name, "Title Rig");
 
-  const snap = plain(ToolState.exportSnapshot("2.9.2"));
+  const snap = plain(ToolState.exportSnapshot("2.9.3"));
   assert.equal(snap.layout.preset, customId);
   assert.deepEqual(snap.presets[customId], { name: "Title Rig", ids: ["textMoveIn", "textMoveOut", "textReveal"] });
 
@@ -66,7 +66,7 @@ test("savePreset enforces unique suffixes and 16-preset limit", () => {
 
 test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot counts palette token changes", () => {
   const { ToolState } = makeToolState();
-  const custom = ToolState.exportSnapshot("2.9.2");
+  const custom = ToolState.exportSnapshot("2.9.3");
   custom.appearance.gap = 0;
   custom.appearance.round = 0;
   custom.appearance.motion = false;
@@ -77,7 +77,7 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   const preview = ToolState.parseSettingsSnapshot(JSON.stringify(custom));
   assert.equal(preview.summary.appearanceChanges, 6);
 
-  ToolState.saveUserDefault("2.9.2", JSON.stringify(custom));
+  ToolState.saveUserDefault("2.9.3", JSON.stringify(custom));
   assert.equal(ToolState.defaultAppearanceValue("gap"), 0);
   assert.equal(ToolState.defaultAppearanceValue("round"), 0);
   assert.equal(ToolState.defaultAppearanceValue("motion"), false);

@@ -848,6 +848,137 @@ const path = require("node:path");
         assert.ok(ok, tabName + " overflowed at " + width + "px");
       }
     }
+
+    // 6. Wave 3: Light-mode WCAG AA contrast, focus retention across redraws & tabs, Reset on invalid draft, -0 normalization, slider keyboard, LIFO color Escape, Cyrillic Slash shortcut, and empty grid cleanup.
+    await swWin.setViewportSize({ width: 480, height: 650 });
+    await btn(swWin, "Appearance").click();
+    await btn(swWin, "Clear saved default").click();
+    await btn(swWin, "Reset appearance").click();
+    await radio(swWin, "Dark").focus();
+    await swWin.keyboard.press("ArrowRight");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.textContent), "Light");
+    const lightContrast = await swWin.evaluate(() => {
+      function parseCssColor(str) {
+        const m = str.trim().match(/^#([0-9a-f]{6})$/i);
+        if (m) return [1, 3, 5].map((i) => parseInt(str.trim().slice(i, i + 2), 16));
+        return str.match(/\d+/g).slice(0, 3).map(Number);
+      }
+      function lum(rgb) {
+        const c = rgb.map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      }
+      function ratio(a, b) {
+        const la = lum(parseCssColor(a)),
+          lb = lum(parseCssColor(b));
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      }
+      const rootCss = getComputedStyle(document.documentElement);
+      const bodyCss = getComputedStyle(document.body);
+      const accentUi = bodyCss.getPropertyValue("--accent-ui");
+      const success = bodyCss.getPropertyValue("--success");
+      const bg = bodyCss.getPropertyValue("--bg");
+      const surface = bodyCss.getPropertyValue("--surface");
+      const raised = bodyCss.getPropertyValue("--raised");
+      return {
+        rawAccent: rootCss.getPropertyValue("--accent").trim(),
+        accentOnRaised: ratio(accentUi, raised),
+        accentOnBg: ratio(accentUi, bg),
+        successOnSurface: ratio(success, surface),
+        successOnBg: ratio(success, bg),
+      };
+    });
+    assert.equal(lightContrast.rawAccent, "#00ff4c");
+    assert.ok(lightContrast.accentOnRaised >= 4.5 && lightContrast.accentOnBg >= 4.5, JSON.stringify(lightContrast));
+    assert.ok(lightContrast.successOnSurface >= 4.5 && lightContrast.successOnBg >= 4.5, JSON.stringify(lightContrast));
+    await swWin.keyboard.press("ArrowRight");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.textContent), "System");
+    await radio(swWin, "Dark").click();
+
+    await swWin.getByRole("button", { name: "Appearance", exact: true }).focus();
+    await swWin.keyboard.press("ArrowRight");
+    await swWin.keyboard.press("Enter");
+    await swWin.locator('[data-edit-slot="parent"]').waitFor();
+    assert.equal(await swWin.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Icons");
+
+    await btn(swWin, "Animation").click();
+    await radio(swWin, "Auto Fader").focus();
+    await swWin.keyboard.press("ArrowRight");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.textContent), "Text In");
+    await swWin.keyboard.press("ArrowRight");
+    assert.equal(await swWin.evaluate(() => document.activeElement?.textContent), "Text Out");
+
+    await btn(swWin, "Appearance").click();
+    const gapSpin = swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" });
+    await gapSpin.fill("99999");
+    assert.equal(await gapSpin.getAttribute("aria-invalid"), "true");
+    assert.equal(await btn(swWin, "Reset Grid gap (px)").isDisabled(), false);
+    await btn(swWin, "Reset Grid gap (px)").click();
+    assert.equal(await gapSpin.inputValue(), "4");
+    assert.equal(await gapSpin.getAttribute("aria-invalid"), null);
+
+    await gapSpin.fill("-0");
+    assert.equal(await stressPage.evaluate(() => Object.is(ToolState.data.appearance.gap, 0)), true);
+    await sGapRange.focus();
+    await swWin.keyboard.press("PageUp");
+    assert.equal(await gapSpin.inputValue(), "10");
+    await swWin.keyboard.press("Home");
+    assert.equal(await gapSpin.inputValue(), "0");
+    await swWin.keyboard.press("End");
+    assert.equal(await gapSpin.inputValue(), "32");
+    await btn(swWin, "Reset Grid gap (px)").click();
+
+    await swWin.locator("summary").filter({ hasText: "Colors" }).click();
+    await sBgSwatch.click();
+    const w3Picker = swWin.getByRole("dialog", { name: "Background color picker" });
+    await w3Picker.waitFor();
+    const svEl = w3Picker.getByRole("slider", { name: "Saturation and brightness" });
+    assert.equal(await svEl.getAttribute("aria-valuemin"), "0");
+    assert.equal(await svEl.getAttribute("aria-valuemax"), "100");
+    assert.ok((await svEl.getAttribute("aria-valuenow")) !== null);
+    const w3Fmt = w3Picker.getByRole("textbox", { name: "Background formatted color" });
+    await w3Fmt.fill("#12");
+    await w3Fmt.press("Escape");
+    assert.equal(await w3Picker.isVisible(), true);
+    assert.equal(await w3Fmt.inputValue(), "#191919");
+    await swWin.keyboard.press("Escape");
+    assert.equal(await w3Picker.isVisible(), false);
+    assert.equal(await sBgSwatch.evaluate((n) => document.activeElement === n), true);
+
+    await swWin.getByRole("spinbutton", { name: "Text size (px) exact value" }).fill("256");
+    for (const tabName of ["Appearance", "Icons", "Animation", "Tool options", "Layout", "Guide"]) {
+      await btn(swWin, tabName).click();
+      for (const width of [441, 480]) {
+        await swWin.setViewportSize({ width, height: 650 });
+        const ok = await swWin.evaluate(() => {
+          const s = document.getElementById("sheetBody"),
+            n = document.getElementById("prefNav");
+          return s.scrollWidth <= s.clientWidth + 1 && n.scrollWidth <= window.innerWidth + 1;
+        });
+        assert.ok(ok, tabName + " overflowed at " + width + "px under font=256");
+      }
+    }
+    await btn(swWin, "Appearance").click();
+    await btn(swWin, "Reset appearance").click();
+
+    await stressPage.bringToFront();
+    await stressPage.evaluate(() => {
+      document.activeElement?.blur?.();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: ".", code: "Slash", bubbles: true, cancelable: true }));
+    });
+    assert.equal(await stressPage.evaluate(() => document.activeElement?.id), "search");
+    await stressPage.getByRole("searchbox").fill("zzzzz");
+    await stressPage.locator("#groups .empty").waitFor();
+    const emptyGrid = await stressPage.evaluate(() => {
+      const g = document.getElementById("groups");
+      return { cols: g.style.gridTemplateColumns, rows: g.style.gridTemplateRows };
+    });
+    assert.deepEqual(emptyGrid, { cols: "", rows: "" });
+    await stressPage.getByRole("searchbox").fill("");
+    assert.equal(await stressPage.locator("article").count(), 24);
+
     await stressPage.close();
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");

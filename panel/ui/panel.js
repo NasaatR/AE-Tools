@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.1",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.3",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -33,6 +33,8 @@ let favoritesOnly = false,
   motionWatchTimer = 0,
   toolbarSignature = "",
   activeOverlay = null,
+  overlaySeq = 0,
+  pendingNavFocus = false,
   appearanceSaveTimer = 0,
   appearanceDirty = false,
   onSaveStatus = null;
@@ -178,6 +180,39 @@ function toggle(list, id) {
 function activePalette() {
   return A.theme === "Light" || (A.theme === "System" && lightScheme.matches) ? "Light" : "Dark";
 }
+function relativeLuminance(hex) {
+  const rgb = hexToRgb(hex).map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+function contrastRatio(hexA, hexB) {
+  const la = relativeLuminance(hexA),
+    lb = relativeLuminance(hexB);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+function contrastSafeAccent(accentHex, palette) {
+  const targetBg = palette.raised || palette.surface || palette.bg;
+  if (contrastRatio(accentHex, targetBg) >= 4.5 && contrastRatio(accentHex, palette.bg) >= 4.5) {
+    return accentHex;
+  }
+  const darkSurface = relativeLuminance(targetBg) < 0.18;
+  const [r, g, b] = hexToRgb(accentHex);
+  let lo = 0,
+    hi = 1;
+  for (let step = 0; step < 14; step++) {
+    const mid = (lo + hi) / 2;
+    const cand = darkSurface
+      ? rgbToHex(r + (255 - r) * mid, g + (255 - g) * mid, b + (255 - b) * mid)
+      : rgbToHex(r * (1 - mid), g * (1 - mid), b * (1 - mid));
+    if (contrastRatio(cand, targetBg) >= 4.5 && contrastRatio(cand, palette.bg) >= 4.5) hi = mid;
+    else lo = mid;
+  }
+  return darkSurface
+    ? rgbToHex(r + (255 - r) * hi, g + (255 - g) * hi, b + (255 - b) * hi)
+    : rgbToHex(r * (1 - hi), g * (1 - hi), b * (1 - hi));
+}
 function appearance() {
   if (!SettingsWindow.child) scheduleFitBoard();
   const root = document.documentElement.style;
@@ -188,6 +223,7 @@ function appearance() {
   document.body.classList.toggle("no-motion", !A.motion);
   const theme = activePalette();
   for (const [key, value] of Object.entries(A.palettes[theme])) document.body.style.setProperty("--" + key, value);
+  document.body.style.setProperty("--accent-ui", contrastSafeAccent(A.accent, A.palettes[theme]));
   root.setProperty("--accent", A.accent);
   root.setProperty("--duration", A.motion ? "130ms" : "0ms");
   root.setProperty(
@@ -686,7 +722,8 @@ function openPresetMenu(anchor) {
       e.stopPropagation();
       closeOverlays(true);
     } else if (e.key === "Tab") {
-      closeOverlays(false);
+      e.preventDefault();
+      closeOverlays(true);
     }
   };
   document.addEventListener("pointerdown", onDocDown, true);
@@ -701,22 +738,31 @@ function openPresetMenu(anchor) {
     },
   };
 }
-function openSheet(title) {
+function openSheet(title, preserveFocus = false) {
   closeOverlays(false);
   flushAppearanceSave();
   onSaveStatus = null;
   clearMotionWatch();
-  if (dom.sheet.hidden) returnTo = document.activeElement;
+  const wasHidden = dom.sheet.hidden;
+  pendingNavFocus = !wasHidden && !!document.activeElement?.closest("#prefNav");
+  if (wasHidden) returnTo = document.activeElement;
   $("prefNav")?.remove();
   dom.sheetTitle.textContent = title;
   dom.sheetBody.replaceChildren();
   dom.sheet.hidden = false;
-  if (document.activeElement !== dom.close) dom.close.focus({ preventScroll: true });
+  if ((wasHidden || (!preserveFocus && !pendingNavFocus)) && document.activeElement !== dom.close) {
+    dom.close.focus({ preventScroll: true });
+  }
   for (const n of landmarks) {
     n.inert = true;
     n.setAttribute("aria-hidden", "true");
   }
   return dom.sheetBody;
+}
+function ensureSheetFocus(target) {
+  if (pendingNavFocus) return;
+  if (target && target.isConnected && !target.disabled) target.focus({ preventScroll: true });
+  else if (!dom.sheet.contains(document.activeElement)) dom.close.focus({ preventScroll: true });
 }
 function closeSheet() {
   closeOverlays(false);
@@ -873,7 +919,7 @@ function dropdown(parent, label, items, value, onChange, opts = {}) {
     }
     items.forEach((name, idx) => {
       const li = el("li", "select-option");
-      li.id = "ae-opt-" + Math.random().toString(36).slice(2, 8) + "-" + idx;
+      li.id = "ae-opt-" + (++overlaySeq) + "-" + idx;
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(idx === current));
       const swatch = opts.swatches?.[idx];
@@ -924,7 +970,8 @@ function dropdown(parent, label, items, value, onChange, opts = {}) {
         e.stopPropagation();
         closeOverlays(true);
       } else if (e.key === "Tab") {
-        closeOverlays(false);
+        e.preventDefault();
+        closeOverlays(true);
       } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         clearTimeout(typeTimer);
         typeBuffer += e.key.toLowerCase();
@@ -1167,6 +1214,8 @@ function colorControl(parent, opts) {
       swatchFill.style.backgroundColor = norm;
       resetBtn.disabled = nullable ? false : norm === defaultValue;
       for (const [dot, c] of swatchDots) dot.setAttribute("aria-pressed", String(norm === c));
+    } else {
+      resetBtn.disabled = false;
     }
   };
   hex.onchange = () => {
@@ -1179,6 +1228,7 @@ function colorControl(parent, opts) {
     const norm = parseColorInput(raw, true);
     if (!norm) {
       hex.setAttribute("aria-invalid", "true");
+      resetBtn.disabled = false;
       opts.onInvalid?.();
       return;
     }
@@ -1190,9 +1240,11 @@ function colorControl(parent, opts) {
       e.preventDefault();
       hex.onchange();
     } else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      sync();
+      if (hex.hasAttribute("aria-invalid") || hex.value !== (getValue() || "")) {
+        e.preventDefault();
+        e.stopPropagation();
+        sync();
+      }
     }
   };
   hex.onblur = () => {
@@ -1236,6 +1288,8 @@ function colorControl(parent, opts) {
     sv.tabIndex = 0;
     sv.setAttribute("role", "slider");
     sv.setAttribute("aria-label", "Saturation and brightness");
+    sv.setAttribute("aria-valuemin", "0");
+    sv.setAttribute("aria-valuemax", "100");
     const thumb = el("span", "cp-thumb");
     sv.append(thumb);
     const hue = el("input", "cp-hue");
@@ -1286,6 +1340,7 @@ function colorControl(parent, opts) {
       thumb.style.left = s + "%";
       thumb.style.top = (100 - v) + "%";
       thumb.style.backgroundColor = currentHex;
+      sv.setAttribute("aria-valuenow", String(s));
       sv.setAttribute("aria-valuetext", "Saturation " + s + "%, brightness " + v + "%");
       if (!keepInput) {
         formatInput.value = formatColor(currentHex, formats[activeFormat]);
@@ -1330,10 +1385,13 @@ function colorControl(parent, opts) {
       if (e.key === "Enter") {
         e.preventDefault();
         formatInput.onchange();
-      } else if (e.key === "Escape" && formatInput.hasAttribute("aria-invalid")) {
-        e.preventDefault();
-        e.stopPropagation();
-        paintPicker(false);
+      } else if (e.key === "Escape") {
+        const committed = formatColor(exactHex || rgbToHex(...hsvToRgb(h, s, v)), formats[activeFormat]);
+        if (formatInput.hasAttribute("aria-invalid") || formatInput.value !== committed) {
+          e.preventDefault();
+          e.stopPropagation();
+          paintPicker(false);
+        }
       }
     };
     formatInput.onblur = () => {
@@ -1372,6 +1430,10 @@ function colorControl(parent, opts) {
       else if (e.key === "ArrowRight") s = Math.min(100, s + step);
       else if (e.key === "ArrowUp") v = Math.min(100, v + step);
       else if (e.key === "ArrowDown") v = Math.max(0, v - step);
+      else if (e.key === "Home") s = 0;
+      else if (e.key === "End") s = 100;
+      else if (e.key === "PageUp") v = Math.min(100, v + 10);
+      else if (e.key === "PageDown") v = Math.max(0, v - 10);
       else return;
       e.preventDefault();
       applyPicker(null, true);
@@ -1446,9 +1508,17 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     n = el("input", "field");
   r.type = "range";
   n.type = "number";
+  n.inputMode = scale === 1 && hardMin >= 0 ? "numeric" : "decimal";
   n.min = hardMin / scale;
   n.max = hardMax / scale;
   n.step = 1 / scale;
+  n.addEventListener(
+    "wheel",
+    (e) => {
+      if (document.activeElement === n) e.preventDefault();
+    },
+    { passive: false },
+  );
   r.setAttribute("aria-label", label);
   n.setAttribute("aria-label", label + " exact value");
   const extBadge = el("span", "extended-badge", "Extended");
@@ -1457,7 +1527,8 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     resetGuardUntil = performance.now() + 250;
     const wasDirty = opts.isDirty?.() || false;
     opts.onCancel?.();
-    commit(baseline, true, wasDirty);
+    if (current === baseline && !wasDirty) draw();
+    else commit(baseline, true, wasDirty);
   }
   const resetBtn = button("", performReset, "mini slider-reset");
   resetBtn.append(icon("rotate-ccw"));
@@ -1518,10 +1589,16 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     opts.onCommit?.(current);
   };
   r.onkeydown = (e) => {
-    if (["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(e.key)) {
+    if (["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
       e.preventDefault();
-      const delta = (["ArrowLeft", "ArrowDown"].includes(e.key) ? -1 : 1) * (e.shiftKey ? 10 : 1);
-      commit(Math.min(hardMax, Math.max(hardMin, current + delta)), true);
+      if (e.key === "Home" || e.key === "End") {
+        const { effMin, effMax } = railMetrics();
+        commit(e.key === "Home" ? effMin : effMax, true);
+        return;
+      }
+      const step = e.key === "PageUp" || e.key === "PageDown" ? 10 : e.shiftKey ? 10 : 1;
+      const sign = ["ArrowLeft", "ArrowDown", "PageDown"].includes(e.key) ? -1 : 1;
+      commit(Math.min(hardMax, Math.max(hardMin, current + sign * step)), true);
     }
   };
   // Preserve native double-click word/number selection inside n; bind slider reset ONLY to r.
@@ -1530,10 +1607,11 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     if (raw === "") {
       n.removeAttribute("aria-invalid");
       numWrap.classList.remove("is-invalid");
+      resetBtn.disabled = false;
       return;
     }
     const v = n.valueAsNumber * scale;
-    const rounded = Math.round(v);
+    const rounded = Math.round(v) || 0;
     if (Number.isFinite(v) && Math.abs(v - rounded) < 0.00001 && rounded >= hardMin && rounded <= hardMax) {
       n.removeAttribute("aria-invalid");
       numWrap.classList.remove("is-invalid");
@@ -1541,19 +1619,21 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     } else {
       n.setAttribute("aria-invalid", "true");
       numWrap.classList.add("is-invalid");
+      resetBtn.disabled = false;
     }
   };
   n.onkeydown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       const v = n.valueAsNumber * scale;
-      const rounded = Math.round(v);
+      const rounded = Math.round(v) || 0;
       if (Number.isFinite(v) && Math.abs(v - rounded) < 0.00001 && rounded >= hardMin && rounded <= hardMax) {
         commit(rounded, true);
         draw();
       } else {
         n.setAttribute("aria-invalid", "true");
         numWrap.classList.add("is-invalid");
+        resetBtn.disabled = false;
         n.reportValidity?.();
       }
     } else if (e.key === "Escape") {
@@ -2091,7 +2171,7 @@ function openImportSettings(container, status) {
           render();
           status.classList.remove("is-error");
           const err = persist();
-          settings(err || (promoteAsDefault ? "Settings imported and saved as default." : "Settings imported."));
+          settings(err || (promoteAsDefault ? "Settings imported and saved as default." : "Settings imported."), '[data-pref-action="importSettings"]');
         } catch (e) {
           preview.textContent = e.message;
           preview.classList.add("is-error");
@@ -2208,6 +2288,10 @@ function tabs(active) {
     nav.append(tab);
   }
   $("sheet").insertBefore(nav, $("sheetBody"));
+  if (pendingNavFocus) {
+    pendingNavFocus = false;
+    nav.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+  }
 }
 let selectedIcon = "parent";
 function iconEditor(slot = selectedIcon) {
@@ -2573,33 +2657,40 @@ function parameterControls(body, t, onRedraw) {
     if (t.id === "align" && p.key === "operation") continue;
     const change = (v) => {
       remember(t.id, p, v);
-      if (p.key === "travelUnit" || p.key === "motion" || p.key === "exit") onRedraw();
+      if (p.key === "travelUnit" || p.key === "motion" || p.key === "exit") onRedraw(p.key);
       render();
     };
+    let ctrl;
     if (p.type === "switch") {
-      switchControl(body, p.title, ToolState.param(t, p) === 1, (on) => change(on ? 1 : 0));
+      ctrl = switchControl(body, p.title, ToolState.param(t, p) === 1, (on) => change(on ? 1 : 0));
     } else if (p.type === "select" || (p.choices && p.choices.length > 5)) {
-      dropdown(body, p.title, p.choices, ToolState.param(t, p), change, {
+      ctrl = dropdown(body, p.title, p.choices, ToolState.param(t, p), change, {
         swatches: t.id === "sourceComp" && p.key === "label" ? aeLabelColors : undefined,
       });
     } else if (p.choices) {
-      choices(body, p.title, t.id === "align" && p.key === "reference" ? ["Comp", "Sel"] : p.choices, ToolState.param(t, p), change);
+      ctrl = choices(body, p.title, t.id === "align" && p.key === "reference" ? ["Comp", "Sel"] : p.choices, ToolState.param(t, p), change);
     } else {
-      slider(body, p.title, p.min, p.railMax || p.max, ToolState.param(t, p), change, p.displayScale, p.default, false, {
+      ctrl = slider(body, p.title, p.min, p.railMax || p.max, ToolState.param(t, p), change, p.displayScale, p.default, false, {
         hardMax: p.max,
         unit: p.unit,
       });
     }
+    const holder = ctrl?.wrap || ctrl?.row;
+    if (holder) holder.dataset.paramKey = p.key;
   }
 }
-function animationDefaults(index = 0) {
-  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
+function animationDefaults(index = 0, focusSelector = "") {
+  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === "Settings";
+  const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => animationDefaults(index);
-  const body = openSheet("Settings");
+  const body = openSheet("Settings", inPlace);
   tabs("Animation");
   const ids = ["autoFader", "textMoveIn", "textMoveOut", "textMoveBoth"],
     t = byId.get(ids[index]);
-  choices(body, "Defaults for new animations", ["Auto Fader", "Text In", "Text Out", "Text In + Out"], index, (i) => animationDefaults(i));
+  const defaultsChoice = choices(body, "Defaults for new animations", ["Auto Fader", "Text In", "Text Out", "Text In + Out"], index, (i) =>
+    animationDefaults(i, '[data-pref-section="animDefaults"] [aria-checked="true"]'),
+  );
+  defaultsChoice.group.dataset.prefSection = "animDefaults";
   const fader = t.id === "autoFader";
   const distance = ToolState.param(t, t.params.find((p) => p.key === "travelUnit")) ? "travelPercent" : "travel";
   const groups = fader
@@ -2623,8 +2714,10 @@ function animationDefaults(index = 0) {
       const update = (value) => {
         remember(t.id, param, value);
         if (key === "motion" || key === "travelUnit") {
-          animationDefaults(index);
-          document.querySelector('[data-pref-key="' + key + '"] [role="radio"][aria-checked="true"], [data-pref-key="' + key + '"] [role="switch"]')?.focus({ preventScroll: true });
+          animationDefaults(
+            index,
+            '[data-pref-key="' + key + '"] [role="radio"][aria-checked="true"], [data-pref-key="' + key + '"] [role="switch"]',
+          );
         }
       };
       const row = el("div");
@@ -2641,32 +2734,42 @@ function animationDefaults(index = 0) {
     }
   }
   const resetBar = el("div", "actions-bar");
-  resetBar.append(
-    button("Reset these defaults", () => {
-      ToolState.resetTool(t.id, "default");
-      persist();
-      animationDefaults(index);
-    }),
-  );
+  const resetBtn = button("Reset these defaults", () => {
+    ToolState.resetTool(t.id, "default");
+    persist();
+    animationDefaults(index, '[data-pref-action="resetAnim"]');
+  });
+  resetBtn.dataset.prefAction = "resetAnim";
+  resetBar.append(resetBtn);
   if (ToolState.hasUserDefault()) {
-    resetBar.append(
-      button("Factory defaults", () => {
-        ToolState.resetTool(t.id, "factory");
-        persist();
-        animationDefaults(index);
-      }),
-    );
+    const factoryBtn = button("Factory defaults", () => {
+      ToolState.resetTool(t.id, "factory");
+      persist();
+      animationDefaults(index, '[data-pref-action="factoryAnim"]');
+    });
+    factoryBtn.dataset.prefAction = "factoryAnim";
+    resetBar.append(factoryBtn);
   }
   body.append(resetBar);
   $("sheetBody").scrollTop = scroll;
+  if (inPlace) ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
 }
-function options(t, opts = {}) {
-  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === t.title ? $("sheetBody").scrollTop : 0;
+function options(t, opts = {}, focusSelector = "") {
+  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === t.title;
+  const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => options(t, opts);
-  const body = openSheet(t.title);
+  const body = openSheet(t.title, inPlace);
   if (!opts.quick) tabs("Tool options");
   body.append(el("p", "hint", t.help));
-  parameterControls(body, t, () => options(t, opts));
+  parameterControls(body, t, (key) =>
+    options(
+      t,
+      opts,
+      key
+        ? '[data-param-key="' + key + '"] [role="radio"][aria-checked="true"], [data-param-key="' + key + '"] [role="switch"], [data-param-key="' + key + '"] .select-trigger'
+        : "",
+    ),
+  );
   switchControl(body, "Favorite", S.favorites.includes(t.id), () => {
     toggle(S.favorites, t.id);
     persist();
@@ -2693,30 +2796,32 @@ function options(t, opts = {}) {
     bar.append(button("Back to tools", toolSettings));
   }
   if (t.params?.length) {
-    bar.append(
-      button("Reset tool defaults", () => {
-        ToolState.resetTool(t.id, "default");
-        persist();
-        options(t, opts);
-      }),
-    );
+    const resetBtn = button("Reset tool defaults", () => {
+      ToolState.resetTool(t.id, "default");
+      persist();
+      options(t, opts, '[data-pref-action="resetTool"]');
+    });
+    resetBtn.dataset.prefAction = "resetTool";
+    bar.append(resetBtn);
     if (ToolState.hasUserDefault()) {
-      bar.append(
-        button("Factory defaults", () => {
-          ToolState.resetTool(t.id, "factory");
-          persist();
-          options(t, opts);
-        }),
-      );
+      const factoryBtn = button("Factory defaults", () => {
+        ToolState.resetTool(t.id, "factory");
+        persist();
+        options(t, opts, '[data-pref-action="factoryTool"]');
+      });
+      factoryBtn.dataset.prefAction = "factoryTool";
+      bar.append(factoryBtn);
     }
   }
   body.append(bar);
   $("sheetBody").scrollTop = scroll;
+  if (inPlace) ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
 }
-function settings(statusText = "") {
-  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Settings" ? $("sheetBody").scrollTop : 0;
+function settings(statusText = "", focusSelector = "") {
+  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === "Settings";
+  const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => settings();
-  const body = openSheet("Settings");
+  const body = openSheet("Settings", inPlace);
   tabs("Appearance");
   const actions = el("div", "actions-bar copy-settings"),
     result = el("span", "sub", typeof statusText === "string" ? statusText : ""),
@@ -2727,14 +2832,18 @@ function settings(statusText = "") {
     saveBadge.textContent = text || "";
     saveBadge.dataset.state = kind || "";
   };
+  const importBtn = button("Import settings", () => openImportSettings(actions, result));
+  importBtn.dataset.prefAction = "importSettings";
+  const saveDefaultBtn = button("Save as default", () => {
+    flushAppearanceSave();
+    ToolState.saveUserDefault(PRODUCT_VERSION);
+    settings("Current settings saved as your default.", '[data-pref-action="saveDefault"]');
+  });
+  saveDefaultBtn.dataset.prefAction = "saveDefault";
   actions.append(
     button("Copy settings", () => copySettings(actions, result), "primary"),
-    button("Import settings", () => openImportSettings(actions, result)),
-    button("Save as default", () => {
-      flushAppearanceSave();
-      ToolState.saveUserDefault(PRODUCT_VERSION);
-      settings("Current settings saved as your default.");
-    }),
+    importBtn,
+    saveDefaultBtn,
     button("Export JSON", () => {
       flushAppearanceSave();
       const text = JSON.stringify(ToolState.exportSnapshot(PRODUCT_VERSION), null, 2);
@@ -2760,16 +2869,17 @@ function settings(statusText = "") {
       scheduleAppearanceSave();
     }
   }
-  choices(
+  const themeChoice = choices(
     body,
     "Color scheme",
     ["Dark", "Light", "System"],
     ["Dark", "Light", "System"].indexOf(A.theme),
     (i) => {
       change("theme", ["Dark", "Light", "System"][i]);
-      settings();
+      settings("", '[data-pref-key="theme"] [aria-checked="true"]');
     },
   );
+  themeChoice.wrap.dataset.prefKey = "theme";
   const palette = el("details", "palette-controls");
   palette.append(el("summary", "", "Colors · " + activePalette()));
   const colorLabels = {
@@ -2807,16 +2917,16 @@ function settings(statusText = "") {
     });
     colorRows.push(rowCtrl);
   }
-  palette.append(
-    button("Reset palette", () => {
-      cancelAppearanceSave();
-      Object.assign(A.palettes[activePalette()], ToolState.palettes[activePalette()]);
-      A.accent = ToolState.defaults.accent;
-      appearance();
-      persist();
-      settings();
-    }),
-  );
+  const resetPaletteBtn = button("Reset palette", () => {
+    cancelAppearanceSave();
+    Object.assign(A.palettes[activePalette()], ToolState.palettes[activePalette()]);
+    A.accent = ToolState.defaults.accent;
+    appearance();
+    persist();
+    settings("", '[data-pref-action="resetPalette"]');
+  });
+  resetPaletteBtn.dataset.prefAction = "resetPalette";
+  palette.append(resetPaletteBtn);
   body.append(palette);
   body.append(el("h3", "section-label", "Button layout"));
   switchControl(body, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
@@ -2887,39 +2997,41 @@ function settings(statusText = "") {
   const bar = el("div", "actions-bar");
   const hasSavedDefault = ToolState.hasUserDefault();
   if (hasSavedDefault) {
-    bar.append(
-      button("Reset to my default", () => {
-        cancelAppearanceSave();
-        ToolState.resetAppearance("default");
-        appearance();
-        render();
-        persist();
-        settings("Restored saved default appearance.");
-      }),
-      button("Factory defaults", () => {
-        cancelAppearanceSave();
-        ToolState.resetAppearance("factory");
-        appearance();
-        render();
-        persist();
-        settings("Restored factory appearance.");
-      }),
-      button("Clear saved default", () => {
-        ToolState.clearUserDefault();
-        settings("Cleared saved default profile.");
-      }),
-    );
+    const resetMyBtn = button("Reset to my default", () => {
+      cancelAppearanceSave();
+      ToolState.resetAppearance("default");
+      appearance();
+      render();
+      persist();
+      settings("Restored saved default appearance.", '[data-pref-action="resetMyDefault"]');
+    });
+    resetMyBtn.dataset.prefAction = "resetMyDefault";
+    const factoryBtn = button("Factory defaults", () => {
+      cancelAppearanceSave();
+      ToolState.resetAppearance("factory");
+      appearance();
+      render();
+      persist();
+      settings("Restored factory appearance.", '[data-pref-action="factoryDefaults"]');
+    });
+    factoryBtn.dataset.prefAction = "factoryDefaults";
+    const clearBtn = button("Clear saved default", () => {
+      ToolState.clearUserDefault();
+      settings("Cleared saved default profile.", '[data-pref-action="resetAppearance"]');
+    });
+    clearBtn.dataset.prefAction = "clearDefault";
+    bar.append(resetMyBtn, factoryBtn, clearBtn);
   } else {
-    bar.append(
-      button("Reset appearance", () => {
-        cancelAppearanceSave();
-        ToolState.resetAppearance("factory");
-        appearance();
-        render();
-        persist();
-        settings();
-      }),
-    );
+    const resetAppBtn = button("Reset appearance", () => {
+      cancelAppearanceSave();
+      ToolState.resetAppearance("factory");
+      appearance();
+      render();
+      persist();
+      settings("", '[data-pref-action="resetAppearance"]');
+    });
+    resetAppBtn.dataset.prefAction = "resetAppearance";
+    bar.append(resetAppBtn);
   }
   bar.append(button("Diagnostics", () => diagnostics(false)));
   body.append(
@@ -2928,11 +3040,13 @@ function settings(statusText = "") {
     el("p", "about", PRODUCT_LABEL + " · Made by Nasaat"),
   );
   $("sheetBody").scrollTop = scroll;
+  if (inPlace) ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
 }
-function layout(focusId, focusAction) {
-  const scroll = !$("sheet").hidden && $("sheetTitle").textContent === "Customize layout" ? $("sheetBody").scrollTop : 0;
+function layout(focusId, focusAction, focusSelector = "") {
+  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === "Customize layout";
+  const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => layout();
-  const body = openSheet("Customize layout");
+  const body = openSheet("Customize layout", inPlace);
   tabs("Layout");
   const presets = ToolState.listPresets();
   const activePreset = ToolState.presetById(S.activePreset);
@@ -2949,7 +3063,7 @@ function layout(focusId, focusAction) {
       S.activePreset = next.id;
       persist();
       render();
-      layout();
+      layout(undefined, undefined, ".preset-bar .select-trigger");
     },
   );
   let saveOpen = false;
@@ -2971,7 +3085,7 @@ function layout(focusId, focusAction) {
       ToolState.savePreset(saveInput.value, visibleIds);
       persist();
       render();
-      layout();
+      layout(undefined, undefined, ".preset-bar .select-trigger");
     } catch (e) {
       presetMsg.textContent = e.message;
       presetMsg.classList.add("is-error");
@@ -2988,6 +3102,7 @@ function layout(focusId, focusAction) {
       saveOpen = false;
       saveRow.hidden = true;
       presetMsg.textContent = "";
+      body.querySelector('[data-pref-action="savePreset"]')?.focus({ preventScroll: true });
     }
   };
   saveRow.append(
@@ -2997,45 +3112,46 @@ function layout(focusId, focusAction) {
       saveOpen = false;
       saveRow.hidden = true;
       presetMsg.textContent = "";
+      body.querySelector('[data-pref-action="savePreset"]')?.focus({ preventScroll: true });
     }),
   );
   const topBar = el("div", "actions-bar layout-bar");
-  topBar.append(
-    button("Save preset…", () => {
-      saveOpen = !saveOpen;
-      saveRow.hidden = !saveOpen;
-      presetMsg.textContent = "";
-      presetMsg.classList.remove("is-error");
-      if (saveOpen) saveInput.focus();
-    }),
-  );
+  const savePresetBtn = button("Save preset…", () => {
+    saveOpen = !saveOpen;
+    saveRow.hidden = !saveOpen;
+    presetMsg.textContent = "";
+    presetMsg.classList.remove("is-error");
+    if (saveOpen) saveInput.focus();
+  });
+  savePresetBtn.dataset.prefAction = "savePreset";
+  topBar.append(savePresetBtn);
   if (activePreset.custom) {
     topBar.append(
       button("Delete preset", () => {
         ToolState.deletePreset(activePreset.id);
         persist();
         render();
-        layout();
+        layout(undefined, undefined, ".preset-bar .select-trigger");
       }),
     );
   }
-  topBar.append(
-    button("Reset layout", () => {
-      ToolState.resetLayout("default");
+  const resetLayoutBtn = button("Reset layout", () => {
+    ToolState.resetLayout("default");
+    persist();
+    render();
+    layout(undefined, undefined, '[data-pref-action="resetLayout"]');
+  });
+  resetLayoutBtn.dataset.prefAction = "resetLayout";
+  topBar.append(resetLayoutBtn);
+  if (ToolState.hasUserDefault()) {
+    const factoryLayoutBtn = button("Factory layout", () => {
+      ToolState.resetLayout("factory");
       persist();
       render();
-      layout();
-    }),
-  );
-  if (ToolState.hasUserDefault()) {
-    topBar.append(
-      button("Factory layout", () => {
-        ToolState.resetLayout("factory");
-        persist();
-        render();
-        layout();
-      }),
-    );
+      layout(undefined, undefined, '[data-pref-action="factoryLayout"]');
+    });
+    factoryLayoutBtn.dataset.prefAction = "factoryLayout";
+    topBar.append(factoryLayoutBtn);
   }
   let dragged = null;
   function move(id, target) {
@@ -3141,6 +3257,8 @@ function layout(focusId, focusAction) {
       all.find((n) => n.dataset.tool === focusId && n.dataset.action === focusAction && !n.disabled) ||
       all.find((n) => n.dataset.tool === focusId && n.dataset.action === fallbackAction && !n.disabled);
     if (b) b.focus({ preventScroll: true });
+  } else if (inPlace) {
+    ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
   }
 }
 function diagnostics(error) {
@@ -3359,7 +3477,7 @@ document.addEventListener("keydown", (e) => {
     }
   }
   if (
-    e.key === "/" &&
+    (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) &&
     dom.sheet.hidden &&
     !e.ctrlKey &&
     !e.metaKey &&
@@ -3369,16 +3487,20 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     dom.search.focus();
   }
+  const visibleControl = (n) => n.getClientRects().length > 0 && !n.closest("[hidden]");
   if (e.key === "Tab" && activeOverlay?.trapFocus && activeOverlay.element) {
     const controls = [
       ...activeOverlay.element.querySelectorAll(
         'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled):not([hidden]),[tabindex]:not([tabindex="-1"])',
       ),
-    ].filter((n) => n.offsetParent !== null);
+    ].filter(visibleControl);
     if (controls.length) {
       const first = controls[0],
         last = controls[controls.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (!activeOverlay.element.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -3393,7 +3515,7 @@ document.addEventListener("keydown", (e) => {
       ...dom.sheet.querySelectorAll(
         'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled):not([hidden]),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])',
       ),
-    ].filter((n) => n.offsetParent !== null);
+    ].filter(visibleControl);
     if (!controls.length) return;
     const first = controls[0],
       last = controls[controls.length - 1];
@@ -3466,12 +3588,12 @@ async function refreshDockContext() {
     const [width, height, fps] = await AEBridge.run("compositionInfo");
     const info = dom.compositionInfo,
       rate = Number(fps);
-    if (Number(width) > 0 && Number(height) > 0 && rate > 0) {
-      info.textContent = width + " × " + height + " · " + Number(rate.toFixed(3)) + " fps";
-    } else {
-      info.textContent = "No active composition";
-    }
-    info.title = "";
+    const nextInfo =
+      Number(width) > 0 && Number(height) > 0 && rate > 0
+        ? width + " × " + height + " · " + Number(rate.toFixed(3)) + " fps"
+        : "No active composition";
+    if (info.textContent !== nextInfo) info.textContent = nextInfo;
+    if (info.title) info.title = "";
   } catch (e) {
     dom.compositionInfo.title = e.message;
     logContextFailure("compositionInfo", e);
@@ -3515,6 +3637,7 @@ if (!SettingsWindow.child && AEBridge.available) {
 window.addEventListener(
   "pagehide",
   () => {
+    closeOverlays(false);
     flushAppearanceSave();
     clearMotionWatch();
     cancelFitBoard();

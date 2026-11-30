@@ -1,6 +1,23 @@
-# AE Tools · 2.9.2
+# AE Tools · 2.9.3
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.3 Final Performance, WCAG 2.2 AA Accessibility & Docs Sync (Wave 3)
+
+Built on `88c22aff8a0ef35abd334eb1aa1d5d610f6d597e` (v2.8 remains immutable on GitHub Releases).
+
+- **WCAG 2.2 AA accessibility, contrast & focus lifecycle:**
+  - Computed contrast-safe `--accent-ui` (`contrastSafeAccent`, `>= 4.5:1` against Light `raised`/`bg`) in `panel.js` while leaving `--accent` unchanged on `:root`; darkened Light `--success` (`#146c34`), removed `0.85` placeholder opacity, added `[tabindex]:focus-visible` outlines, and added complete `@media (forced-colors: active)` support in `panel.css`.
+  - Preserved keyboard focus across in-place redraws in `settings()`, `animationDefaults()`, `options()`, `layout()`, and `#prefNav` tab switches; restored listbox `Tab` focus to the invoking trigger (`openPresetMenu`, `dropdown`); upgraded modal `Tab` trap visibility to `getClientRects().length > 0 && !n.closest("[hidden]")`; added `scroll-padding-top`/`scroll-padding-bottom`/`scroll-margin-block` for sticky search/action bars (WCAG 2.4.11).
+  - Added `aria-valuemin`/`aria-valuemax`/`aria-valuenow` + `Home`/`End`/`PageUp`/`PageDown` to `.cp-sv`, `PageUp`/`PageDown`/`Home`/`End` to `slider()` ranges (including split centered rails), `{ passive: false }` wheel-hijack prevention + `inputMode` + `-0` normalization + clickable Reset during invalid drafts on sliders and color inputs, LIFO `Escape` for uncommitted color drafts, `touch-action` (`manipulation` / `none` on `.cp-sv`), `24×24` min targets on color format toggles & compact Shifter resets, and physical `e.code === "Slash"` dock search support across EN/RU keyboard layouts.
+- **Performance & lifecycle cleanup:**
+  - Cleared `gridTemplateColumns`/`gridTemplateRows` in `board.js` when `!nodes.length` so empty states don't inherit fixed tile row tracks.
+  - Added `closeOverlays(false)` on `pagehide` in `panel.js`, unified dock + child `pagehide` timer/closed cleanup in `windows.js`, guarded unchanged `compositionInfo` text writes during 1.8 s polling, and replaced `Math.random()` listbox IDs with deterministic sequence IDs.
+- **Version, docs & artifact check:**
+  - Bumped patch cleanly to `2.9.3` across `package.json`, `package-lock.json`, `panel/CSXS/manifest.xml`, `installer/setup.nsi`, `installer/NOTES.md`, `panel/ui/panel.js`, `tests/state.test.js`, `docs/CONTINUE.md`, `PROJECT_STATE.md`, and refreshed `README.md`.
+  - Checked `D:\YandexDisk\GitHub\AE-Tools`: directory does not exist and signed `.zxp`/NSIS `.exe` packaging (`installer/package.ps1`) requires `ZXPSignCmd`, NSIS 3 (`makensis.exe`), and the owner signing certificate (`AETOOLS_CERT_PASSWORD`), none of which are present locally; rebuilt verified CEP payload (`build/panel`) cleanly via `tools/build.js`.
+- **Validation:** 99 automated unit/contract/host/state/window tests passed (`npm test`) including strict Acorn ES3 AST check, and the Wave 3 Playwright Chromium UI suite passed (`npm run test:ui`) across 210–925 px (Light-mode contrast, focus retention, invalid-draft Reset, `-0`, slider keyboard, LIFO color `Escape`, Cyrillic `Slash`, empty-search grid cleanup, and 441/480/320/210 px extreme-font reflow). Real Windows/AE 27 installation, ZXP/EXE packaging/signing, and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `fe2e5ec3593e8decfe0dc9f3d28d5752041bb2f9cc48f27caa62a3381ff46b87`
 
 ## 2.9.2 Workflow presets, Quick Options & UX stress-test hardening (Wave 2)
 

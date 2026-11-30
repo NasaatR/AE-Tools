@@ -130,9 +130,17 @@ const SettingsWindow = (() => {
           }
           send({kind:"hello"});
         }
-        window.addEventListener("pagehide",()=>{beforeClose();clearInterval(helloTimer);clearTimeout(closeTimer);closing=true;},{once:true});
         helloTimer=setInterval(hello,350);hello();
       }
+      window.addEventListener("pagehide",()=>{
+        closed=true;
+        clearInterval(helloTimer);
+        clearTimeout(closeTimer);
+        if (child) {
+          beforeClose();
+          closing=true;
+        }
+      },{once:true});
     },
     onBeforeClose(fn) { beforeClose = typeof fn === "function" ? fn : ()=>{}; },
     save() {

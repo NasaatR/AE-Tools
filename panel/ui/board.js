@@ -25,7 +25,14 @@ function fitBoard() {
   const board = (boardEl ||= document.getElementById("groups"));
   const main = (mainEl ||= board.parentElement);
   const nodes = [...board.querySelectorAll(".tile,.direction-strip")];
-  if (!nodes.length || !main.clientWidth || !main.clientHeight) {
+  if (!nodes.length) {
+    lastLayoutKey = "";
+    lastBoardNodes = [];
+    board.style.gridTemplateColumns = "";
+    board.style.gridTemplateRows = "";
+    return;
+  }
+  if (!main.clientWidth || !main.clientHeight) {
     lastLayoutKey = "";
     lastBoardNodes = [];
     return;
