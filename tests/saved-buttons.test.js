@@ -169,3 +169,26 @@ test("saved button cache invalidates on project file switch or missing revision,
   s.items.length=0;
   assert.deepEqual(s.run("savedButtonList"),["ok"]);
 });
+
+test("fitSavedLayers routes constant expression Scale or Rotation through the frame-fit null",()=>{
+  const s=studio();Object.assign(s.comp,{width:1280,height:720});
+  const exprLayer=new s.Layer(s.comp,"ExprScale");
+  exprLayer.transform["ADBE Scale"].expressionEnabled=true;
+  exprLayer.transform["ADBE Scale"].setValue=()=>{throw Error("setValue over active expression");};
+  const origCopy=s.Layer.prototype.copyToComp;
+  s.Layer.prototype.copyToComp=function(comp){
+    origCopy.call(this,comp);
+    const copied=comp.layer(1);
+    copied.transform["ADBE Scale"].expressionEnabled=true;
+    copied.transform["ADBE Scale"].setValue=()=>{throw Error("setValue over active expression");};
+  };
+  try{
+    assert.equal(s.run("saveLayers")[0],"ok");
+    const h=s.handle();
+    const d=s.project.activeItem=new s.CompItem("UHD");Object.assign(d,{width:3840,height:2160});
+    assert.equal(s.run("recallSaved",h)[0],"ok");
+    const [copy,helper]=d.stack;
+    assert.equal(copy.parent,helper);
+    assert.deepEqual([...helper.transform["ADBE Scale"].value],[300,300]);
+  }finally{s.Layer.prototype.copyToComp=origCopy;}
+});

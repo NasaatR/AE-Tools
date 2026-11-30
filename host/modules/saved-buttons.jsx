@@ -187,8 +187,8 @@ function fitSavedLayers(preset,dest,layers,copies,offset) {
             var wasLocked=copy.locked;
             copy.locked=false;
             var staticPos=!pos.dimensionsSeparated && !pos.isTimeVarying && !pos.numKeys;
-            var staticScale=!scale.isTimeVarying && !scale.numKeys;
-            var staticRot=!rotation.isTimeVarying && !rotation.numKeys;
+            var staticScale=!scale.isTimeVarying && !scale.numKeys && !scale.expressionEnabled;
+            var staticRot=!rotation.isTimeVarying && !rotation.numKeys && !rotation.expressionEnabled;
             var direct=staticPos && staticScale && (sx===sy || (staticRot && rotation.value%180===0));
             var responsive=copy.adjustmentLayer && copy.matchName==="ADBE Vector Layer" &&
                 !pos.dimensionsSeparated && !pos.numKeys && staticScale && staticRot && rotation.value===0;

@@ -15,10 +15,11 @@ register("align", function (args) {
             fail("Center layers supports 2D layers and parents with auto-orient off.");
         }
         var tr = layer.property("ADBE Transform Group"), pos = tr && tr.property("ADBE Position");
-        if (!pos || !tr.property("ADBE Anchor Point")) { fail("Select visual layers with Position."); }
-        var parent = basis(layer.parent), a = tr.property("ADBE Anchor Point").valueAtTime(time,false);
-        var s = tr.property("ADBE Scale").valueAtTime(time,false), p = pos.valueAtTime(time,false);
-        var r = tr.property("ADBE Rotate Z").valueAtTime(time,false)*Math.PI/180;
+        var apProp = tr && tr.property("ADBE Anchor Point"), scProp = tr && tr.property("ADBE Scale"), rotProp = tr && tr.property("ADBE Rotate Z");
+        if (!pos || !apProp || !scProp || !rotProp) { fail("Select visual layers with Position."); }
+        var parent = basis(layer.parent), a = apProp.valueAtTime(time,false);
+        var s = scProp.valueAtTime(time,false), p = pos.valueAtTime(time,false);
+        var r = rotProp.valueAtTime(time,false)*Math.PI/180;
         var sourceAspect = (layer.source && layer.source.pixelAspect) || comp.pixelAspect || 1;
         var parentAspect = (layer.parent && layer.parent.source && layer.parent.source.pixelAspect) || comp.pixelAspect || 1;
         var sx = s[0]/100, sy = s[1]/100, cos = Math.cos(r), sin = Math.sin(r);

@@ -84,16 +84,16 @@ Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH`
 
 ```bash
 npm ci
-npm test         # Builds panel/, emits host.jsx, checks Acorn ES3 AST, runs 99 host/state/window tests
+npm test         # Builds panel/, emits host.jsx, checks Acorn ES3 AST, runs 102 host/state/window tests
 npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px) & updates build/*.png
 ```
 
 Open `build/panel/index.html` in Chromium for offline UI inspection. Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
 
-### Verified Checks (2.9.3)
-- **Strict ES3 Host Gate:** `tools/build.js` validates `host.jsx` and all expression drivers with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method AST checks).
-- **Automated Tests:** 99 unit/contract/host/state/window tests (`npm test`) covering `freezeLastFrame`, `reverseKeys`, `trimKeys`, `sequence` overlap, `anchor` PAR/separated-dimensions, `parent`, `sourceComp`, `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, workflow presets + falsy default promotion (`tests/state.test.js`), and multi-window `SettingsWindow` sync.
-- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` covering Light-mode `--accent-ui` / `--success` contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, in-place focus retention across theme/animation redraws and `#prefNav` tab activation, `Alt+Click` Quick Options, `>` Command Mode, Workflow Presets, multi-format `HEX`/`RGB`/`HSL` color pickers + LIFO `Escape`, invalid-draft Reset recovery + `-0` normalization + slider `PageUp`/`Home`/`End`, Cyrillic `Slash` shortcut, empty-search grid cleanup, and responsive reflow across all 6 Settings tabs.
+### Verified Checks (2.9.4)
+- **Strict ES3 Host Gate:** `tools/build.js` validates `host.jsx` and all expression drivers with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method/static-call AST checks).
+- **Automated Tests:** 102 unit/contract/host/state/window tests (`npm test`) covering Wave 4 AE host safety (empty comp/selection/locked-layer preflights, 1-keyframe Anchor guard, `trimBelow`/`trimAbove` overlap-sliver guard, `freezeLastFrame` and `reverseKeys` Time Remap minimum-key invariants, Bezier spatial tangent curve preservation, non-spatial `KeyframeEase` speed inversion, `fitSavedLayers` expression-driven Scale/Rotation routing, generated expression ES3 checks), plus `trimKeys`, `sequence` overlap, `anchor`, `parent`, `sourceComp`, `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, workflow presets + falsy/out-of-range/prototype-pollution snapshot guards (`tests/state.test.js`), and multi-window `SettingsWindow` sync.
+- **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` covering Light-mode `--accent-ui` / `--success` contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, in-place focus retention across theme/animation redraws and `#prefNav` tab activation, `Alt+Click` Quick Options (`anchor` opens Icon Editor matching tooltip), `>` Command Mode, Workflow Presets, multi-format `HEX`/`RGB`/`HSL` color pickers + `pointerup` flush + blur retention + LIFO `Escape`, `badInput` + invalid-draft Reset recovery + `-0` normalization + slider `PageUp`/`Home`/`End`, Cyrillic `Slash` shortcut, empty-search grid cleanup, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer` at `210 px`.
 - **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ---

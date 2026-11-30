@@ -10,14 +10,23 @@ const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 const es5Globals = new Set([
   "JSON", "Promise", "Set", "Map", "WeakMap", "WeakSet", "Symbol", "Reflect", "Proxy",
+  "Intl", "ArrayBuffer", "DataView", "Int8Array", "Uint8Array", "Uint8ClampedArray",
+  "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+  "BigInt", "globalThis", "console", "fetch", "URL", "TextEncoder", "TextDecoder",
+  "AbortController", "queueMicrotask",
 ]);
 const es5Methods = new Set([
   "forEach", "map", "filter", "reduce", "reduceRight", "every", "some", "find", "findIndex",
-  "includes", "flat", "flatMap", "from", "isArray", "at", "fill", "copyWithin",
+  "includes", "flat", "flatMap", "from", "isArray", "of", "at", "fill", "copyWithin",
   "keys", "values", "entries", "assign", "create", "defineProperty", "defineProperties",
-  "freeze", "seal", "preventExtensions", "getOwnPropertyNames", "getPrototypeOf", "fromEntries", "hasOwn",
-  "trim", "trimStart", "trimEnd", "startsWith", "endsWith", "repeat", "padStart", "padEnd", "replaceAll", "codePointAt",
-  "bind", "isInteger", "isSafeInteger", "trunc", "sign", "cbrt", "hypot", "clz32",
+  "freeze", "seal", "preventExtensions", "getOwnPropertyNames", "getOwnPropertyDescriptor",
+  "getOwnPropertyDescriptors", "getPrototypeOf", "setPrototypeOf", "fromEntries", "hasOwn", "is",
+  "trim", "trimStart", "trimEnd", "startsWith", "endsWith", "repeat", "padStart", "padEnd",
+  "replaceAll", "codePointAt", "fromCodePoint", "raw", "bind",
+  "isInteger", "isSafeInteger", "trunc", "sign", "cbrt", "hypot", "clz32",
+]);
+const es5StaticCalls = new Set([
+  "Date.now", "Number.isFinite", "Number.isNaN", "Number.parseInt", "Number.parseFloat",
 ]);
 
 function checkES3(code, file) {
@@ -48,9 +57,16 @@ function checkES3(code, file) {
       node.callee.type === "MemberExpression" &&
       !node.callee.computed &&
       node.callee.property &&
-      es5Methods.has(node.callee.property.name)
+      (es5Methods.has(node.callee.property.name) ||
+        (node.callee.object &&
+          node.callee.object.type === "Identifier" &&
+          es5StaticCalls.has(node.callee.object.name + "." + node.callee.property.name)))
     ) {
-      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 method ." + node.callee.property.name + "()");
+      const prefix =
+        node.callee.object && node.callee.object.type === "Identifier"
+          ? node.callee.object.name + "."
+          : ".";
+      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 method " + prefix + node.callee.property.name + "()");
     }
     for (const prop of Object.keys(node)) {
       const child = node[prop];

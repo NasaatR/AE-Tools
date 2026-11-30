@@ -152,8 +152,8 @@ register("autoFader", function (args) {
                     }
                     for (j=addedMarks.length-1;j>=0;j--) {
                         if (marks.numKeys) {
-                            var mk=marks.nearestKeyIndex ? marks.nearestKeyIndex(addedMarks[j]) : 0;
-                            if (mk && Math.abs(marks.keyTime(mk)-addedMarks[j])<0.00001) { marks.removeKey(mk); }
+                            var mk=findKeyAtTime(marks,addedMarks[j],0.00001);
+                            if (mk) { marks.removeKey(mk); }
                         }
                     }
                     while (fx.numProperties>original) { fx.property(fx.numProperties).remove(); }

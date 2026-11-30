@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.3",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.4",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -261,6 +261,7 @@ function matchesQuery(haystack, query) {
 }
 function openQuickTool(t) {
   if (!t) return;
+  if (t.id === "anchor") return A.detachedSettings ? SettingsWindow.open("icons/anchor") : iconEditor("anchor");
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
   if (t.params?.length) return options(t, { quick: true });
@@ -737,11 +738,13 @@ function openPresetMenu(anchor) {
     }
   };
   document.addEventListener("pointerdown", onDocDown, true);
+  dom.workspace.addEventListener("scroll", onWinChange, { passive: true });
   window.addEventListener("resize", onWinChange);
   activeOverlay = {
     owner: anchor,
     close(restoreFocus) {
       document.removeEventListener("pointerdown", onDocDown, true);
+      dom.workspace.removeEventListener("scroll", onWinChange);
       window.removeEventListener("resize", onWinChange);
       list.remove();
       if (restoreFocus && anchor.isConnected) anchor.focus({ preventScroll: true });
@@ -1623,7 +1626,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
   // Preserve native double-click word/number selection inside n; bind slider reset ONLY to r.
   n.oninput = () => {
     const raw = n.value.trim();
-    if (raw === "") {
+    if (raw === "" && !n.validity?.badInput) {
       n.removeAttribute("aria-invalid");
       numWrap.classList.remove("is-invalid");
       resetBtn.disabled = false;
@@ -2101,6 +2104,7 @@ function saveTextFile(filename, text) {
   }
 }
 function copySettings(container, status) {
+  flushAppearanceSave();
   container.querySelector(".import-box")?.remove();
   container.querySelector("textarea")?.remove();
   const data = ToolState.exportSnapshot(PRODUCT_VERSION);
@@ -2931,7 +2935,7 @@ function settings(statusText = "", focusSelector = "") {
       getValue: () => colors()[key],
       defaultValue: defHex(),
       onChange(nextHex, commitNow) {
-        if (!nextHex || colors()[key] === nextHex) return;
+        if (!nextHex || (colors()[key] === nextHex && !(commitNow && appearanceDirty))) return;
         colors()[key] = nextHex;
         appearance();
         if (commitNow) {

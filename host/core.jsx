@@ -53,10 +53,13 @@ var AETools = (function () {
             fail("Turn off auto-orient before moving this anchor.");
         }
         var transform = layer.property("ADBE Transform Group");
+        if (!transform) {
+            fail("Move anchor needs static Anchor Point, Scale and Rotation, and editable Position.");
+        }
         var names = ["ADBE Position", "ADBE Anchor Point", "ADBE Scale", "ADBE Rotate Z"], i, p;
         for (i = 0; i < names.length; i++) {
             p = transform.property(names[i]);
-            if (!p || (i !== 0 && p.isTimeVarying) || (p.expressionEnabled && !(i===0 && ownedFaderChannel(p)))) {
+            if (!p || (i !== 0 && (p.isTimeVarying || p.numKeys > 0)) || (p.expressionEnabled && !(i===0 && ownedFaderChannel(p)))) {
                 fail("Move anchor needs static Anchor Point, Scale and Rotation, and editable Position.");
             }
         }

@@ -334,7 +334,28 @@ window.ToolState = (() => {
     return !!getUserDefault();
   }
   function saveUserDefault(productVersion, rawText) {
-    const payload = rawText !== undefined ? parseSettingsSnapshot(rawText).parsed : exportSnapshot(productVersion);
+    let payload;
+    if (rawText !== undefined) {
+      const info = parseSettingsSnapshot(rawText);
+      if (info.appearanceOnly) {
+        const base = exportSnapshot(productVersion);
+        payload = {
+          ...base,
+          productVersion: info.parsed.productVersion || productVersion,
+          appearance: {
+            ...info.next.appearance,
+            palettes: {
+              Dark: { ...info.next.appearance.palettes.Dark },
+              Light: { ...info.next.appearance.palettes.Light },
+            },
+          },
+        };
+      } else {
+        payload = info.parsed;
+      }
+    } else {
+      payload = exportSnapshot(productVersion);
+    }
     const portable = {
       ...payload,
       format: "AE Tools settings",

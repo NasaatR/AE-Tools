@@ -23,7 +23,9 @@ register("anchor", function (args) {
     function plan(layer) {
         var t = ordinary2D(layer), anchor = t.property("ADBE Anchor Point"), position = t.property("ADBE Position");
         var old = anchor.value, scale = t.property("ADBE Scale").value;
-        var rect = layer.sourceRectAtTime(comp.time, layer.matchName === "ADBE Vector Layer"), rad = t.property("ADBE Rotate Z").value * Math.PI / 180;
+        var rect = layer.sourceRectAtTime && layer.sourceRectAtTime(comp.time, layer.matchName === "ADBE Vector Layer");
+        if (!rect) { fail("Invalid layer bounds."); }
+        var rad = t.property("ADBE Rotate Z").value * Math.PI / 180;
         var x = rect.left + rect.width * (point % 3) / 2, y = rect.top + rect.height * Math.floor(point / 3) / 2;
         var sourceAspect = (layer.source && layer.source.pixelAspect) || comp.pixelAspect || 1;
         var parentAspect = (layer.parent && layer.parent.source && layer.parent.source.pixelAspect) || comp.pixelAspect || 1;

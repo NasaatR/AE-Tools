@@ -993,7 +993,74 @@ const path = require("node:path");
     await stressPage.getByRole("searchbox").fill("");
     assert.equal(await stressPage.locator("article").count(), 24);
 
+    // 7. Wave 4 stress: invalid hex + blur retention, RGB out-of-range in popover, color drag pointerup flush, badInput on slider, Alt+Click anchor icon editor, narrow 210px Manager & footer reflow.
+    await swWin.setViewportSize({ width: 480, height: 650 });
+    await swWin.locator("summary").filter({ hasText: "Colors" }).click();
+    const w4BgHex = swWin.getByRole("textbox", { name: "Background hex" });
+    await w4BgHex.fill("#1z");
+    await w4BgHex.press("Tab"); // blur triggers onchange -> keeps aria-invalid="true" on row input
+    assert.equal(await w4BgHex.getAttribute("aria-invalid"), "true");
+    await w4BgHex.focus();
+    await w4BgHex.press("Escape");
+    assert.equal(await w4BgHex.inputValue(), "#191919");
+    assert.equal(await w4BgHex.getAttribute("aria-invalid"), null);
+
+    // Drag color SV -> pointerup at same hex still flushes immediately ("Saved", not stuck at "Preview...")
+    const w4Swatch = swWin.getByRole("button", { name: "Background color" });
+    await w4Swatch.click();
+    const w4Pop = swWin.getByRole("dialog", { name: "Background color picker" });
+    const w4Sv = w4Pop.getByRole("slider", { name: "Saturation and brightness" });
+    const svBox = await w4Sv.boundingBox();
+    await swWin.mouse.move(svBox.x + svBox.width * 0.4, svBox.y + svBox.height * 0.5);
+    await swWin.mouse.down();
+    await swWin.mouse.move(svBox.x + svBox.width * 0.6, svBox.y + svBox.height * 0.4);
+    await swWin.mouse.up();
+    await swWin.waitForFunction(() => document.querySelector(".save-badge")?.textContent === "Saved");
+    const w4Fmt = w4Pop.getByRole("textbox", { name: "Background formatted color" });
+    await w4Fmt.fill("rgb(300, 0, 0)");
+    await w4Fmt.press("Enter");
+    assert.equal(await w4Fmt.getAttribute("aria-invalid"), "true");
+    await w4Fmt.press("Escape");
+    assert.equal(await w4Fmt.getAttribute("aria-invalid"), null);
+    await swWin.keyboard.press("Escape");
+
+    // BadInput ("e") on numeric spinbutton sets aria-invalid="true" instead of clearing it
+    const w4Gap = swWin.getByRole("spinbutton", { name: "Grid gap (px) exact value" });
+    await w4Gap.focus();
+    await w4Gap.press("Backspace");
+    await swWin.keyboard.type("e");
+    assert.equal(await w4Gap.getAttribute("aria-invalid"), "true");
+    await w4Gap.press("Escape");
+    assert.equal(await w4Gap.getAttribute("aria-invalid"), null);
+    await btn(swWin, "Reset appearance").click();
+    const swDone = swWin.waitForEvent("close");
+    await swWin.keyboard.press("Escape");
+    await swDone;
+
+    // Alt+Click on Anchor point opens Icon Editor directly (matching tooltip) & footer stays within 210px width
+    await stressPage.bringToFront();
+    await stressPage.evaluate(() => { ToolState.data.appearance.detachedSettings = false; });
+    await stressPage.locator('[data-icon-slot="anchor.0"]').click({ modifiers: ["Alt"] });
+    await stressPage.getByRole("heading", { name: "Button icons" }).waitFor();
+    assert.equal(await stressPage.locator('[data-edit-slot="anchor"]').getAttribute("aria-pressed"), "true");
+    await btn(stressPage, "Close").click();
+
+    await stressPage.setViewportSize({ width: 210, height: 500 });
+    await stressPage.evaluate(() => {
+      document.getElementById("compositionInfo").textContent = "3840 × 2160 · 23.976 fps";
+      setStatus("A very long diagnostic error status message that must truncate cleanly at 210px", "error");
+    });
+    assert.equal(await stressPage.evaluate(() => document.querySelector("footer").scrollWidth <= 211), true);
+
     await stressPage.close();
+
+    // Manage animations 210px narrow reflow check on mocked dock page
+    await p.bringToFront();
+    await p.setViewportSize({ width: 210, height: 560 });
+    await btn(p, "Manage animations").click();
+    await p.getByText("2 selected · 2 text").waitFor();
+    assert.equal(await p.evaluate(() => document.getElementById("sheetBody").scrollWidth <= document.getElementById("sheetBody").clientWidth + 1), true);
+    await btn(p, "Close").click();
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");
   } finally {

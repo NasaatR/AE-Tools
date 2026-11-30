@@ -10,8 +10,9 @@ function sourceWrapperSpec(layer, comp) {
     var aspect = audioOnly ? comp.pixelAspect : source.pixelAspect;
     if (still) {
         // Stills have no source duration. Cover the source-time range used by trims and stretch.
+        if (!layer.stretch || layer.timeRemapEnabled) { return null; }
         var scale = 100 / layer.stretch, a = (layer.inPoint-layer.startTime)*scale, b = (layer.outPoint-layer.startTime)*scale;
-        if (layer.timeRemapEnabled || Math.min(a,b) < -0.000001) { return null; }
+        if (Math.min(a,b) < -0.000001) { return null; }
         duration = Math.max(comp.duration, Math.ceil(Math.max(a,b)*parentRate)/parentRate);
         rate = parentRate;
     } else if (audioOnly) { rate = parentRate; }

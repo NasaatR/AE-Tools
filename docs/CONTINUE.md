@@ -1,6 +1,6 @@
 # Continue AE Tools
 
-**Current main checkpoint: 2.9.3 (source ready on `main`, build/test/UI verified; real AE 27 Windows packaging & acceptance pending).** Parent `main` commit `88c22aff8a0ef35abd334eb1aa1d5d610f6d597e` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.3 Wave 3 WCAG 2.2 AA contrast/focus/forced-colors/lifecycle upgrades, `host.jsx` SHA-256 and pending real-host acceptance.
+**Current main checkpoint: 2.9.4 (source ready on `main`, build/test/UI verified; real AE 27 Windows packaging & acceptance pending).** Parent `main` commit `29bef3b` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.4 Wave 4 AE host safety, ES3 AST & edge-case verification, `host.jsx` SHA-256 and pending real-host acceptance.
 
 **Prior B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
 

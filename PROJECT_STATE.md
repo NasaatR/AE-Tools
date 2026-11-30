@@ -1,6 +1,26 @@
-# AE Tools · 2.9.3
+# AE Tools · 2.9.4
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.4 AE Host Safety, Strict ES3 AST & Edge-Case Verification (Wave 4)
+
+Built on `29bef3b` (v2.8 remains immutable on GitHub Releases).
+
+- **Adobe After Effects host safety & correctness fixes:**
+  - `reverseKeys` (`host/modules/timeline.jsx`): fixed spatial Bezier tangent reversal to swap `inTan`/`outTan` without negating (preserving identical path geometry), inverted non-spatial `KeyframeEase` speeds while preserving spatial speed magnitude along the curve, updated key slots in place so `ADBE Time Remapping` never drops to `0` keys during reversal, sequenced `setRovingAtKey` safely around ease/tangent writes, and deduplicated properties across COM wrappers via canonical `parentProperty` path.
+  - `freezeLastFrame` (`host/modules/timeline.jsx`): guarded `layer.stretch <= 0` and changed both `apply()` and `restore()` to write the target/saved Time Remap keyframes *before* pruning extra keys so `ADBE Time Remapping` `numKeys` never hits `0` (including on 1-frame layers at `startTime`).
+  - `ordinary2D` / `anchor` (`host/core.jsx`, `host/modules/layers.jsx`): guarded missing `ADBE Transform Group` and missing/null `sourceRectAtTime`, and rejected `p.numKeys > 0` on Anchor Point, Scale, and Rotation so 1-keyframe properties (`isTimeVarying === false`) never crash `anchor.setValue()` in AE.
+  - `trimBelow` / `trimAbove` (`host/modules/timeline.jsx`): rejected subframe / floating-point boundary touches (`hi - lo < fd - 0.000001`) in `Overlap only` mode before opening an Undo group.
+  - `align` (`host/modules/align.jsx`), `sourceComp` (`host/modules/project.jsx`), `fitSavedLayers` (`host/modules/saved-buttons.jsx`), `autoFader` (`host/modules/auto-fader.jsx`), and `transitionShifter` (`host/modules/transition-shifter.jsx`): guarded missing Scale/Rotation properties in `basis()`, zero `layer.stretch` in `sourceWrapperSpec()`, expression-driven Scale/Rotation in `fitSavedLayers()`, and unified marker lookup via `findKeyAtTime()`.
+- **ES3 AST gate & panel/snapshot edge-case hardening:**
+  - `tools/build.js`: expanded Acorn `ecmaVersion: 3` + `allowReserved: "never"` gate with `Intl`, TypedArrays/DataView/ArrayBuffer, `BigInt`, `globalThis`, `console`, `fetch`, `URL`, `TextEncoder`/`TextDecoder`, `AbortController`, `queueMicrotask`, ES6 static methods (`Date.now()`, `Number.isFinite()`, `Number.isNaN()`, `Object.is()`, etc.), and tests validating generated `textReveal` / `parent` / scoped `AEBridge` expressions.
+  - `panel/ui/state.js`: materialized `scope: "appearance"` user-default promotions against `exportSnapshot()` so promoted defaults stay self-contained across future layout/tool edits.
+  - `panel/ui/panel.js` & `panel/ui/panel.css`: marked HTML5 `badInput` (`"e"`) invalid on numeric spinbuttons, flushed debounced `appearanceDirty` immediately on color picker `pointerup` and `Copy settings`, routed `Alt+Click` on `anchor` directly to Icon Editor (matching its tooltip), closed `openPresetMenu` on workspace scroll, and added narrow `210 px` wrapping/truncation fixes for `Manage animations` rows and dock `footer`.
+- **Version, docs & packaging audit:**
+  - Bumped patch cleanly to `2.9.4` across `package.json`, `package-lock.json`, `panel/CSXS/manifest.xml`, `installer/setup.nsi`, `installer/NOTES.md`, `panel/ui/panel.js`, `tests/state.test.js`, `docs/CONTINUE.md`, `README.md`, and `PROJECT_STATE.md`.
+  - Audited `installer/package.ps1`, `installer/setup.nsi`, `.github/workflows/check.yml`, `gh release list` (`v2.8` latest preview), and `D:\YandexDisk\GitHub\AE-Tools` (absent; `ZXPSignCmd`, NSIS 3 `makensis.exe`, and `AETOOLS_CERT_PASSWORD` are not present locally, so signed `.zxp`/`.exe` packaging remains blocked on signing tooling while `build/panel` builds cleanly).
+- **Validation:** 102 automated unit/contract/host/state/window tests passed (`npm test`) including strict Acorn ES3 AST checks, and Playwright Chromium UI stress tests passed (`npm run test:ui`) across `210–925 px`. Real Windows/AE 27 installation, ZXP/EXE packaging/signing, and the four-FFX playback comparison remain pending.
+- `host.jsx` SHA-256 `ed69110019c0bd296089767524ceb0bc49c490d452cbf8574008d55b99dc4b9b`
 
 ## 2.9.3 Final Performance, WCAG 2.2 AA Accessibility & Docs Sync (Wave 3)
 

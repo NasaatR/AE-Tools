@@ -27,7 +27,7 @@ function trimNeighbor(direction, overlap) {
         current=timelineEdges(l); target=timelineEdges(ref);
         lo=overlap ? Math.max(current.lo,target.lo) : target.lo;
         hi=overlap ? Math.min(current.hi,target.hi) : target.hi;
-        if (hi<=lo) { fail("Layer " + l.index + " does not overlap its neighbor. Choose Match both edges."); }
+        if (hi<=lo || hi-lo<fd-0.000001) { fail("Layer " + l.index + " does not overlap its neighbor. Choose Match both edges."); }
         if (edgesMatch(l,lo,hi,fd)) { same++; } else { edits.push(rangeEdit(l,lo,hi,fd)); }
     }
     if (edge===layers.length) { fail("The selected layer has no neighbor " + (direction>0?"below.":"above.")); }
@@ -194,7 +194,7 @@ register("freezeLastFrame", function (args) {
         if (src instanceof FootageItem && src.mainSource && src.mainSource.isStill) {
             fail("Still images do not have motion frames to freeze.");
         }
-        if (layer.outPoint - layer.inPoint < fd - eps) {
+        if (layer.stretch <= 0 || layer.outPoint - layer.inPoint < fd - eps) {
             fail("Layer " + layer.index + " must span at least one frame.");
         }
         var wasEnabled = !!layer.timeRemapEnabled;
@@ -229,13 +229,17 @@ register("freezeLastFrame", function (args) {
                 if (!wasEnabled) { layer.timeRemapEnabled = true; }
                 var tr = layer.property("ADBE Time Remapping");
                 if (!tr) { fail("After Effects did not expose Time Remapping on " + layer.name + "."); }
-                var idx;
-                for (idx = tr.numKeys; idx >= 1; idx--) {
-                    if (tr.keyTime(idx) >= lastVisible - eps) { tr.removeKey(idx); }
-                }
+                // Set the freeze keyframe before pruning trailing keys so Time Remap never drops to 0 keys.
                 tr.setValueAtTime(lastVisible, holdVal);
                 var holdKey = findKeyAtTime(tr, lastVisible, eps);
                 if (!holdKey) { fail("Could not set the freeze keyframe on " + layer.name + "."); }
+                var idx;
+                for (idx = tr.numKeys; idx >= 1; idx--) {
+                    if (idx !== holdKey && tr.keyTime(idx) >= lastVisible - eps) {
+                        tr.removeKey(idx);
+                        if (idx < holdKey) { holdKey--; }
+                    }
+                }
                 if (tr.setInterpolationTypeAtKey) {
                     var inType = tr.keyInInterpolationType ? tr.keyInInterpolationType(holdKey) : linearInterp;
                     tr.setInterpolationTypeAtKey(holdKey, inType, holdInterp);
@@ -254,8 +258,7 @@ register("freezeLastFrame", function (args) {
                     layer.stretch = oldStretch;
                     return;
                 }
-                var tr = layer.property("ADBE Time Remapping"), idx;
-                for (idx = tr.numKeys; idx >= 1; idx--) { tr.removeKey(idx); }
+                var tr = layer.property("ADBE Time Remapping"), idx, j, keep;
                 for (idx = 0; idx < savedKeys.length; idx++) {
                     var s = savedKeys[idx];
                     tr.setValueAtTime(s.time, s.value);
@@ -263,6 +266,13 @@ register("freezeLastFrame", function (args) {
                     if (keyIdx && tr.setInterpolationTypeAtKey) {
                         tr.setInterpolationTypeAtKey(keyIdx, s.inInterp, s.outInterp);
                     }
+                }
+                for (idx = tr.numKeys; idx >= 1; idx--) {
+                    keep = false;
+                    for (j = 0; j < savedKeys.length; j++) {
+                        if (Math.abs(tr.keyTime(idx) - savedKeys[j].time) <= eps) { keep = true; break; }
+                    }
+                    if (!keep) { tr.removeKey(idx); }
                 }
             }
         });
@@ -276,11 +286,39 @@ register("freezeLastFrame", function (args) {
 register("reverseKeys", function (args) {
     var comp = activeComp(), layers = selection(comp, true, true), fd = comp.frameDuration, eps = fd * 0.0001;
     var selectedOnly = args[0] === 0, edits = [], singleSelected = 0, propCount = 0;
-    var visited = [];
-    function alreadyVisited(prop) {
+    var visited = [], seenPaths = {};
+    function propPath(prop) {
+        var parts = [], cur = prop;
+        while (cur && cur.parentProperty) {
+            parts.unshift((cur.propertyIndex || 0) + ":" + (cur.matchName || ""));
+            cur = cur.parentProperty;
+        }
+        return parts.length ? parts.join(">") : "";
+    }
+    function alreadyVisited(prop, layerKey) {
         for (var v = 0; v < visited.length; v++) { if (visited[v] === prop) { return true; } }
+        var p = propPath(prop);
+        if (p) {
+            var full = layerKey + "|" + p;
+            if (seenPaths[full]) { return true; }
+            seenPaths[full] = true;
+        }
         visited.push(prop);
         return false;
+    }
+    function cloneEase(list, invertSpeed) {
+        if (!list) { return null; }
+        var out = [], d, e, spd;
+        for (d = 0; d < list.length; d++) {
+            e = list[d];
+            if (e && typeof e === "object" && typeof e.speed === "number" && typeof e.influence === "number") {
+                spd = invertSpeed ? ((-e.speed) || 0) : e.speed;
+                out.push(typeof KeyframeEase !== "undefined" ? new KeyframeEase(spd, e.influence) : { speed: spd, influence: e.influence });
+            } else {
+                out.push(e);
+            }
+        }
+        return out;
     }
     function captureKey(prop, keyIndex) {
         var entry = {
@@ -309,8 +347,9 @@ register("reverseKeys", function (args) {
             entry.isSpatial = true;
             try {
                 if (prop.keyInSpatialTangent && prop.keyOutSpatialTangent) {
-                    entry.inTan = prop.keyInSpatialTangent(keyIndex);
-                    entry.outTan = prop.keyOutSpatialTangent(keyIndex);
+                    var inT = prop.keyInSpatialTangent(keyIndex), outT = prop.keyOutSpatialTangent(keyIndex);
+                    entry.inTan = inT && inT.slice ? inT.slice(0) : inT;
+                    entry.outTan = outT && outT.slice ? outT.slice(0) : outT;
                 }
                 if (prop.getSpatialAutoBezierAtKey) { entry.spatialAuto = prop.getSpatialAutoBezierAtKey(keyIndex); }
                 if (prop.getSpatialContinuousAtKey) { entry.spatialCont = prop.getSpatialContinuousAtKey(keyIndex); }
@@ -324,35 +363,39 @@ register("reverseKeys", function (args) {
         prop.setValueAtTime(targetTime, src.value);
         var k = findKeyAtTime(prop, targetTime, eps);
         if (!k) { fail("Could not write reversed keyframe at " + targetTime.toFixed(4) + " s."); }
+        if (src.roving === false && prop.setRovingAtKey) {
+            try { prop.setRovingAtKey(k, false); } catch (unroveErr) {}
+        }
         if (prop.setInterpolationTypeAtKey && src.inInterp !== undefined && src.outInterp !== undefined) {
             prop.setInterpolationTypeAtKey(k, reversed ? src.outInterp : src.inInterp, reversed ? src.inInterp : src.outInterp);
         }
         if (prop.setTemporalEaseAtKey && src.inEase && src.outEase) {
-            try { prop.setTemporalEaseAtKey(k, reversed ? src.outEase : src.inEase, reversed ? src.inEase : src.outEase); } catch (easeErr) {}
+            var invertSpeed = reversed && !src.isSpatial;
+            try {
+                prop.setTemporalEaseAtKey(
+                    k,
+                    cloneEase(reversed ? src.outEase : src.inEase, invertSpeed),
+                    cloneEase(reversed ? src.inEase : src.outEase, invertSpeed)
+                );
+            } catch (easeErr) {}
         }
         if (src.isSpatial && src.inTan && src.outTan && prop.setSpatialTangentsAtKey) {
             try {
-                if (reversed) {
-                    var revIn = [], revOut = [], d;
-                    for (d = 0; d < src.outTan.length; d++) { revIn.push((-src.outTan[d]) || 0); }
-                    for (d = 0; d < src.inTan.length; d++) { revOut.push((-src.inTan[d]) || 0); }
-                    prop.setSpatialTangentsAtKey(k, revIn, revOut);
-                } else {
-                    prop.setSpatialTangentsAtKey(k, src.inTan, src.outTan);
-                }
+                // Reversing a spatial Bezier segment swaps handle offsets without negating them.
+                prop.setSpatialTangentsAtKey(k, reversed ? src.outTan : src.inTan, reversed ? src.inTan : src.outTan);
                 if (src.spatialAuto !== undefined && prop.setSpatialAutoBezierAtKey) { prop.setSpatialAutoBezierAtKey(k, src.spatialAuto); }
                 if (src.spatialCont !== undefined && prop.setSpatialContinuousAtKey) { prop.setSpatialContinuousAtKey(k, src.spatialCont); }
             } catch (spatialErr) {}
         }
-        if (src.roving !== undefined && prop.setRovingAtKey) {
-            try { prop.setRovingAtKey(k, src.roving); } catch (roveErr) {}
+        if (src.roving === true && prop.setRovingAtKey) {
+            try { prop.setRovingAtKey(k, true); } catch (roveErr) {}
         }
         if (src.label !== undefined && prop.setLabelAtKey) {
             try { prop.setLabelAtKey(k, src.label); } catch (labelErr) {}
         }
     }
-    function planProp(prop) {
-        if (!prop || alreadyVisited(prop) || !prop.canVaryOverTime || prop.numKeys < 2) { return; }
+    function planProp(prop, layerKey) {
+        if (!prop || alreadyVisited(prop, layerKey) || !prop.canVaryOverTime || prop.numKeys < 2) { return; }
         var rawSel = selectedOnly ? (prop.selectedKeys || []) : [];
         if (selectedOnly && rawSel.length === 1) { singleSelected++; return; }
         var indices = [], seenIdx = {}, k;
@@ -375,26 +418,24 @@ register("reverseKeys", function (args) {
             times.push(entry.time);
         }
         propCount++;
+        // Update existing key slots in place so Time Remap never drops to 0 keys during reversal.
         edits.push({
             apply: function () {
                 var n;
-                for (n = indices.length - 1; n >= 0; n--) { prop.removeKey(indices[n]); }
                 for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[snap.length - 1 - n], true); }
             },
             restore: function () {
-                var n, idx;
-                for (n = times.length - 1; n >= 0; n--) {
-                    idx = findKeyAtTime(prop, times[n], eps);
-                    if (idx) { prop.removeKey(idx); }
-                }
+                var n;
                 for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[n], false); }
             }
         });
     }
     for (var i = 0; i < layers.length; i++) {
-        scanLayerProperties(layers[i], selectedOnly, function (p) {
-            try { planProp(p); } catch (unreadableProp) {}
-        });
+        (function (layerKey) {
+            scanLayerProperties(layers[i], selectedOnly, function (p) {
+                try { planProp(p, layerKey); } catch (unreadableProp) {}
+            });
+        }(layers[i].index));
     }
     if (!edits.length) {
         fail(selectedOnly ?

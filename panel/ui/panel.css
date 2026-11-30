@@ -379,6 +379,7 @@ body.busy:not(.no-motion) #dot {
   animation: ae-pulse 1s ease-in-out infinite;
 }
 #status {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1132,12 +1133,13 @@ body.no-motion #groups button .icon,body.no-motion #groups .anchor-block button:
 
 @media(max-width:440px){ .pref-nav { padding:6px;gap:2px;flex-wrap:wrap; } .pref-tab { padding:6px; }  }
 .pref-nav {flex-wrap:wrap;}
-.manager-head,.animation-row {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.manager-head,.animation-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
 .manager-head {margin-bottom:8px;}
 .manager-head .hint {margin:0;}
 .animation-row {width:100%;background:var(--surface);color:var(--fg);padding:10px 12px;margin:5px 0;border:1px solid var(--edge);border-radius:var(--round);text-align:left;}
 .animation-row:hover {border-color:var(--muted);background:var(--raised);}
-.animation-row strong {flex:1;font-weight:600;}
+.animation-row strong {flex:1 1 auto;font-weight:600;min-width:0;overflow-wrap:anywhere;}
+.animation-row .sub {min-width:0;overflow-wrap:anywhere;}
 .animation-row .icon {width:16px;height:16px;color:var(--muted);transition:color var(--duration) var(--ease), transform var(--duration) var(--ease);}
 .animation-row:hover .icon {color:var(--fg);}
 .manager-actions {position:sticky;bottom:0;background:var(--bg);padding:8px 0;margin-bottom:0;border-top:1px solid var(--edge);}

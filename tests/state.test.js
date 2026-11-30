@@ -29,8 +29,8 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   const { ToolState } = makeToolState();
   const initialNames = plain(ToolState.listPresets()).map((p) => p.id);
   assert.deepEqual(initialNames, ["all", "text-motion", "timeline-cut", "layers-comp"]);
-  assert.equal("preset" in ToolState.exportSnapshot("2.9.3").layout, false);
-  assert.equal("presets" in ToolState.exportSnapshot("2.9.3"), false);
+  assert.equal("preset" in ToolState.exportSnapshot("2.9.4").layout, false);
+  assert.equal("presets" in ToolState.exportSnapshot("2.9.4"), false);
 
   assert.throws(() => ToolState.savePreset("   ", ["anchor"]), /Enter a preset name/);
   assert.throws(() => ToolState.savePreset("Empty", []), /Show at least one tool/);
@@ -40,7 +40,7 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   assert.equal(ToolState.data.activePreset, customId);
   assert.equal(ToolState.presetById(customId).name, "Title Rig");
 
-  const snap = plain(ToolState.exportSnapshot("2.9.3"));
+  const snap = plain(ToolState.exportSnapshot("2.9.4"));
   assert.equal(snap.layout.preset, customId);
   assert.deepEqual(snap.presets[customId], { name: "Title Rig", ids: ["textMoveIn", "textMoveOut", "textReveal"] });
 
@@ -66,7 +66,7 @@ test("savePreset enforces unique suffixes and 16-preset limit", () => {
 
 test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot counts palette token changes", () => {
   const { ToolState } = makeToolState();
-  const custom = ToolState.exportSnapshot("2.9.3");
+  const custom = ToolState.exportSnapshot("2.9.4");
   custom.appearance.gap = 0;
   custom.appearance.round = 0;
   custom.appearance.motion = false;
@@ -77,7 +77,7 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   const preview = ToolState.parseSettingsSnapshot(JSON.stringify(custom));
   assert.equal(preview.summary.appearanceChanges, 6);
 
-  ToolState.saveUserDefault("2.9.3", JSON.stringify(custom));
+  ToolState.saveUserDefault("2.9.4", JSON.stringify(custom));
   assert.equal(ToolState.defaultAppearanceValue("gap"), 0);
   assert.equal(ToolState.defaultAppearanceValue("round"), 0);
   assert.equal(ToolState.defaultAppearanceValue("motion"), false);
@@ -93,4 +93,78 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   assert.equal(ToolState.resetAppearance("factory"), "factory");
   assert.equal(ToolState.data.appearance.gap, 4);
   assert.equal(ToolState.data.appearance.motion, true);
+});
+
+test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs and promotes appearance-only snapshots cleanly", () => {
+  const { ToolState } = makeToolState();
+  const dirtyPayload = {
+    format: "AE Tools settings",
+    schema: 1,
+    productVersion: "2.9.4",
+    appearance: {
+      theme: "Neon",
+      accent: "#xyz",
+      tile: 99999,
+      height: -5,
+      gap: 0,
+      round: 0,
+      font: 1.5,
+      icon: "NaN",
+      motion: false,
+      autoFit: false,
+      detachedSettings: false,
+    },
+    layout: {
+      order: ["sequence", "__proto__", "anchor"],
+      hidden: ["nonexistent"],
+    },
+    tools: {
+      sequence: { overlap: 999999 },
+      textMoveIn: { frames: 0, travelPercent: 0 },
+      autoFader: { motion: 0 },
+      trimKeys: { scope: 0, edges: 0 },
+    },
+    presets: {
+      "__proto__": { name: "Evil", ids: ["anchor"] },
+      "custom.valid-0": { name: "Zeroed", ids: ["anchor", "sequence"] },
+    },
+    icons: {
+      "__proto__": "glyph:star",
+      parent: "glyph:group",
+    },
+    buttonColors: {
+      "__proto__": { fill: "#111111" },
+      parent: { fill: "#222222", ink: "invalid" },
+    },
+  };
+  ToolState.importSettings(JSON.stringify(dirtyPayload));
+  assert.equal(ToolState.data.appearance.theme, "Dark");
+  assert.equal(ToolState.data.appearance.accent, "#00ff4c");
+  assert.equal(ToolState.data.appearance.tile, 2000);
+  assert.equal(ToolState.data.appearance.height, 12);
+  assert.equal(ToolState.data.appearance.gap, 0);
+  assert.equal(ToolState.data.appearance.round, 0);
+  assert.equal(ToolState.data.appearance.font, 9);
+  assert.equal(ToolState.data.appearance.motion, false);
+  assert.equal(ToolState.data.appearance.autoFit, false);
+  assert.equal(ToolState.data.appearance.detachedSettings, false);
+  assert.equal(ToolState.data.params.sequence, undefined);
+  assert.equal(ToolState.data.params.textMoveIn.frames, 0);
+  assert.equal(ToolState.data.params.textMoveIn.travelPercent, 0);
+  assert.equal(ToolState.data.params.autoFader.motion, 0);
+  assert.equal(Object.hasOwn(ToolState.data.presets, "__proto__"), false);
+  assert.equal(Object.hasOwn(ToolState.data.presets, "custom.valid-0"), true);
+  assert.equal(ToolState.data.buttonColors.parent.fill, "#222222");
+  assert.equal(ToolState.data.buttonColors.parent.ink, undefined);
+
+  // Promoting an appearance-only snapshot freezes current layout/tools instead of tracking future edits
+  ToolState.data.hidden = ["sequence"];
+  const appOnly = ToolState.exportSnapshot("2.9.4", { appearanceOnly: true });
+  appOnly.appearance.gap = 12;
+  ToolState.saveUserDefault("2.9.4", JSON.stringify(appOnly));
+  ToolState.data.hidden = ["anchor", "align"];
+  assert.equal(ToolState.resetLayout("default"), "saved");
+  assert.deepEqual(plain(ToolState.data.hidden), ["sequence"]);
+  assert.equal(ToolState.resetAppearance("default"), "saved");
+  assert.equal(ToolState.data.appearance.gap, 12);
 });

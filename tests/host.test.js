@@ -76,10 +76,15 @@ test("strict grammar rejects reserved identifiers and unquoted ES3 property form
     "a.trim()",
     "Object.keys(a)",
     "JSON.stringify(a)",
+    "Date.now()",
+    "Number.isFinite(1)",
+    "Number.isNaN(1)",
+    "console.log(1)",
+    "Object.is(1, 1)",
   ])
     assert.throws(() => checkES3(s, "test"));
   checkES3(
-    "var protectedRegion = {'default': 1, keys: 2}; protectedRegion['default'] + protectedRegion.keys;",
+    "var protectedRegion = {'default': 1, keys: 2}; protectedRegion['default'] + protectedRegion.keys; isFinite(1); isNaN(1);",
     "test",
   );
 });
@@ -914,7 +919,7 @@ test("freezeLastFrame samples last visible frame safely, avoids empty terminal k
   assert.equal(badStretch,50);
 });
 
-test("reverseKeys reverses selected keys and all properties while swapping temporal ease and inverting spatial tangents",()=>{
+test("reverseKeys reverses selected keys and all properties while swapping temporal ease and spatial tangents",()=>{
   function makeProp(matchName,initial,isSpatial,selectedKeys=[]){
     const keys=initial.map(k=>({...k}));
     return {
@@ -959,10 +964,13 @@ test("reverseKeys reverses selected keys and all properties while swapping tempo
   // Mode 0: Selected properties, honors selectedKeys [1, 3] on pos while leaving key 2 untouched
   assert.equal(s.run("reverseKeys","0")[0],"ok");
   assert.deepEqual(pos._keys.map(k=>k.value),[[500,600],[300,400],[100,200]]);
-  assert.deepEqual([...pos._keys[0].inTan],[15,0]); // negated old key3 outTan [-15,0]
-  assert.deepEqual([...pos._keys[0].outTan],[-5,-5]); // negated old key3 inTan [5,5]
-  assert.deepEqual(pos._keys[0].inEase,[90]);
-  assert.deepEqual(pos._keys[0].outEase,[80]);
+  // Spatial Bezier reversal swaps incoming/outgoing tangents without negation so the path geometry is identical
+  assert.deepEqual([...pos._keys[0].inTan],[-15,0]);
+  assert.deepEqual([...pos._keys[0].outTan],[5,5]);
+  assert.deepEqual([...pos._keys[2].inTan],[25,-5]);
+  assert.deepEqual([...pos._keys[2].outTan],[-10,0]);
+  assert.deepEqual([...pos._keys[0].inEase],[90]);
+  assert.deepEqual([...pos._keys[0].outEase],[80]);
   assert.equal(pos._keys[0].label,3);
   assert.equal(op._keys[0].value,0); // Opacity wasn't selected
 
@@ -974,4 +982,150 @@ test("reverseKeys reverses selected keys and all properties while swapping tempo
   assert.equal(s.run("reverseKeys","1")[0],"ok");
   assert.deepEqual(op._keys.map(k=>k.value),[100,0]);
   assert.deepEqual(pos._keys.map(k=>k.value),[[100,200],[300,400],[500,600]]);
+});
+
+test("Wave 4: empty comp, empty selection, locked layer, 1-key Anchor, overlap sliver, Time Remap min-keys & Bezier path invariants",()=>{
+  // 1. Empty comp & empty selection & locked layer preflight before opening Undo group
+  const emptyCompApp={project:{activeItem:null},beginUndoGroup(){throw Error("undo opened");},endUndoGroup(){}};
+  const emptyApi=vm.runInNewContext(code+"\nAETools;",{app:emptyCompApp,CompItem,AVLayer,FolderItem,FileSource,FootageItem});
+  for (const t of catalog) {
+    if (t.id==="folders" || t.id==="sortItems") continue;
+    const args=(t.params||[]).filter(p=>!p.creationOnly).map(p=>p.default).join(",");
+    const res=emptyApi.run(t.id,args,t.id==="textMotion"?"1:2:3":undefined).split("|").map(decodeURIComponent);
+    assert.equal(res[0],"error",t.id+" should require active comp");
+    assert.match(res[1],/Activate a composition/);
+  }
+  const emptySel=session([]);
+  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","workArea","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textMoveOut","textMoveBoth","textReveal","autoFader","transitionShifter","saveLayers","saveEffects"]) {
+    const t=catalog.find(x=>x.id===id);
+    const args=(t.params||[]).filter(p=>!p.creationOnly).map(p=>p.default).join(",");
+    assert.equal(emptySel.run(id,args)[0],"error",id+" should require selection");
+  }
+  assert.equal(emptySel.counts.open,0);
+
+  const lockedLayer=Object.assign(layer(1,0,4),{locked:true,name:"Locked",hasVideo:true});
+  const lockedSess=session([lockedLayer]);
+  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textReveal","autoFader","transitionShifter"]) {
+    const t=catalog.find(x=>x.id===id);
+    const args=(t.params||[]).filter(p=>!p.creationOnly).map(p=>p.default).join(",");
+    assert.equal(lockedSess.run(id,args)[0],"error",id+" should refuse locked layer");
+  }
+  assert.equal(lockedSess.counts.open,0);
+
+  // 2. Anchor rejects 1-keyframe Anchor Point (isTimeVarying=false, numKeys=1) & missing transform cleanly
+  const apOneKey={value:[0,0],isTimeVarying:false,numKeys:1,setValue(){throw Error("setValue illegal when numKeys > 0");}};
+  const trOneKey={property:n=>({
+    "ADBE Position":{value:[10,10],numKeys:0,setValue(){}},
+    "ADBE Anchor Point":apOneKey,
+    "ADBE Scale":{value:[100,100],numKeys:0},
+    "ADBE Rotate Z":{value:0,numKeys:0},
+  })[n]};
+  const lOneKey=Object.assign(layer(1,0,3),{property:n=>n==="ADBE Transform Group"?trOneKey:null,sourceRectAtTime:()=>({left:0,top:0,width:20,height:20})});
+  const apSess=session([lOneKey]);
+  assert.match(apSess.run("anchor","4")[1],/static Anchor Point/);
+  assert.equal(apSess.counts.open,0);
+
+  const lNoTr=Object.assign(layer(1,0,3),{property:()=>null});
+  assert.match(session([lNoTr]).run("anchor","4")[1],/static Anchor Point/);
+
+  // Align cleanly rejects layer missing Scale without raw TypeError
+  const trNoScale={property:n=>n==="ADBE Position"?{value:[0,0],valueAtTime(){return this.value;}}:n==="ADBE Anchor Point"?{value:[0,0],valueAtTime(){return this.value;}}:null};
+  const lNoScale=Object.assign(layer(1,0,3),{hasVideo:true,property:n=>n==="ADBE Transform Group"?trNoScale:null});
+  assert.match(session([lNoScale]).run("align","0,0")[1],/Select visual layers/);
+
+  // 3. trimBelow / trimAbove Overlap Only rejects floating-point boundary touch (subframe sliver < 1 frame)
+  const la=layer(1,0,2.0000000000000004), lb=layer(2,2.0,5.0), trimSess=session([la,lb]);
+  trimSess.comp.selectedLayers=[la];
+  assert.match(trimSess.run("trimBelow","1")[1],/does not overlap/);
+  assert.equal(trimSess.counts.open,0);
+
+  // 4. freezeLastFrame on 1-frame layer at startTime=0 never drops Time Remapping numKeys to 0 during apply or restore
+  const src=Object.assign(new FootageItem(),{name:"one.mov",hasVideo:true,duration:4,frameRate:25,frameDuration:1/25,mainSource:{isStill:false}});
+  let minKeysSeen=Infinity, enabled=false, op=1/25, stretch=100;
+  const fKeys=[];
+  const fTr={
+    expression:"",expressionEnabled:false,
+    get numKeys(){return fKeys.length;},
+    keyTime:k=>fKeys[k-1].time,keyValue:k=>fKeys[k-1].value,
+    keyInInterpolationType:k=>fKeys[k-1].inInterp,keyOutInterpolationType:k=>fKeys[k-1].outInterp,
+    setValueAtTime(t,v){
+      const idx=fKeys.findIndex(x=>Math.abs(x.time-t)<1e-6);
+      if(idx>=0){fKeys[idx].value=v;}else{fKeys.push({time:t,value:v,inInterp:6612,outInterp:6612});fKeys.sort((a,b)=>a.time-b.time);}
+    },
+    nearestKeyIndex:t=>{let best=1,d=Infinity;fKeys.forEach((x,i)=>{if(Math.abs(x.time-t)<d){d=Math.abs(x.time-t);best=i+1;}});return best;},
+    setInterpolationTypeAtKey(k,i,o){fKeys[k-1].inInterp=i;fKeys[k-1].outInterp=o;},
+    removeKey(k){fKeys.splice(k-1,1);minKeysSeen=Math.min(minKeysSeen,fKeys.length);},
+    valueAtTime:t=>t,
+  };
+  const oneFrame=Object.defineProperties(new AVLayer(),Object.getOwnPropertyDescriptors({
+    index:1,name:"OneFrame",source:src,canSetTimeRemapEnabled:true,
+    get timeRemapEnabled(){return enabled;},
+    set timeRemapEnabled(v){enabled=v;if(v){fKeys.splice(0,fKeys.length,{time:0,value:0,inInterp:6612,outInterp:6612},{time:4,value:4,inInterp:6612,outInterp:6612});}else{fKeys.length=0;}},
+    get stretch(){return stretch;},set stretch(v){stretch=v;},
+    get startTime(){return 0;},get inPoint(){return 0;},
+    get outPoint(){return op;},set outPoint(v){op=v;},
+    property:n=>n==="ADBE Time Remapping"?fTr:null
+  }));
+  const fSess=session([oneFrame]);
+  assert.equal(fSess.run("freezeLastFrame","0")[0],"ok");
+  assert.ok(minKeysSeen>=1,"Time Remap keys must never hit 0");
+  assert.equal(fKeys.length,1);
+  assert.equal(fKeys[0].outInterp,6614);
+
+  // 5. reverseKeys preserves Bezier curve midpoint, negates non-spatial KeyframeEase speeds, and keeps Time Remap >= 2 keys
+  class KeyframeEase{constructor(speed,influence){this.speed=speed;this.influence=influence;}}
+  const remapKeys=[{time:0,value:0,inInterp:6612,outInterp:6613,inEase:[new KeyframeEase(0,33)],outEase:[new KeyframeEase(50,80)]},
+                   {time:2,value:2,inInterp:6613,outInterp:6612,inEase:[new KeyframeEase(75,60)],outEase:[new KeyframeEase(0,33)]}];
+  let remapMinKeys=Infinity;
+  const remapProp={
+    propertyType:1,matchName:"ADBE Time Remapping",canVaryOverTime:true,isSpatial:false,selectedKeys:[],
+    get numKeys(){return remapKeys.length;},
+    keyTime:k=>remapKeys[k-1].time,keyValue:k=>remapKeys[k-1].value,
+    keyInInterpolationType:k=>remapKeys[k-1].inInterp,keyOutInterpolationType:k=>remapKeys[k-1].outInterp,
+    keyInTemporalEase:k=>remapKeys[k-1].inEase,keyOutTemporalEase:k=>remapKeys[k-1].outEase,
+    setValueAtTime(t,v){const idx=remapKeys.findIndex(x=>Math.abs(x.time-t)<1e-6);if(idx>=0)remapKeys[idx].value=v;else remapKeys.push({time:t,value:v});},
+    nearestKeyIndex:t=>t<1?1:2,
+    setInterpolationTypeAtKey(k,i,o){remapKeys[k-1].inInterp=i;remapKeys[k-1].outInterp=o;},
+    setTemporalEaseAtKey(k,i,o){remapKeys[k-1].inEase=i;remapKeys[k-1].outEase=o;},
+    removeKey(k){remapKeys.splice(k-1,1);remapMinKeys=Math.min(remapMinKeys,remapKeys.length);},
+  };
+  const bez=[
+    {time:0,value:[0,0],inInterp:6612,outInterp:6613,inTan:[-30,50],outTan:[30,-50],inEase:[new KeyframeEase(0,33)],outEase:[new KeyframeEase(100,50)]},
+    {time:1,value:[100,0],inInterp:6613,outInterp:6612,inTan:[-30,-50],outTan:[30,50],inEase:[new KeyframeEase(120,60)],outEase:[new KeyframeEase(0,33)]},
+  ];
+  const evalBez=(k0,k1,u)=>[0,1].map(axis=>{
+    const p0=k0.value[axis], c1=p0+k0.outTan[axis], p3=k1.value[axis], c2=p3+k1.inTan[axis], v=1-u;
+    return v*v*v*p0+3*v*v*u*c1+3*v*u*u*c2+u*u*u*p3;
+  });
+  const origMid=evalBez(bez[0],bez[1],0.5);
+  const bezProp={
+    propertyType:1,matchName:"ADBE Position",canVaryOverTime:true,isSpatial:true,selectedKeys:[],
+    get numKeys(){return bez.length;},
+    keyTime:k=>bez[k-1].time,keyValue:k=>bez[k-1].value,
+    keyInInterpolationType:k=>bez[k-1].inInterp,keyOutInterpolationType:k=>bez[k-1].outInterp,
+    keyInTemporalEase:k=>bez[k-1].inEase,keyOutTemporalEase:k=>bez[k-1].outEase,
+    keyInSpatialTangent:k=>bez[k-1].inTan,keyOutSpatialTangent:k=>bez[k-1].outTan,
+    setValueAtTime(t,v){const idx=bez.findIndex(x=>Math.abs(x.time-t)<1e-6);if(idx>=0)bez[idx].value=v;else bez.push({time:t,value:v});},
+    nearestKeyIndex:t=>t<0.5?1:2,
+    setInterpolationTypeAtKey(k,i,o){bez[k-1].inInterp=i;bez[k-1].outInterp=o;},
+    setTemporalEaseAtKey(k,i,o){bez[k-1].inEase=i;bez[k-1].outEase=o;},
+    setSpatialTangentsAtKey(k,i,o){bez[k-1].inTan=i;bez[k-1].outTan=o;},
+  };
+  const rLayer=Object.assign(layer(1,0,3),{numProperties:2,property:n=>n===1?remapProp:n===2?bezProp:null});
+  const rApi=vm.runInNewContext(code+"\nAETools;",{
+    app:{project:{activeItem:Object.assign(new CompItem(),{frameDuration:1/25,selectedLayers:[rLayer]})},beginUndoGroup(){},endUndoGroup(){}},
+    CompItem,AVLayer,FolderItem,FileSource,FootageItem,KeyframeEase,PropertyType:{PROPERTY:1},
+  });
+  assert.equal(rApi.run("reverseKeys","1").split("|")[0],"ok");
+  assert.equal(remapMinKeys,Infinity,"reverseKeys must update keys in place without dropping Time Remap to 0 keys");
+  assert.equal(remapKeys[0].outEase[0].speed,-75); // Non-spatial speed inverted
+  assert.equal(remapKeys[1].inEase[0].speed,-50);
+  assert.equal(bez[0].outEase[0].speed,120); // Spatial speed stays positive along reversed path
+  const revMid=evalBez(bez[0],bez[1],0.5);
+  assert.ok(Math.abs(origMid[0]-revMid[0])<1e-8 && Math.abs(origMid[1]-revMid[1])<1e-8);
+
+  // 6. Generated expressions (textReveal + parent) pass strict ES3 AST gate
+  checkES3("var introFrames = 12, withExit = 1, exitFrames = 8;\n" + expr, "generated textReveal");
+  checkES3("var c = (thisComp.layer(2).toWorld([0,0,0]) + thisComp.layer(3).toWorld([10,20,30])) / 2; c = hasParent ? parent.fromWorld(c) : c; [c[0],c[1],c.length > 2 ? c[2] : 0];", "generated parent 3D");
+  checkES3("AETools.run('editFader','8,0,20,20,45,0,0,24','70:100,101:899')", "generated scoped bridge payload");
 });

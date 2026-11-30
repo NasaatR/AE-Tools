@@ -107,7 +107,10 @@ register("transitionShifter",function(args) {
         var removed=[], inserted=[];
         function write(item,time) {
             marks.setValueAtTime(time,item.value);
-            if (item.label && marks.setLabelAtKey) { marks.setLabelAtKey(marks.nearestKeyIndex(time),item.label); }
+            if (item.label && marks.setLabelAtKey) {
+                var mk=findKeyAtTime(marks,time,eps);
+                if (mk) { marks.setLabelAtKey(mk,item.label); }
+            }
         }
         steps.push({apply:function(){
             if (newA!==a) { layer.inPoint=newA; }
