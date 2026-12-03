@@ -46,7 +46,7 @@ window.ToolState = (() => {
     {
       id: "text-motion",
       name: "Text & Motion",
-      ids: ["textMoveIn", "textMoveOut", "textMoveBoth", "textReveal", "textMotion", "removeMotion", "autoFader", "transitionShifter"],
+      ids: ["textMoveIn", "textMoveOut", "textMoveBoth", "textReveal", "textMotion", "removeMotion", "transitionShifter"],
     },
     {
       id: "timeline-cut",
@@ -158,7 +158,7 @@ window.ToolState = (() => {
           const v = x.params?.[t.id]?.[p.key];
           if (valid(p, v)) (s.params[t.id] ||= {})[p.key] = v;
         }
-      for (const id of ["textMoveIn", "textMoveOut", "textMoveBoth", "autoFader"]) {
+      for (const id of ["textMoveIn", "textMoveOut", "textMoveBoth"]) {
         const old = x.params?.[id];
         if (old && Number.isInteger(old.travel) && old.travelUnit === undefined) (s.params[id] ||= {}).travelUnit = 0;
       }

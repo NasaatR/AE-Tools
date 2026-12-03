@@ -1,6 +1,6 @@
 # Continue AE Tools
 
-**Current main checkpoint: 2.9.5 (source ready on `main`, build/test/UI/portable ZIP verified; real AE 27 Windows signed packaging & acceptance pending).** Parent `main` commit `dde4f78` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.5 Wave 4 Craft upgrades (Command Mode `Ctrl+K`, Repeat Last `Alt+Shift+R`, `?` shortcuts guide, Import `Merge` vs `Replace` pre-flight diff, enriched diagnostics, `README.ru.md`, `tools/pack.js` portable CEP ZIP), `host.jsx` SHA-256, and pending real-host acceptance.
+**Current main checkpoint: 2.9.6 (source ready on `main`, build/test/UI/portable ZIP verified; real AE 27 Windows signed packaging & acceptance pending).** Parent `main` commit `ca7d1fe` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.6 smart unified Move In / Out / In + Out (text + non-text layers with inverted pass-through Out default, `Layer-Motion.ffx` / `Pseudo/NasaatAF-1600`, marker timing, and retired separate Auto Fader dock tile), `host.jsx` SHA-256, and pending real-host acceptance.
 
 **Prior B checkpoint: 2.8.0.** Original A commit `4158dc545c714d654a8ff7360e23343f19845ca3`. Direct B parent 2.7 source archive SHA-256 `8b40dd507a2332ee3993e19acb4bd340ffce0a06938f2c7207b4184dd5724816`.
 

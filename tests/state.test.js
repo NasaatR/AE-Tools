@@ -29,8 +29,8 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   const { ToolState } = makeToolState();
   const initialNames = plain(ToolState.listPresets()).map((p) => p.id);
   assert.deepEqual(initialNames, ["all", "text-motion", "timeline-cut", "layers-comp"]);
-  assert.equal("preset" in ToolState.exportSnapshot("2.9.5").layout, false);
-  assert.equal("presets" in ToolState.exportSnapshot("2.9.5"), false);
+  assert.equal("preset" in ToolState.exportSnapshot("2.9.6").layout, false);
+  assert.equal("presets" in ToolState.exportSnapshot("2.9.6"), false);
 
   assert.throws(() => ToolState.savePreset("   ", ["anchor"]), /Enter a preset name/);
   assert.throws(() => ToolState.savePreset("Empty", []), /Show at least one tool/);
@@ -40,7 +40,7 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   assert.equal(ToolState.data.activePreset, customId);
   assert.equal(ToolState.presetById(customId).name, "Title Rig");
 
-  const snap = plain(ToolState.exportSnapshot("2.9.5"));
+  const snap = plain(ToolState.exportSnapshot("2.9.6"));
   assert.equal(snap.layout.preset, customId);
   assert.deepEqual(snap.presets[customId], { name: "Title Rig", ids: ["textMoveIn", "textMoveOut", "textReveal"] });
 
@@ -66,7 +66,7 @@ test("savePreset enforces unique suffixes and 16-preset limit", () => {
 
 test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot counts palette token changes", () => {
   const { ToolState } = makeToolState();
-  const custom = ToolState.exportSnapshot("2.9.5");
+  const custom = ToolState.exportSnapshot("2.9.6");
   custom.appearance.gap = 0;
   custom.appearance.round = 0;
   custom.appearance.motion = false;
@@ -77,7 +77,7 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   const preview = ToolState.parseSettingsSnapshot(JSON.stringify(custom));
   assert.equal(preview.summary.appearanceChanges, 6);
 
-  ToolState.saveUserDefault("2.9.5", JSON.stringify(custom));
+  ToolState.saveUserDefault("2.9.6", JSON.stringify(custom));
   assert.equal(ToolState.defaultAppearanceValue("gap"), 0);
   assert.equal(ToolState.defaultAppearanceValue("round"), 0);
   assert.equal(ToolState.defaultAppearanceValue("motion"), false);
@@ -121,7 +121,7 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
     tools: {
       sequence: { overlap: 999999 },
       textMoveIn: { frames: 0, travelPercent: 0 },
-      autoFader: { motion: 0 },
+      textMoveBoth: { motion: 0 },
       trimKeys: { scope: 0, edges: 0 },
     },
     presets: {
@@ -151,7 +151,7 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
   assert.equal(ToolState.data.params.sequence, undefined);
   assert.equal(ToolState.data.params.textMoveIn.frames, 0);
   assert.equal(ToolState.data.params.textMoveIn.travelPercent, 0);
-  assert.equal(ToolState.data.params.autoFader.motion, 0);
+  assert.equal(ToolState.data.params.textMoveBoth.motion, 0);
   assert.equal(Object.hasOwn(ToolState.data.presets, "__proto__"), false);
   assert.equal(Object.hasOwn(ToolState.data.presets, "custom.valid-0"), true);
   assert.equal(ToolState.data.buttonColors.parent.fill, "#222222");
@@ -159,9 +159,9 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
 
   // Promoting an appearance-only snapshot freezes current layout/tools instead of tracking future edits
   ToolState.data.hidden = ["sequence"];
-  const appOnly = ToolState.exportSnapshot("2.9.5", { appearanceOnly: true });
+  const appOnly = ToolState.exportSnapshot("2.9.6", { appearanceOnly: true });
   appOnly.appearance.gap = 12;
-  ToolState.saveUserDefault("2.9.5", JSON.stringify(appOnly));
+  ToolState.saveUserDefault("2.9.6", JSON.stringify(appOnly));
   ToolState.data.hidden = ["anchor", "align"];
   assert.equal(ToolState.resetLayout("default"), "saved");
   assert.deepEqual(plain(ToolState.data.hidden), ["sequence"]);
@@ -181,7 +181,7 @@ test("merge import preserves existing custom presets, favorites, uploaded icons,
   const incoming = {
     format: "AE Tools settings",
     schema: 1,
-    productVersion: "2.9.5",
+    productVersion: "2.9.6",
     appearance: { theme: "Light", gap: 0 },
     layout: { order: ["sequence", "anchor"], hidden: ["workArea"], favorites: ["sequence"] },
     tools: { sequence: { overlap: 15 } },

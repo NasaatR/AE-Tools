@@ -248,14 +248,14 @@
   },
   {
     "id": "textMoveIn",
-    "title": "Text move in",
+    "title": "Move in",
     "category": "Animation",
     "icon": "type-in",
-    "help": "Move and fade by line or word. A duration of 0 uses two seconds at the composition frame rate. Edit applied motion from Manage animations.",
+    "help": "Animate selected text (by line or word) and visual layers in with fade and optional directional motion controlled by the In marker. A duration of 0 uses two seconds.",
     "params": [
       {
         "key": "unit",
-        "title": "Animate by",
+        "title": "Animate text by",
         "type": "choice",
         "choices": [
           "Lines",
@@ -297,7 +297,7 @@
       },
       {
         "key": "delay",
-        "title": "Stagger (% of unit duration)",
+        "title": "Text stagger (% of unit duration)",
         "type": "number",
         "min": 0,
         "max": 100,
@@ -337,14 +337,14 @@
   },
   {
     "id": "textMoveOut",
-    "title": "Text move out",
+    "title": "Move out",
     "category": "Animation",
     "icon": "type-out",
-    "help": "Move and fade by line or word. A duration of 0 uses two seconds at the composition frame rate. Edit applied motion from Manage animations.",
+    "help": "Animate selected text (by line or word) and visual layers out with fade and optional directional motion controlled by the Out marker. Defaults to the opposite side of Move in.",
     "params": [
       {
         "key": "unit",
-        "title": "Animate by",
+        "title": "Animate text by",
         "type": "choice",
         "choices": [
           "Lines",
@@ -362,7 +362,7 @@
           "To left",
           "To right"
         ],
-        "default": 2
+        "default": 3
       },
       {
         "key": "travel",
@@ -386,7 +386,7 @@
       },
       {
         "key": "delay",
-        "title": "Stagger (% of unit duration)",
+        "title": "Text stagger (% of unit duration)",
         "type": "number",
         "min": 0,
         "max": 100,
@@ -484,14 +484,14 @@
   },
   {
     "id": "textMoveBoth",
-    "title": "Text move in + out",
+    "title": "Move in + out",
     "category": "Animation",
     "icon": "type-both",
-    "help": "Apply a paired entry and reverse exit to selected text. Automatic timing fits short layers. A duration of 0 uses two seconds per phase.",
+    "help": "Apply paired entry and inverted-side exit motion to selected text and visual layers, controlled by In and Out markers. Automatic timing fits short layers.",
     "params": [
       {
         "key": "unit",
-        "title": "Animate by",
+        "title": "Animate text by",
         "type": "choice",
         "choices": [
           "Lines",
@@ -504,10 +504,10 @@
         "title": "Motion preset",
         "type": "choice",
         "choices": [
-          "Up → Down",
-          "Down → Up",
-          "Right → Left",
-          "Left → Right"
+          "Bottom → Top",
+          "Top → Bottom",
+          "Left → Right",
+          "Right → Left"
         ],
         "default": 2
       },
@@ -533,7 +533,7 @@
       },
       {
         "key": "delay",
-        "title": "Stagger (% of unit duration)",
+        "title": "Text stagger (% of unit duration)",
         "type": "number",
         "min": 0,
         "max": 100,
@@ -599,7 +599,7 @@
       },
       {
         "key": "unit",
-        "title": "Animate by",
+        "title": "Animate text by",
         "type": "choice",
         "choices": [
           "Lines",
@@ -612,10 +612,10 @@
         "title": "Motion preset",
         "type": "choice",
         "choices": [
-          "Up → Down",
-          "Down → Up",
-          "Right → Left",
-          "Left → Right"
+          "Bottom → Top",
+          "Top → Bottom",
+          "Left → Right",
+          "Right → Left"
         ],
         "default": 0
       },
@@ -641,7 +641,7 @@
       },
       {
         "key": "delay",
-        "title": "Stagger (% of unit duration)",
+        "title": "Text stagger (% of unit duration)",
         "type": "number",
         "min": 0,
         "max": 100,
@@ -663,7 +663,7 @@
         "choices": [
           "All animations",
           "Text Move",
-          "Auto Fader",
+          "Layer Motion",
           "Character Reveal"
         ],
         "default": 0
@@ -677,102 +677,6 @@
           "In + Out"
         ],
         "default": 2
-      }
-    ]
-  },
-  {
-    "id": "autoFader",
-    "title": "Auto Fader",
-    "category": "Animation",
-    "icon": "blend",
-    "help": "Add a procedural fade with editable In and Out markers. Adjust timing, easing and optional directional movement in Effect Controls.",
-    "params": [
-      {
-        "key": "phases",
-        "title": "Enabled phases",
-        "choices": [
-          "In + Out",
-          "In only",
-          "Out only"
-        ],
-        "default": 0
-      },
-      {
-        "key": "inTime",
-        "title": "In duration (s)",
-        "min": 1,
-        "railMax": 120,
-        "max": 600,
-        "default": 20,
-        "displayScale": 10,
-        "unit": "s"
-      },
-      {
-        "key": "outTime",
-        "title": "Out duration (s)",
-        "min": 1,
-        "railMax": 120,
-        "max": 600,
-        "default": 20,
-        "displayScale": 10,
-        "unit": "s"
-      },
-      {
-        "key": "ease",
-        "title": "Ease (%)",
-        "min": 0,
-        "max": 100,
-        "default": 100,
-        "unit": "%"
-      },
-      {
-        "key": "motion",
-        "title": "Directional movement",
-        "type": "switch",
-        "choices": [
-          "Off",
-          "On"
-        ],
-        "default": 0
-      },
-      {
-        "key": "side",
-        "title": "Entry from / exit to",
-        "choices": [
-          "Bottom",
-          "Top",
-          "Left",
-          "Right"
-        ],
-        "default": 0
-      },
-      {
-        "key": "travel",
-        "title": "Travel (px)",
-        "min": 0,
-        "railMax": 2000,
-        "max": 32000,
-        "default": 75,
-        "unit": "px"
-      },
-      {
-        "key": "travelUnit",
-        "title": "Distance unit",
-        "choices": [
-          "Pixels",
-          "Composition %"
-        ],
-        "default": 1,
-        "creationOnly": true
-      },
-      {
-        "key": "travelPercent",
-        "title": "Travel (% of composition)",
-        "min": 0,
-        "max": 100,
-        "default": 5,
-        "unit": "%",
-        "creationOnly": true
       }
     ]
   },

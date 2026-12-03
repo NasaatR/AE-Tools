@@ -1,6 +1,22 @@
-# AE Tools · 2.9.5
+# AE Tools · 2.9.6
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.6 Smart Unified Move In / Out / In + Out & Inverted Pass-Through Out
+
+Built on `ca7d1fe` (v2.8 remains immutable on GitHub Releases).
+
+- **Inverted pass-through Out by default (`host/modules/text-move.jsx`, `panel/catalog.json`, `panel/ui/panel.js`):**
+  - `textMoveBoth` (`Move in + out`) now sets `Out side = oppositeSide(In side)` (`side ^ 1`: Bottom ↔ Top, Left ↔ Right) so entry and exit flow continuously in the same direction (e.g. `In` from Left `→`, `Out` to Right `→`; `In` from Bottom `↑`, `Out` to Top `↑`).
+  - `textMoveOut` (`Move out`) now defaults to `variant: 3` (`To right`, inverted from `textMoveIn`'s `2` = `From left`), and clicking any arrow on the dock direction strip sets `textMoveIn` + `textMoveBoth` to `i` and `textMoveOut` to `i ^ 1`.
+  - `Manage animations → Text Move` normalizes paired `Out side` when inspecting `In + Out` so inverted pairs display cleanly instead of `"mixed"`.
+- **Smart unified Text + Non-Text Layer Motion (`panel/presets/Layer-Motion.ffx`, `tools/fader-preset.py`, `host/expressions/auto-fader.js`, `host/modules/auto-fader.jsx`, `host/modules/animation-manager.jsx`):**
+  - Merged the separate `Auto Fader` dock tile into smart **Move in** (`textMoveIn`), **Move out** (`textMoveOut`), and **Move in + out** (`textMoveBoth`) buttons that work on text layers, non-text visual layers (shapes, footage, solids, precomps), and **mixed selections** in one atomic Undo step.
+  - Added bundled `panel/presets/Layer-Motion.ffx` (`Pseudo/NasaatAF-1600`, 10 controls including independent `In side`, `Out side`, `In travel (px)`, `Out travel (px)`, `Ease (%)`, `Motion`, `In/Out seconds`, `Enable In/Out`) with exact `movementCurve` cubic easing and live `In`/`Out` marker retiming matching `Text Motion`, while retaining full backward compatibility with `Pseudo/NasaatAF-1500` and legacy 1.4 Auto Fader in `Manage animations`, `Remove animations`, `Transition Shifter`, and `autoFader`.
+  - Supports incremental `Move in` → `Move out` application on non-text layers, opacity-only mode (`travel = 0` → `Motion = Off`), and upgraded `editFader` + `Manage animations → Layer Motion` to inspect and edit independent `In/Out` sides and travel distances.
+- **Validation:** 108 automated unit/contract/host/state/pack/window tests passed (`npm test`, including new mixed-selection, incremental In→Out, opacity-only, marker retiming, and atomic preflight tests + strict Acorn ES3 AST check), Playwright Chromium UI tests passed (`npm run test:ui`, zero console/page/request errors across `210–925 px`), and verified portable CEP ZIP synced to `D:\YandexDisk\GitHub\AE-Tools\`.
+- `host.jsx` SHA-256 `25f094e8b59d8ffaad26b244a3815c0e203f72a1cc9d18763c751216d3445d95`
+- `AE-Tools-2.9.6-CEP.zip` SHA-256 `81e8f82c5dd70dc84e67681e2cdd8af35f57cc60356c1a2f2d401869a328531d`
 
 ## 2.9.5 Wave 4 Power Workflows, Import Merge Diff, Enriched Diagnostics & Artifact Sync
 

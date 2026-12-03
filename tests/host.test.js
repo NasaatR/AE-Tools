@@ -558,7 +558,7 @@ test("sort adopts a loose template subfolder and keeps duplicate folder contents
   assert.equal(s.run("sortItems")[0],"ok");assert.equal(copy.parentFolder,video);
   assert.equal(s.run("sortItems")[1],"Already up to date.");
 });
-for (const [name,schema,count] of [["Auto-Fader","Pseudo/NasaatAF-1500",8],["Text-Motion","Pseudo/NasaatTM-1600",6]]) test(name+" is a structured FaFX preset with its stable control schema",()=>{
+for (const [name,schema,count] of [["Auto-Fader","Pseudo/NasaatAF-1500",8],["Layer-Motion","Pseudo/NasaatAF-1600",10],["Text-Motion","Pseudo/NasaatTM-1600",6]]) test(name+" is a structured FaFX preset with its stable control schema",()=>{
   const data=fs.readFileSync("panel/presets/"+name+".ffx"),names=[];
   function visit(start,limit){
     let i=start;
@@ -996,20 +996,22 @@ test("Wave 4: empty comp, empty selection, locked layer, 1-key Anchor, overlap s
     assert.match(res[1],/Activate a composition/);
   }
   const emptySel=session([]);
-  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","workArea","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textMoveOut","textMoveBoth","textReveal","autoFader","transitionShifter","saveLayers","saveEffects"]) {
+  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","workArea","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textMoveOut","textMoveBoth","textReveal","transitionShifter","saveLayers","saveEffects"]) {
     const t=catalog.find(x=>x.id===id);
     const args=(t.params||[]).filter(p=>!p.creationOnly).map(p=>p.default).join(",");
     assert.equal(emptySel.run(id,args)[0],"error",id+" should require selection");
   }
+  assert.equal(emptySel.run("autoFader","0,20,20,100,0,0,24")[0],"error","autoFader should require selection");
   assert.equal(emptySel.counts.open,0);
 
   const lockedLayer=Object.assign(layer(1,0,4),{locked:true,name:"Locked",hasVideo:true});
   const lockedSess=session([lockedLayer]);
-  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textReveal","autoFader","transitionShifter"]) {
+  for (const id of ["anchor","align","parent","trimKeys","trimBelow","trimAbove","sequence","freezeLastFrame","reverseKeys","sourceComp","textMoveIn","textMoveOut","textMoveBoth","textReveal","transitionShifter"]) {
     const t=catalog.find(x=>x.id===id);
     const args=(t.params||[]).filter(p=>!p.creationOnly).map(p=>p.default).join(",");
     assert.equal(lockedSess.run(id,args)[0],"error",id+" should refuse locked layer");
   }
+  assert.equal(lockedSess.run("autoFader","0,20,20,100,0,0,24")[0],"error","autoFader should refuse locked layer");
   assert.equal(lockedSess.counts.open,0);
 
   // 2. Anchor rejects 1-keyframe Anchor Point (isTimeVarying=false, numKeys=1) & missing transform cleanly

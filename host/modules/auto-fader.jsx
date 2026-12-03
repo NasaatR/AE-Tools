@@ -1,13 +1,23 @@
-var faderName="AE Tools · Auto Fader", faderMatch="Pseudo/NasaatAF-1500";
+var faderName="AE Tools · Auto Fader", faderNameV2="AE Tools · Layer Motion";
+var faderMatch="Pseudo/NasaatAF-1500", faderMatchV2="Pseudo/NasaatAF-1600";
 var faderScriptFolder=typeof File!=="undefined" && typeof $!=="undefined" ? File($.fileName).parent : null;
 var faderFields=["Enable In","Enable Out","In seconds","Out seconds","Ease (%)","Motion","Side","Travel (px)"];
+var faderFieldsV2=["Enable In","Enable Out","In seconds","Out seconds","Ease (%)","Motion","In side","Out side","In travel (px)","Out travel (px)"];
+function isFaderMatch(matchName) {
+    return matchName===faderMatchV2 || matchName===faderMatch;
+}
+function faderSchemaFields(matchName) {
+    return matchName===faderMatchV2 ? faderFieldsV2 : faderFields;
+}
 function ownedFaderChannel(p) {
-    return p && p.expression && /^\/\/ AE Tools Auto Fader 1\.5(?:\r\n?|\n)/.test(p.expression);
+    return p && p.expression && /^\/\/ AE Tools Auto Fader 1\.[56](?:\r\n?|\n)/.test(p.expression);
 }
 function editableOffset(p,time) { return ownedFaderChannel(p)?p.valueAtTime(time,true):p.value; }
 function groupedFader(fx, match) {
-    match=match || faderMatch;
-    for (var i=1;i<=fx.numProperties;i++) { if (fx.property(i).matchName===match) { return fx.property(i); } }
+    for (var i=1;i<=fx.numProperties;i++) {
+        var m=fx.property(i).matchName;
+        if (match ? m===match : isFaderMatch(m)) { return fx.property(i); }
+    }
     return null;
 }
 function faderPresetFile(name) {
@@ -40,7 +50,7 @@ function installFaderControl(comp,layer,fx,preset,match) {
 }
 function faderChannels(layer) {
     var tr=layer.property("ADBE Transform Group"), opacity=tr && tr.property("ADBE Opacity"), pos=tr && tr.property("ADBE Position");
-    if (!pos || !opacity) { fail("Auto Fader needs layer Opacity and Position."); }
+    if (!pos || !opacity) { fail("Layer motion needs layer Opacity and Position."); }
     var channels=[{p:opacity,axis:-2}];
     if (pos.dimensionsSeparated) {
         channels.push({p:pos.getSeparationFollower(0),axis:0},{p:pos.getSeparationFollower(1),axis:1});
@@ -48,7 +58,7 @@ function faderChannels(layer) {
     for (var i=0;i<channels.length;i++) {
         var p=channels[i].p;
         if (!p || !p.canSetExpression || (p.expression && !ownedFaderChannel(p))) {
-            fail("Auto Fader needs editable Opacity and Position. A custom transform expression on "+layer.name+" was preserved.");
+            fail("Layer motion needs editable Opacity and Position. A custom transform expression on "+layer.name+" was preserved.");
         }
     }
     return channels;
@@ -68,7 +78,7 @@ function legacyFader(fx,rig,time) {
     var base=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(code);
     if (!base || code.indexOf(prefix)!==0 || !position || position.expression.indexOf(prefix)!==0 ||
         !originalFaderDriver(code) || !originalFaderDriver(position.expression) || !opacity.expressionEnabled || !position.expressionEnabled || rig.enabled===false || rig.propertyIndex!==fx.numProperties) {
-        fail("This edited 1.4 fader was preserved. New layers use a single Auto Fader effect.");
+        fail("This edited 1.4 fader was preserved. New layers use a single Layer Motion effect.");
     }
     var anchor=rig.property("ADBE Geometry2-0001"), rawPosition=position.valueAtTime(time,true);
     if (opacity.valueAtTime(time,true)!==100 || !anchor || rawPosition[0]!==anchor.value[0] || rawPosition[1]!==anchor.value[1]) {
@@ -90,6 +100,133 @@ function legacyFader(fx,rig,time) {
     }
     return {values:values,names:names,baseIn:Number(base[1]),baseOut:Number(base[2])};
 }
+function planLayerMotion(comp, layer, args, scope, steps) {
+    var fd=comp.frameDuration, fx=layer.property("ADBE Effect Parade"), marks=layer.property("ADBE Marker");
+    if (!fx || !marks || !layer.hasVideo || layer.nullLayer) { fail("Select text or visual layers with a renderable image."); }
+    if (layer.locked) { fail("Unlock the selected layers first."); }
+    var channels=faderChannels(layer);
+    var length=Math.floor((layer.outPoint-layer.inPoint)/fd+0.000001);
+    var limit=scope===2 ? Math.floor((length-1)/2) : length-1;
+    var frames=args[3] || Math.min(Math.round(2/fd), limit);
+    if (frames<1 || frames>limit || (scope===2 && length<4) || (scope===1 && length<3)) {
+        fail("The requested motion does not fit this layer. Choose fewer frames or use automatic timing.");
+    }
+    var existing=groupedFader(fx), old14=!existing && uniqueMotionProperty(fx,faderName);
+    if (old14) { fail("This layer has a legacy 1.4 Auto Fader. Remove it in Manage animations before applying Move."); }
+    var addIn=scope!==1, addOut=scope!==0;
+    var inSide=scope===1 ? oppositeSide(args[1]) : args[1];
+    var outSide=scope===1 ? args[1] : oppositeSide(args[1]);
+    var isV2=!existing || existing.matchName===faderMatchV2;
+    var prevBase=null, updates=[], i, k;
+    if (existing) {
+        var enIn=existing.property("Enable In"), enOut=existing.property("Enable Out");
+        if (!enIn || !enOut) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
+        if ((addIn && phaseEnabled(enIn)) || (addOut && phaseEnabled(enOut))) {
+            fail("Motion already exists. Use Manage animations to replace or remove it.");
+        }
+        prevBase=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(channels[0].p.expression || "");
+    }
+    var inTime=layer.inPoint+frames*fd, outTime=layer.outPoint-Math.max(2,frames)*fd;
+    var specs=[];
+    if (addIn) { specs.push({exit:false,label:"In",time:inTime,addCue:true}); }
+    if (addOut) { specs.push({exit:true,label:"Out",time:outTime,addCue:true}); }
+    for (i=0;i<specs.length;i++) {
+        var sp=specs[i];
+        for (k=1;k<=marks.numKeys;k++) {
+            var mLabel=marks.keyValue(k).comment, mTime=marks.keyTime(k);
+            if (Math.abs(mTime-sp.time)<0.00001 && mLabel===sp.label && sp.addCue) { sp.addCue=false; }
+            else if (mLabel===sp.label || Math.abs(mTime-sp.time)<0.00001) {
+                fail("A shared or existing marker conflicts with "+sp.label+". Keep its timing or move it first.");
+            }
+            if ((sp.exit && (mLabel==="In" || mLabel===motionNames(false).oldStart) && mTime>=sp.time-0.00001) ||
+                (!sp.exit && (mLabel==="Out" || mLabel===motionNames(true).oldStart) && mTime<=sp.time+0.00001)) {
+                fail("The entry and exit intervals overlap.");
+            }
+        }
+    }
+    var fallbackFrames=Math.min(Math.round(2/fd), Math.max(2, length-1));
+    var inSecProp=existing && readAnimationControl(existing.property("In seconds"));
+    var outSecProp=existing && readAnimationControl(existing.property("Out seconds"));
+    var baseIn=addIn ? (inTime-layer.inPoint) : (prevBase ? Number(prevBase[1]) : (inSecProp ? inSecProp.value : fallbackFrames*fd));
+    var baseOut=addOut ? (layer.outPoint-outTime) : (prevBase ? Number(prevBase[2]) : (outSecProp ? outSecProp.value : Math.max(2,fallbackFrames)*fd));
+    function queueExisting(field, val) {
+        var prop=existing.property(field), data=readAnimationControl(prop);
+        if (!data) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
+        if ((data.keys || data.expression) && data.value!==val) {
+            fail("Edit the animated Layer Motion control in Effect Controls or remove this phase first.");
+        }
+        updates.push({p:prop, prev:data.value, next:val});
+    }
+    if (existing) {
+        if (addIn) {
+            queueExisting("Enable In", 1);
+            queueExisting("In seconds", baseIn);
+            queueExisting(isV2 ? "In side" : "Side", inSide+1);
+            queueExisting(isV2 ? "In travel (px)" : "Travel (px)", args[2]);
+        }
+        if (addOut) {
+            queueExisting("Enable Out", 1);
+            queueExisting("Out seconds", baseOut);
+            queueExisting(isV2 ? "Out side" : "Side", outSide+1);
+            queueExisting(isV2 ? "Out travel (px)" : "Travel (px)", args[2]);
+        }
+        if (args[2]>0) { queueExisting("Motion", 1); }
+    }
+    var preset=(!existing && !fx.canAddProperty(faderMatchV2)) ? faderPresetFile("Layer-Motion.ffx") : null;
+    var values=[addIn?1:0, addOut?1:0, baseIn, baseOut, 100, args[2]>0?1:0, inSide+1, outSide+1, args[2], args[2]];
+    steps.push(function () {
+        var original=fx.numProperties, addedMarks=[], saved=[], savedCtrls=[], j, mark, effect;
+        try {
+            if (existing) {
+                effect=existing;
+                for (j=0;j<updates.length;j++) {
+                    savedCtrls.push(updates[j]);
+                    if (updates[j].prev!==updates[j].next) { updates[j].p.setValue(updates[j].next); }
+                }
+            } else {
+                effect=installFaderControl(comp,layer,fx,preset,faderMatchV2);
+                var label=faderNameV2, suffix=2;
+                while (fx.property(label) && fx.property(label).propertyIndex!==effect.propertyIndex) { label=faderNameV2+" "+suffix++; }
+                effect.name=label;
+                for (j=0;j<faderFieldsV2.length;j++) {
+                    var param=effect.property(faderFieldsV2[j]);
+                    if (!param) { fail("Missing Layer Motion control: "+faderFieldsV2[j]); }
+                    param.setValue(values[j]);
+                }
+            }
+            for (j=0;j<specs.length;j++) {
+                if (!specs[j].addCue) { continue; }
+                mark=new MarkerValue(specs[j].label);
+                mark.setParameters({aeToolsFader:"1", aeToolsPhase:specs[j].exit?"out":"in"});
+                marks.setValueAtTime(specs[j].time,mark);
+                addedMarks.push(specs[j].time);
+            }
+            for (j=0;j<channels.length;j++) {
+                var channel=channels[j].p;
+                saved.push({p:channel,code:channel.expression || "",on:channel.expressionEnabled});
+                var header="// AE Tools Auto Fader 1.6\nvar baseIn="+baseIn+", baseOut="+baseOut+", axis="+channels[j].axis+", effectName="+expressionString(effect.name)+";\n";
+                setMotionExpression(channel,header+fadeExpression);
+            }
+        } catch (e) {
+            try {
+                for (j=saved.length-1;j>=0;j--) {
+                    saved[j].p.expression=saved[j].code;
+                    if (saved[j].code) { saved[j].p.expressionEnabled=saved[j].on; }
+                }
+                for (j=addedMarks.length-1;j>=0;j--) {
+                    if (marks.numKeys) {
+                        var mk=findKeyAtTime(marks,addedMarks[j],0.00001);
+                        if (mk) { marks.removeKey(mk); }
+                    }
+                }
+                for (j=savedCtrls.length-1;j>=0;j--) { savedCtrls[j].p.setValue(savedCtrls[j].prev); }
+                if (!existing) { while (fx.numProperties>original) { fx.property(fx.numProperties).remove(); } }
+            } catch (cleanupError) { fail(String(e)+" (cleanup: "+String(cleanupError)+")"); }
+            throw e;
+        }
+    });
+}
+catalog.autoFader={title:"Auto Fader",params:[[0,2],[1,600],[1,600],[0,100],[0,1],[0,3],[0,32000]]};
 register("autoFader", function (args) {
     var comp=activeComp(), layers=selection(comp,true), steps=[],fd=comp.frameDuration;
     function plan(layer) {

@@ -7,7 +7,7 @@ const DockIcons=(()=>{
   const anchor=CATALOG.find(t=>t.id==="anchor"),align=CATALOG.find(t=>t.id==="align");
   anchor.params[0].choices.forEach((name,i)=>add("anchor."+i,name,"scan","Anchor points"));
   align.params[1].choices.slice(1).forEach((name,i)=>add("align."+(i+1),name,["align-left","align-h","align-right","align-top","align-v","align-bottom"][i],"Align"));
-  ["Bottom to top","Top to bottom","Left to right","Right to left"].forEach((name,i)=>add("direction."+i,name,["arrow-up","arrow-down","arrow-right","arrow-left"][i],"Text direction"));
+  ["Bottom to top","Top to bottom","Left to right","Right to left"].forEach((name,i)=>add("direction."+i,name,["arrow-up","arrow-down","arrow-right","arrow-left"][i],"Motion direction"));
   for(const [id,name,glyph] of [["favorites","Show favorites","star"],["layout","Customize layout","layout-grid"],["settings","Settings","settings-2"],["report","Details","list-filter"]])add("bar."+id,name,glyph,"Toolbar");
   for(const [id,name] of [["save","Save"],["download","Downloads"],["folder","Downloads folder"],["explorer","Explorer"]])art.set("clip-"+id,"ClipDrop · "+name);
   const suggestions={
@@ -19,7 +19,7 @@ const DockIcons=(()=>{
     textMoveIn:["text-cursor-input","arrow-right"],textMoveOut:["type","arrow-left"],
     textMoveBoth:["arrow-down-up","type"],textReveal:["baseline","type"],
     textMotion:["type-edit","sliders-horizontal"],removeMotion:["type-remove","eye-off"],
-    autoFader:["eye-off","sliders-horizontal"],transitionShifter:["arrow-down-up","list-start"],
+    transitionShifter:["arrow-down-up","list-start"],
     direction:["arrow-down-up","between-horizontal-start"],
     saveLayers:["layers-2","group"],saveEffects:["sliders-horizontal","list-plus"],saved:["star","layers-2","sliders-horizontal"],
     bar:["layout-grid","sliders-horizontal","list-filter","star"]

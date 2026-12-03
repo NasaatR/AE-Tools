@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.5",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.6",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -381,22 +381,22 @@ function card(t) {
 function directionStrip() {
   const strip = el("div", "direction-strip");
   strip.setAttribute("role", "group");
-  strip.setAttribute("aria-label", "Text entry direction");
+  strip.setAttribute("aria-label", "Motion direction");
   const ids = ["textMoveIn", "textMoveOut", "textMoveBoth"];
   const selected = ids.map((id) => ToolState.param(byId.get(id), byId.get(id).params[1]));
   for (const [i, glyph] of ["arrow-up", "arrow-down", "arrow-right", "arrow-left"].entries()) {
     const label = ["Bottom to top", "Top to bottom", "Left to right", "Right to left"][i];
     const b = glyphButton(
       glyph,
-      label + " · text entry; reverse on exit",
+      label + " · entry & inverted exit",
       () => {
-        for (const id of ids) (S.params[id] ||= {})[byId.get(id).params[1].key] = i;
+        for (const id of ids) (S.params[id] ||= {})[byId.get(id).params[1].key] = id === "textMoveOut" ? i ^ 1 : i;
         persist();
         [...strip.children].forEach((node, k) => node.setAttribute("aria-pressed", k === i));
       },
       "direction." + i,
     );
-    b.setAttribute("aria-pressed", selected.every((v) => v === i));
+    b.setAttribute("aria-pressed", selected[0] === i && selected[1] === (i ^ 1) && selected[2] === i);
     strip.append(b);
   }
   return strip;
@@ -436,9 +436,6 @@ function formatCommandSummary(t, override) {
         ? ToolState.param(t, t.params.find((p) => p.key === "travelPercent")) + "%"
         : ToolState.param(t, t.params.find((p) => p.key === "travel")) + " px";
     return unit + " · " + dist;
-  }
-  if (t.id === "autoFader") {
-    return ["In+Out", "In", "Out"][ToolState.param(t, t.params[0])] + " · " + ToolState.param(t, t.params[1]) / 10 + "s";
   }
   if (t.id === "removeMotion") {
     return (t.params[0].choices[ToolState.param(t, t.params[0])] || "") + " · " + ["In", "Out", "In+Out"][ToolState.param(t, t.params[1])];
@@ -1904,7 +1901,18 @@ async function motionEditor(family = 0, phase = 2) {
   if (!visible()) return;
   const [count, textCount, fadeCount, revealCount, fadeData, ins, outs, entry, exit, revealData, scope] = snapshot;
   status.textContent = count + " selected · " + textCount + " text";
-  const families = ["All animations", "Text Move", "Auto Fader", "Character Reveal"];
+  const families = ["All animations", "Text Move", "Layer Motion", "Character Reveal"];
+  const layerMotionFields = [
+    { key: "phases", title: "Enabled phases", choices: ["In + Out", "In only", "Out only"], default: 0 },
+    { key: "inTime", title: "In duration (s)", min: 1, railMax: 120, max: 600, default: 20, displayScale: 10, unit: "s" },
+    { key: "outTime", title: "Out duration (s)", min: 1, railMax: 120, max: 600, default: 20, displayScale: 10, unit: "s" },
+    { key: "ease", title: "Ease (%)", min: 0, max: 100, default: 100, unit: "%" },
+    { key: "motion", title: "Directional movement", type: "switch", choices: ["Off", "On"], default: 1 },
+    { key: "inSide", title: "In side", choices: ["Bottom", "Top", "Left", "Right"], default: 2 },
+    { key: "outSide", title: "Out side", choices: ["Bottom", "Top", "Left", "Right"], default: 3 },
+    { key: "inTravel", title: "In travel (px)", min: 0, railMax: 2000, max: 32000, default: 24, unit: "px" },
+    { key: "outTravel", title: "Out travel (px)", min: 0, railMax: 2000, max: 32000, default: 24, unit: "px" },
+  ];
   const content = el("div"),
     filters = el("div");
   const navigation = el("div");
@@ -1975,8 +1983,17 @@ async function motionEditor(family = 0, phase = 2) {
     } else if (family === 1) {
       const t = byId.get("textMoveBoth"),
         params = t.params.filter((p) => !p.creationOnly).map(managerField);
+      const pairKey = (s) => {
+        if (!s || ["edited", "mixed"].includes(s)) return s;
+        const parts = s.split(",").map(Number);
+        if (parts.length >= 2) parts[1] = parts[1] ^ 1;
+        return parts.join(",");
+      };
       let raw = phase === 1 ? exit : entry;
-      if (phase === 2) raw = entry && exit && entry !== exit ? "mixed" : entry || exit;
+      if (phase === 2) {
+        const pairedExit = pairKey(exit);
+        raw = entry && pairedExit && entry !== pairedExit ? "mixed" : entry || pairedExit;
+      }
       const parsed = raw && !["edited", "mixed"].includes(raw) ? raw.split(",").map(Number) : [];
       const vals = params.map((p, i) =>
         ToolState.valid(p, parsed[i]) ? parsed[i] : p.key === "travel" && S.params[t.id]?.motion === 0 ? 0 : ToolState.param(t, p),
@@ -2006,24 +2023,23 @@ async function motionEditor(family = 0, phase = 2) {
       footer.append(apply);
     } else if (family === 2) {
       if (fadeData === "edited") {
-        note("Auto Fader has unreadable controls. Use Remove In + Out to clear the effect and then apply Auto Fader from the dock.");
+        note("Layer Motion has unreadable controls. Use Remove In + Out to clear the effect and then apply Move from the dock.");
         footer.append(remove);
         content.append(footer);
         return;
       }
-      const t = byId.get("autoFader"),
-        parsed = fadeData && fadeData !== "mixed" ? fadeData.split(",").map(Number) : [];
-      const fields = t.params.filter((p) => !p.creationOnly).map(managerField);
-      const vals = fields.map((p, i) => (ToolState.valid(p, parsed[i]) ? parsed[i] : ToolState.param(t, p)));
+      const parsed = fadeData && fadeData !== "mixed" ? fadeData.split(",").map(Number) : [];
+      const fields = layerMotionFields.map(managerField);
+      const vals = fields.map((p, i) => (ToolState.valid(p, parsed[i]) ? parsed[i] : p.default));
       let mask = 0;
       note(
         fadeData === "mixed"
-          ? "Faders have different values. Only controls you change are applied."
+          ? "Layers have different values. Only controls you change are applied."
           : fadeData
             ? "Only controls you change are applied. Duration offsets the marker. Phase above selects what Remove clears."
             : Number(fadeCount)
-              ? "Legacy Auto Fader detected. Click Auto Fader in the dock to migrate, or Remove below."
-              : "Apply Auto Fader from the dock to create a grouped effect.",
+              ? "Legacy Auto Fader detected. Remove below and apply Move In + Out from the dock."
+              : "Apply Move In, Move Out or Move In + Out from the dock to animate layers.",
       );
       const apply = button("Apply changes", () => run("editFader", [mask, ...vals]), "primary");
       apply.disabled = true;
@@ -2406,7 +2422,7 @@ function guide() {
   const guides = [
     ["Keyboard shortcuts", "Dock: / focuses Search (works on EN & RU layouts) · Ctrl+K opens Command Mode (>) · Alt+Shift+R repeats the last command · ? opens this Guide. Search: Enter runs top match · Alt+Enter opens Quick Options. Tiles: Alt+Click opens Quick Options (or Icon Editor on Anchor) · Alt+Click Star switches Workflow Presets · Right-click customizes any icon. Modals: Esc steps back LIFO without losing drafts."],
     ["Update and open", "Close After Effects, run the Windows installer, or extract the portable CEP ZIP into %APPDATA%\\Adobe\\CEP\\extensions\\, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
-    ["Text Move and Auto Fader", "Use Text Move for lines or words. Auto Fader drives the whole layer. Drag In to set the end of the entrance, or Out to set the start of the exit. New animations use two seconds when the layer is long enough."],
+    ["Smart Move In / Out", "Move In, Move Out and Move In + Out animate text (by line or word) and visual layers (shapes, footage, solids, precomps) together. Out defaults to the inverted pass-through side. Drag In or Out markers on any layer to retime."],
     ["Timing multiple layers", "Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
     ["Freeze last frame & Reverse keyframes", "Freeze last frame samples the last visible frame cleanly without hitting the empty terminal keyframe and holds to comp end, work area end or current out point. Reverse keyframes swaps temporal ease and inverts spatial tangents across selected keys or properties."],
     ["Edit, remove and reapply", "Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
@@ -2503,13 +2519,12 @@ function iconEditor(slot = selectedIcon) {
     trimComp: "Trim comp",
     folders: "Create folders",
     sortItems: "Sort root",
-    textMoveIn: "Text in",
-    textMoveOut: "Text out",
-    textMoveBoth: "Text in + out",
+    textMoveIn: "Move in",
+    textMoveOut: "Move out",
+    textMoveBoth: "Move in + out",
     textReveal: "Text reveal",
     textMotion: "Manage motion",
     removeMotion: "Remove motion",
-    autoFader: "Auto Fader",
     transitionShifter: "Transition Shifter",
   };
   const cells = new Map(),
@@ -2863,23 +2878,18 @@ function animationDefaults(index = 0, focusSelector = "") {
   refreshPreferences = () => animationDefaults(index);
   const body = openSheet("Settings", inPlace);
   tabs("Animation");
-  const ids = ["autoFader", "textMoveIn", "textMoveOut", "textMoveBoth"],
-    t = byId.get(ids[index]);
-  const defaultsChoice = choices(body, "Defaults for new animations", ["Auto Fader", "Text In", "Text Out", "Text In + Out"], index, (i) =>
+  const ids = ["textMoveIn", "textMoveOut", "textMoveBoth"],
+    safeIndex = Math.max(0, Math.min(ids.length - 1, index)),
+    t = byId.get(ids[safeIndex]);
+  const defaultsChoice = choices(body, "Defaults for new animations", ["Move In", "Move Out", "Move In + Out"], safeIndex, (i) =>
     animationDefaults(i, '[data-pref-section="animDefaults"] [aria-checked="true"]'),
   );
   defaultsChoice.group.dataset.prefSection = "animDefaults";
-  const fader = t.id === "autoFader";
   const distance = ToolState.param(t, t.params.find((p) => p.key === "travelUnit")) ? "travelPercent" : "travel";
-  const groups = fader
-    ? [
-        ["Timing", ["phases", "inTime", "outTime", "ease"]],
-        ["Movement", ["motion", "side", "travelUnit", distance]],
-      ]
-    : [
-        ["Timing", ["unit", "frames", "delay"]],
-        ["Movement", ["motion", "variant", "travelUnit", distance]],
-      ];
+  const groups = [
+    ["Timing", ["unit", "frames", "delay"]],
+    ["Movement", ["motion", "variant", "travelUnit", distance]],
+  ];
   for (const [title, keys] of groups) {
     const section = el("section", "pref-section");
     section.append(el("h3", "section-label", title));

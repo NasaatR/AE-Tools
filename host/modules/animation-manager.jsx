@@ -22,7 +22,7 @@ function animationInventory(ctx,ownershipOnly) {
     for (i=1;fx && i<=fx.numProperties;i++) {
         p=fx.property(i);
         if (p.matchName===textMatch) { r.texts.push(i); }
-        if (p.matchName===faderMatch) { r.faders.push(i); }
+        if (isFaderMatch(p.matchName)) { r.faders.push(i); }
         if (p.matchName==="ADBE Geometry2" && ((legacyControlName(p.name,faderName) && fx.property("AF · Enable In")) ||
             /^\/\/ AE Tools Auto Fader 1\.4/.test((p.property("ADBE Geometry2-0008") || {}).expression || ""))) { r.oldFaders.push(i); }
         for (j=0;j<faderFields.length;j++) {
@@ -169,8 +169,9 @@ function animationSnapshot() {
         for (j=0;j<2;j++) { var m=r.move[j]; if(m){fields.push(j,m.snapshot,m.expr,m.settings && m.settings.unit);} }
         for (j=0;fx && j<fx.numProperties;j++) {
             var e=fx.property(j+1); fields.push(e.matchName,e.name);
-            if (e.matchName===textMatch || e.matchName===faderMatch) {
-                var names=e.matchName===textMatch?[textControlField(false,false),textControlField(false,true),textControlField(true,false),textControlField(true,true),staggerField(false),staggerField(true)]:faderFields, values=[];
+            if (e.matchName===textMatch || isFaderMatch(e.matchName)) {
+                var isFaderV2=e.matchName===faderMatchV2;
+                var names=e.matchName===textMatch?[textControlField(false,false),textControlField(false,true),textControlField(true,false),textControlField(true,true),staggerField(false),staggerField(true)]:faderSchemaFields(e.matchName), values=[];
                 var complete=true;
                 for(k=0;k<names.length;k++){
                     var data=null;
@@ -179,10 +180,12 @@ function animationSnapshot() {
                     values[k]=data.value;
                     fields.push(data.value,data.keys,data.expression);
                 }
-                if (e.matchName===faderMatch) {
+                if (isFaderMatch(e.matchName)) {
                     if (!complete) { faderData="edited"; continue; }
                     if (faderData==="edited") { continue; }
-                    var v=[values[0]?(values[1]?0:1):(values[1]?2:3),Math.round(values[2]*10),Math.round(values[3]*10),Math.round(values[4]),values[5],values[6]-1,Math.round(values[7])].join(",");
+                    var v=isFaderV2
+                        ?[values[0]?(values[1]?0:1):(values[1]?2:3),Math.round(values[2]*10),Math.round(values[3]*10),Math.round(values[4]),values[5],values[6]-1,values[7]-1,Math.round(values[8]),Math.round(values[9])].join(",")
+                        :[values[0]?(values[1]?0:1):(values[1]?2:3),Math.round(values[2]*10),Math.round(values[3]*10),Math.round(values[4]),values[5],values[6]-1,values[6]-1,Math.round(values[7]),Math.round(values[7])].join(",");
                     faderData=faderData && v!==faderData?"mixed":v;
                 }
             }
@@ -207,18 +210,24 @@ function inspectAnimations() {
     var s=animationSnapshot(), text=s.text ? inspectMotion(s).split("|") : ["",0,0,0,"",""];
     return reply(["ok",s.count,s.text,s.fade,s.reveal,s.values,decodeURIComponent(text[2]),decodeURIComponent(text[3]),decodeURIComponent(text[4]),decodeURIComponent(text[5]),s.revealData,s.scope]);
 }
-catalog.editFader={title:"Edit Auto Fader",params:[[0,127],[0,2],[1,600],[1,600],[0,100],[0,1],[0,3],[0,32000]]};
+catalog.editFader={title:"Edit Layer Motion",params:[[0,511],[0,2],[1,600],[1,600],[0,100],[0,1],[0,3],[0,3],[0,32000],[0,32000]]};
 register("editFader",function(args){
-    var ls=managedLayers(),steps=[], mask=args[0], vals=[args[1]!==2?1:0,args[1]!==1?1:0,args[2]/10,args[3]/10,args[4],args[5],args[6]+1,args[7]];
+    var ls=managedLayers(),steps=[], mask=args[0];
+    var valsV2=[args[1]!==2?1:0,args[1]!==1?1:0,args[2]/10,args[3]/10,args[4],args[5],args[6]+1,args[7]+1,args[8],args[9]];
     function plan(l){
         var ctx=animationContext(l),r=animationInventory(ctx),i,j;
-        if(!r.faders.length && (r.oldFaders.length || r.oldFields.length)){fail("Use Auto Fader to migrate this legacy effect, or remove it and apply a new fader.");}
+        if(!r.faders.length && (r.oldFaders.length || r.oldFields.length)){fail("Remove this legacy 1.4 Auto Fader before applying Layer Motion.");}
         for(i=0;i<r.faders.length;i++){
-            var fx=ctx.effects.property(r.faders[i]), cueNames=[], cueTimes=[];
-            for(j=0;j<faderFields.length;j++){
-                if(!(mask & (1<<Math.max(0,j-1)))){continue;}
-                var p=fx.property(faderFields[j]);
-                if (!readAnimationControl(p)) { fail("The Auto Fader effect is incomplete. Remove its animation before applying a new effect."); }
+            var fx=ctx.effects.property(r.faders[i]), isV2=fx.matchName===faderMatchV2, cueNames=[], cueTimes=[];
+            var schema=isV2?faderFieldsV2:faderFields;
+            var vals=isV2?valsV2:[valsV2[0],valsV2[1],valsV2[2],valsV2[3],valsV2[4],valsV2[5],(mask&(1<<5))?valsV2[6]:valsV2[7],(mask&(1<<7))?valsV2[8]:valsV2[9]];
+            var bits=isV2?[0,0,1,2,3,4,5,6,7,8]:[0,0,1,2,3,4,-1,-2];
+            for(j=0;j<schema.length;j++){
+                var bit=bits[j];
+                var active=bit===-1?!!(mask&((1<<5)|(1<<6))):bit===-2?!!(mask&((1<<7)|(1<<8))):!!(mask&(1<<bit));
+                if(!active){continue;}
+                var p=fx.property(schema[j]);
+                if (!readAnimationControl(p)) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
                 if(p.value===vals[j]){continue;}
                 if(l.locked || p.numKeys || p.expression){fail("This control is locked or animated. Edit it in Effect Controls.");}
                 if (j<2 && vals[j] && ctx.marks) {
@@ -227,7 +236,7 @@ register("editFader",function(args){
                     if(!exists){
                         var driver=r.drivers.length?r.drivers[0].expression:"";
                         var base=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(driver);
-                        var fallback=readAnimationControl(fx.property(faderFields[2+j]));
+                        var fallback=readAnimationControl(fx.property(schema[2+j]));
                         var duration=base?Number(base[j+1]):(fallback?fallback.value:vals[2+j]);
                         var boundary=j?l.outPoint-duration:l.inPoint+duration;
                         cueNames.push(label); cueTimes.push(boundary);
@@ -242,7 +251,7 @@ register("editFader",function(args){
                 var added=pendingCues(ctx.marks,cueNames,cueTimes);
                 for (var c=0;c<added.length;c++) {
                     (function(marks,name,time){steps.push(function(){
-                        var marker=new MarkerValue(name);marker.setParameters({aeToolsFader:"1"});marks.setValueAtTime(time,marker);
+                        var marker=new MarkerValue(name);marker.setParameters({aeToolsFader:"1",aeToolsPhase:name==="Out"?"out":"in"});marks.setValueAtTime(time,marker);
                     });}(ctx.marks,added[c].name,added[c].time));
                 }
             }

@@ -9,6 +9,7 @@ function dropdownControl(fx) {
     var item=fx.property(1);
     return fx.matchName==="ADBE Dropdown Control" || !!(item && item.isDropdownEffect) || /^Pseudo\//.test(fx.matchName) && fx.numProperties===1;
 }
+function oppositeSide(side) { return side ^ 1; }
 function textControlField(exit, side) { return (exit?"Out":"In")+(side?" side":" travel (px)"); }
 // Motion ownership is based on the animator, its selector and the linked slider.
 // Property references inside indexed AE groups are resolved again after structural edits.
@@ -195,7 +196,7 @@ function writeMotion(ctx, spec, args, control) {
     if (delta && slider.numKeys) {
         for (k=1;k<=slider.numKeys;k++) { slider.setValueAtKey(k,Math.max(0,Math.min(32000,slider.keyValue(k)+delta))); }
     } else if (!slider.numKeys) { slider.setValue(args[2]); }
-    if (menu.value!==args[1]+1) { menu.setValue(args[1]+1); }
+    if (menu.value!==spec.side+1) { menu.setValue(spec.side+1); }
     var ref="thisLayer.effect("+expressionString(control.name)+")";
     var sideCode="var ctrl=null; try { ctrl="+ref+"; } catch(missing) {}\n"+
         "var enabled=ctrl && ctrl.active, side=enabled ? Math.round(ctrl("+expressionString(sideField)+"))-1 : 0;\n";
@@ -215,8 +216,12 @@ function writeMotion(ctx, spec, args, control) {
 }
 function planMotion(args, scope, mode) {
     var comp = activeComp(), layers = mode==="add" ? selection(comp,true) : managedTextLayers(comp), steps = [], fd = comp.frameDuration;
-    if (!layers.length) { fail("Select text layers to edit."); }
+    if (!layers.length) { fail("Select layers to edit."); }
     function plan(layer) {
+        if (mode==="add" && !layer.property("ADBE Text Properties")) {
+            planLayerMotion(comp, layer, args, scope, steps);
+            return;
+        }
         var ctx = motionLayer(layer,false), specs = [], drop = {}, exit, n, rig, indices, i, j, k, time, label;
         var dropAnims={}, dropEffects={};
         var length = Math.floor((layer.outPoint-layer.inPoint)/fd + 0.000001);
@@ -228,6 +233,7 @@ function planMotion(args, scope, mode) {
         for (i = 0; i <= 1; i++) {
             if (scope !== 2 && i !== scope) { continue; }
             exit = i === 1; n = motionNames(exit); rig = readMotion(ctx,exit);
+            var phaseSide = (scope === 2 && exit) ? oppositeSide(args[1]) : args[1];
             if (mode === "add" && rig && rig.animIndices.length) { fail("Motion already exists. Use Manage animations to replace or remove it."); }
             if ((!rig || !rig.intact) && !ctx.anims.canAddProperty("ADBE Text Animator")) {
                 fail("After Effects cannot add a motion animator and slider on this layer.");
@@ -239,7 +245,7 @@ function planMotion(args, scope, mode) {
                 if (!side || !distance || !stagger) {
                     fail("The Text Motion effect is incomplete. Remove its animation before applying a new effect.");
                 }
-                if ((stagger.numKeys || stagger.expression) && stagger.value!==args[4] || (side.expression || side.numKeys) && side.value!==args[1]+1 || distance.expression && distance.value!==args[2]) {
+                if ((stagger.numKeys || stagger.expression) && stagger.value!==args[4] || (side.expression || side.numKeys) && side.value!==phaseSide+1 || distance.expression && distance.value!==args[2]) {
                     fail("Edit the animated Text Motion control in Effect Controls or remove this phase first.");
                 }
             }
@@ -259,7 +265,7 @@ function planMotion(args, scope, mode) {
                 if (removableMotionCue(ctx,indices[j],rig,false)) { drop[indices[j]] = true; }
             }
             time = exit ? layer.outPoint - Math.max(2,frames)*fd : layer.inPoint + frames*fd;
-            specs.push({exit:exit, time:time, frames:frames, addCue:true});
+            specs.push({exit:exit, side:phaseSide, time:time, frames:frames, addCue:true});
         }
         if (layer.locked) { fail("Unlock the selected text layer before editing its animation."); }
         for (i = 0; i < specs.length; i++) {

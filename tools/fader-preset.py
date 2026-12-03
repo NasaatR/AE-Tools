@@ -41,3 +41,18 @@ with patch.object(ae_ffx.uuid, "uuid4", return_value=uuid.UUID(int=0x16000000000
     text_preset = ae_ffx.FFXGenerator("Text Motion", "Pseudo/NasaatTM", text_controls)
 assert text_preset.match_name == "Pseudo/NasaatTM-1600"
 (Path(__file__).resolve().parents[1]/"panel/presets/Text-Motion.ffx").write_bytes(text_preset.ffx_data)
+
+# Unified non-text Layer Motion control with independent In/Out sides and travel.
+layer_controls = [
+    switch("Enable In", True), switch("Enable Out", True),
+    slider("In seconds", 2, 10800, 10, 3), slider("Out seconds", 2, 10800, 10, 3),
+    slider("Ease (%)", 100, 100, 100, 0), switch("Motion", True),
+    dict(type="dropdown", name="In side", content="Bottom|Top|Left|Right", default_value=3),
+    dict(type="dropdown", name="Out side", content="Bottom|Top|Left|Right", default_value=4),
+    slider("In travel (px)", 24, 32000, 1000, 1),
+    slider("Out travel (px)", 24, 32000, 1000, 1),
+]
+with patch.object(ae_ffx.uuid, "uuid4", return_value=uuid.UUID(int=0x16000000000000000000000000000000)):
+    layer_preset = ae_ffx.FFXGenerator("Layer Motion", "Pseudo/NasaatAF", layer_controls)
+assert layer_preset.match_name == "Pseudo/NasaatAF-1600"
+(Path(__file__).resolve().parents[1]/"panel/presets/Layer-Motion.ffx").write_bytes(layer_preset.ffx_data)

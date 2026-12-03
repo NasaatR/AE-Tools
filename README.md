@@ -1,7 +1,7 @@
 # AE Tools
 
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.5-191919)
+![Version](https://img.shields.io/badge/version-2.9.6-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -14,7 +14,7 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 ## Previews
 
 - **Dock & Dialog Previews:** Running `npm run test:ui` renders 9 live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
-- **Icon Packs:** Ships with crisp **Line** (Lucide default) and optional **Frosted** dock artwork across 47 customizable slots (24 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons).
+- **Icon Packs:** Ships with crisp **Line** (Lucide default) and optional **Frosted** dock artwork across 46 customizable slots (23 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons).
 
 <details>
 <summary>Frosted 20-tool icon master sheet (<code>artwork/AE-Tools-Glass.png</code>)</summary>
@@ -49,10 +49,9 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 | **Sort project root** | File loose comps by dependency depth, move root folders into `07 BIN`, and classify video, audio, and stills. | — |
 
 ### Motion, Text & Saved Buttons
-- **Text move in / out / in + out:** Line or word motion presets in four directions with shared `AE Tools · Text Motion` controls, `Composition %` (`5%` default) or `Pixels` travel, and editable `In`/`Out` markers.
-- **Auto Fader:** Procedural opacity + optional directional movement (`AE Tools · Auto Fader` FFX) preserving base keys, Z, and unrelated expressions; migrates eligible 1.4 fade rigs.
+- **Smart Move in / out / in + out (unified Text + Layer Motion):** Single set of smart buttons + direction arrows working on text layers (`AE Tools · Text Motion`, per line or word) AND visual non-text layers (`AE Tools · Layer Motion`, `Pseudo/NasaatAF-1600`) — including mixed selections in one atomic Undo step. **Out defaults to the inverted (pass-through) side** (`In` from Left → `Out` to Right; `In` from Bottom → `Out` to Top), with matching `movementCurve` cubic easing, `Composition %` (`5%` default) or `Pixels` travel, optional opacity-only mode, and editable `In`/`Out` markers on every layer.
 - **Reveal text by character:** Native text opacity animator driven by `In` / optional `Out` markers without modifying Source Text styling.
-- **Manage animations:** Selection-aware editor for **Text Move**, **Auto Fader**, and **Character Reveal** with per-phase repair and cleanup (`Remove animations` eraser).
+- **Manage animations:** Selection-aware editor for **Text Move**, **Layer Motion** (including legacy `Auto Fader` 1.5/1.4 compatibility), and **Character Reveal** with independent `In`/`Out` sides & travel, per-phase repair, and cleanup (`Remove animations` eraser).
 - **Transition Shifter:** Frame-accurate **Shift**, **Stagger** (layers or transitions; Ascending, Descending, Random, Selection order), and playhead **Align** (`Shift+Click` for `5×` step).
 - **Save selected layers / effects:** Project-local template comps in `07 BIN → AE Tools Buttons` with automatic 2D adaptation (`Adapt to composition` / `Keep original size`).
 
@@ -102,23 +101,23 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 
 ### End-User Install (Windows)
 - **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published pre-release: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Portable CEP ZIP (`2.9.5`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
+- **Portable CEP ZIP (`2.9.6`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
 
 ### Local Build & Verification
 Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH` optional).
 
 ```bash
 npm ci
-npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 104 host/state/pack/window tests
+npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 108 host/state/pack/window tests
 npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px), enforces 0 console/page errors & updates build/*.png
-npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.5-CEP.zip (+ .sha256)
+npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.6-CEP.zip (+ .sha256)
 ```
 
 Open `build/panel/index.html` in Chromium for offline UI inspection. Signed Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
 
-### Verified Checks (2.9.5)
+### Verified Checks (2.9.6)
 - **Strict ES3 Host Gate:** `tools/build.js` validates `host.jsx` and all expression drivers with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method/static-call AST checks).
-- **Automated Tests:** 104 unit/contract/host/state/pack/window tests (`npm test`) covering `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks (`tests/pack.test.js`), `Merge into current` vs `Replace all` snapshot diff & promotion (`tests/state.test.js`), Wave 4 AE host safety & Bezier invariants (`tests/host.test.js`), `saved-buttons`, `text-move`, `auto-fader`, `transition-shifter`, and multi-window `SettingsWindow` sync.
+- **Automated Tests:** 108 unit/contract/host/state/pack/window tests (`npm test`) covering smart unified **Move in / out / in + out** on text, non-text, and mixed selections (`Pseudo/NasaatAF-1600` + `Pseudo/NasaatTM-1600`), inverted pass-through `Out` defaults, incremental `In` → `Out` builds, opacity-only mode, marker retiming, `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks (`tests/pack.test.js`), `Merge into current` vs `Replace all` snapshot diff & promotion (`tests/state.test.js`), Wave 4 AE host safety & Bezier invariants (`tests/host.test.js`), `saved-buttons`, `transition-shifter`, and multi-window `SettingsWindow` sync.
 - **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` with zero console/page/request errors, covering `Ctrl+K` Command Mode (`Repeat · Last`, recent ranking, `210 px` reflow), `Alt+Shift+R`, `Alt+Enter` Quick Options in Command Mode, `?` Shortcuts Guide under Cyrillic layout, enriched Diagnostic report (`Comp`, `State`, `Last command`), `Merge` vs `Replace` Import diff UI, plus Light-mode contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, multi-format `HEX`/`RGB`/`HSL` color pickers, LIFO `Escape`, `badInput` recovery, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer`.
 - **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, signed ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
 

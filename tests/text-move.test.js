@@ -44,6 +44,7 @@ function layer(fd, start = 0) {
   const effects = group({
     "Pseudo/NasaatTM-1600":()=>group({},Object.fromEntries(["In travel (px)","In side","Out travel (px)","Out side","In stagger (%)","Out stagger (%)"].map(n=>[n,Object.assign(prop(),{value:n.endsWith("side")?1:n.includes("stagger")?10:24})]))),
     "Pseudo/NasaatAF-1500":()=>group({},Object.fromEntries(["Enable In","Enable Out","In seconds","Out seconds","Ease (%)","Motion","Side","Travel (px)"].map(n=>[n,prop()]))),
+    "Pseudo/NasaatAF-1600":()=>group({},Object.fromEntries(["Enable In","Enable Out","In seconds","Out seconds","Ease (%)","Motion","In side","Out side","In travel (px)","Out travel (px)"].map(n=>[n,prop()]))),
     "ADBE Slider Control": () => group({}, { 1: prop() }),
     "ADBE Dropdown Control": () => group({}, {1: Object.assign(prop(),{setPropertyParameters(labels){this.labels=labels;}})}),
     "ADBE Checkbox Control": () => group({}, {1: prop()}),
@@ -280,7 +281,7 @@ test("no partial batch for marker collision, overlapping phases, duplicate rig o
   assert.equal(b.marks.numKeys, 1);
 });
 
-test("two-second paired motion at 24, 25 and 50 fps; four reversed travel directions", () => {
+test("two-second paired motion at 24, 25 and 50 fps; four pass-through travel directions (inverted Out side)", () => {
   for (const fps of [24,25,50,30000/1001]) for (const direction of [0,1,2,3]) {
     const fd = 1/fps, l = layer(fd,1), s = session(fd,[l]);
     l.outPoint = 8;
@@ -291,7 +292,8 @@ test("two-second paired motion at 24, 25 and 50 fps; four reversed travel direct
     for (const phase of ["IN","OUT"]) {
       const state = rig(l,phase);
       const offset = Array.from(vm.runInNewContext(state.position,{value:[0,0],thisLayer:{effect:name=>Object.assign(field=>l.effects.property(name).property(field).value,{active:true})}}));
-      assert.deepEqual(offset,[[0,36],[0,-36],[-36,0],[36,0]][direction]);
+      const expectedDir = phase === "OUT" ? (direction ^ 1) : direction;
+      assert.deepEqual(offset,[[0,36],[0,-36],[-36,0],[36,0]][expectedDir]);
       const begin = phase === "IN" ? l.inPoint : l.marks.key("Out").time;
       const end = phase === "IN" ? l.marks.key("In").time : l.outPoint-fd;
       assert.equal(weight(state,l,fd,begin), phase === "IN" ? 100 : 0);
@@ -305,7 +307,7 @@ test("inspect, replace, remove per phase and re-add; foreign cues and another ph
   const scope = () => s.run("inspectMotion","").at(-1);
   l.marks.setValueAtTime(1.5,{comment:"Editorial"});
   assert.equal(s.run("textMoveBoth","0,2,24,0,10")[0],"ok");
-  assert.deepEqual(s.run("inspectMotion","").slice(1,6),["1","1","1","0,2,24,0,10","0,2,24,0,10"]);
+  assert.deepEqual(s.run("inspectMotion","").slice(1,6),["1","1","1","0,2,24,0,10","0,3,24,0,10"]);
   assert.equal(s.run("textMotion","0,0,1,3,80,36,20","70:999")[0],"error");
   assert.equal(s.run("textMotion","0,0,1,3,80,36,20",scope())[0],"ok");
   assert.equal(s.run("inspectMotion","")[4],"1,3,80,36,20");
@@ -513,8 +515,8 @@ test("all-animation manager handles mixed layers, phase cleanup, re-enable and f
   assert.equal(text.anims.numProperties,1);assert.equal(text.effects.numProperties,2);
   const oldScope=snap().at(-1);
   video.effects.property(1).property("Ease (%)").setValue(35);
-  assert.equal(s.run("editFader","1,0,20,20,100,0,0,24",oldScope)[0],"error");
-  assert.equal(s.run("editFader","1,0,20,20,100,0,0,24",snap().at(-1))[0],"ok");
+  assert.equal(s.run("editFader","1,0,20,20,100,0,0,0,24,24",oldScope)[0],"error");
+  assert.equal(s.run("editFader","1,0,20,20,100,0,0,0,24,24",snap().at(-1))[0],"ok");
   for(const l of [text,video])assert.deepEqual(l.marks.keys.map(k=>k.comment),["In","Out"]);
   const editorial=video.effects.addProperty("ADBE Slider Control");editorial.name="Exposure";
   const artist=video.transform.property("ADBE Position");artist.expression="value + [2,3]";
@@ -624,7 +626,7 @@ test("manager opens on absent and unreadable grouped controls and still clears t
   const report=s.run("inspectAnimations","");
   assert.equal(report[0],"ok",report[1]);
   assert.equal(report[5],"edited");assert.equal(report[8],"edited");
-  assert.equal(report[9],"0,0,24,30,10");
+  assert.equal(report[9],"0,1,24,30,10");
   assert.equal(s.run("removeMotion","0,2",report.at(-1))[0],"ok");
   assert.equal(l.effects.numProperties,0);assert.equal(l.anims.numProperties,0);
 });
@@ -792,7 +794,7 @@ test("editFader rejects colliding restored In and Out markers before mutating co
   l.marks.keys.length=0;
   l.transform.property("ADBE Opacity").expression="// AE Tools Auto Fader 1.5\nvar baseIn=2, baseOut=2, axis=-2;\n";
   const scope=s.run("inspectAnimations","").at(-1);
-  const res=s.run("editFader","1,0,20,20,100,0,0,24",scope);
+  const res=s.run("editFader","1,0,20,20,100,0,0,0,24,24",scope);
   assert.equal(res[0],"error");assert.match(res[1],/overlap/);
   assert.equal(fx.property("Enable In").value,0);assert.equal(l.marks.numKeys,0);
 });
@@ -814,4 +816,132 @@ test("editReveal allows full-layer single phase, clamps out-of-range markers and
   const scope2=s.run("inspectAnimations","").at(-1);
   assert.equal(s.run("editReveal","2,34,10",scope2)[0],"ok"); // In moves to 34*fd (old Out!), Out moves to 39*fd
   near(l.marks.key("In").time,34*fd);near(l.marks.key("Out").time,39*fd);
+});
+
+test("smart Move in + out animates mixed text and non-text layers together with inverted Out and live markers",()=>{
+  const fd=1/25, text=layer(fd,1), shape=footage(layer(fd,1)), s=session(fd,[text,shape]);
+  Object.assign(s.comp,{width:1920,height:1080});
+  text.outPoint=8; shape.outPoint=8;
+  // Direction 2 = Left -> Right, 5% of comp width = 96 px, auto 2s duration
+  assert.equal(s.run("textMoveBoth","0,2,5,0,10,1")[0],"ok");
+  assert.deepEqual(s.counts(),[1,1]);
+  // Text layer got Text Motion with In=Left(3), Out=Right(4)
+  const tm=text.effects.property("AE Tools · Text Motion");
+  assert.equal(tm.property("In side").value,3);
+  assert.equal(tm.property("Out side").value,4);
+  assert.equal(tm.property("In travel (px)").value,96);
+  assert.equal(tm.property("Out travel (px)").value,96);
+  // Shape layer got Layer Motion (Pseudo/NasaatAF-1600) with matching markers & inverted Out side
+  const lm=shape.effects.property("AE Tools · Layer Motion");
+  assert.equal(lm.matchName,"Pseudo/NasaatAF-1600");
+  assert.equal(lm.property("Enable In").value,1);
+  assert.equal(lm.property("Enable Out").value,1);
+  assert.equal(lm.property("Motion").value,1);
+  assert.equal(lm.property("In side").value,3);
+  assert.equal(lm.property("Out side").value,4);
+  assert.equal(lm.property("In travel (px)").value,96);
+  assert.equal(lm.property("Out travel (px)").value,96);
+  near(shape.marks.key("In").time,text.marks.key("In").time);
+  near(shape.marks.key("Out").time,text.marks.key("Out").time);
+  // Evaluate live Layer Motion expressions: enters from Left (-96), rests at [100,200], exits to Right (+96)
+  const evalLayer=(propName,t,val)=>vm.runInNewContext(shape.transform.property(propName).expression,{
+    time:t,value:val,thisComp:{frameDuration:fd},inPoint:shape.inPoint,outPoint:shape.outPoint,
+    thisLayer:{marker:shape.marks,effect:name=>Object.assign(field=>shape.effects.property(name).property(field),{active:true})},
+  });
+  checkES3(shape.transform.property("ADBE Opacity").expression,"layer motion opacity");
+  checkES3(shape.transform.property("ADBE Position").expression,"layer motion position");
+  const tIn=shape.marks.key("In").time, tOut=shape.marks.key("Out").time, tEnd=shape.outPoint-fd;
+  assert.equal(evalLayer("ADBE Opacity",1,100),0);
+  assert.deepEqual(Array.from(evalLayer("ADBE Position",1,[100,200])),[4,200]);
+  assert.equal(evalLayer("ADBE Opacity",tIn,100),100);
+  assert.deepEqual(Array.from(evalLayer("ADBE Position",tIn,[100,200])),[100,200]);
+  assert.equal(evalLayer("ADBE Opacity",tOut,100),100);
+  assert.deepEqual(Array.from(evalLayer("ADBE Position",tOut,[100,200])),[100,200]);
+  assert.equal(evalLayer("ADBE Opacity",tEnd,100),0);
+  assert.deepEqual(Array.from(evalLayer("ADBE Position",tEnd,[100,200])),[196,200]);
+  // Dragging Out marker retimes non-text layer live
+  shape.marks.key("Out").time=5;
+  assert.ok(evalLayer("ADBE Opacity",5.5,100) < 100);
+  assert.ok(Array.from(evalLayer("ADBE Position",5.5,[100,200]))[0] > 100);
+  // Inspect & edit independent Out side and Out travel via Manage animations
+  const snap=s.run("inspectAnimations","");
+  assert.equal(snap[0],"ok");
+  assert.equal(snap[1],"2");assert.equal(snap[2],"1");assert.equal(snap[3],"1");
+  assert.equal(snap[5],"0,20,20,100,1,2,3,96,96");
+  // Update Out side -> Top(1) and Out travel -> 120 via editFader (bits 6 and 8 => 64 + 256 = 320)
+  assert.equal(s.run("editFader","320,0,20,20,100,1,2,1,96,120",snap.at(-1))[0],"ok");
+  assert.equal(lm.property("In side").value,3);
+  assert.equal(lm.property("Out side").value,2);
+  assert.equal(lm.property("In travel (px)").value,96);
+  assert.equal(lm.property("Out travel (px)").value,120);
+  assert.deepEqual(Array.from(evalLayer("ADBE Position",tEnd,[100,200])),[100,80]);
+  // Remove In only across both layers preserves Out on both
+  assert.equal(s.run("removeMotion","0,0")[0],"ok");
+  assert.deepEqual(text.marks.keys.map(k=>k.comment),["Out"]);
+  assert.deepEqual(shape.marks.keys.map(k=>k.comment),["Out"]);
+  assert.equal(lm.property("Enable In").value,0);
+  assert.equal(lm.property("Enable Out").value,1);
+  // Remove all clears both layers cleanly
+  assert.equal(s.run("removeMotion","0,2")[0],"ok");
+  assert.equal(text.anims.numProperties+text.effects.numProperties+text.marks.numKeys,0);
+  assert.equal(shape.effects.numProperties+shape.marks.numKeys,0);
+  assert.equal(shape.transform.property("ADBE Opacity").expression,"");
+  assert.equal(shape.transform.property("ADBE Position").expression,"");
+});
+
+test("smart Move in then Move out builds incrementally on non-text layers and supports opacity-only mode",()=>{
+  const fd=1/25, shape=footage(layer(fd,0)), s=session(fd,[shape]);
+  shape.outPoint=6;
+  // Move In with Opacity only (travel=0), direction=0 (From below -> Out defaults ready to Top)
+  assert.equal(s.run("textMoveIn","0,0,0,25,10")[0],"ok");
+  const lm=shape.effects.property("AE Tools · Layer Motion");
+  assert.equal(lm.property("Enable In").value,1);
+  assert.equal(lm.property("Enable Out").value,0);
+  assert.equal(lm.property("Motion").value,0);
+  assert.equal(lm.property("In travel (px)").value,0);
+  assert.equal(lm.property("In side").value,1);
+  assert.equal(lm.property("Out side").value,2);
+  assert.deepEqual(shape.marks.keys.map(k=>k.comment),["In"]);
+  // Duplicate Move In is rejected
+  assert.equal(s.run("textMoveIn","0,0,50,25,10")[0],"error");
+  // Move Out adds exit phase with travel=60 to Top(1) while preserving In opacity-only (In travel=0)
+  assert.equal(s.run("textMoveOut","0,1,60,30,10")[0],"ok");
+  assert.equal(shape.effects.numProperties,1);
+  assert.equal(lm.property("Enable In").value,1);
+  assert.equal(lm.property("Enable Out").value,1);
+  assert.equal(lm.property("Motion").value,1);
+  assert.equal(lm.property("In travel (px)").value,0);
+  assert.equal(lm.property("Out travel (px)").value,60);
+  assert.equal(lm.property("Out side").value,2);
+  assert.deepEqual(shape.marks.keys.map(k=>k.comment),["In","Out"]);
+  const evalPos=t=>Array.from(vm.runInNewContext(shape.transform.property("ADBE Position").expression,{
+    time:t,value:[50,50],thisComp:{frameDuration:fd},inPoint:0,outPoint:6,
+    thisLayer:{marker:shape.marks,effect:name=>Object.assign(field=>shape.effects.property(name).property(field),{active:true})},
+  }));
+  // Entry stays at [50,50] (In travel=0), exit moves to [50,-10] (Top, 60px)
+  assert.deepEqual(evalPos(0),[50,50]);
+  assert.deepEqual(evalPos(6-fd),[50,-10]);
+  // Transition Shifter works on Layer Motion markers
+  shape.index=1;
+  shift(s,[0,1,0,0,0,5,1]);
+  near(shape.outPoint,6+5*fd);
+});
+
+test("mixed selection preflights non-text errors atomically before modifying text layers",()=>{
+  const fd=1/25, text=layer(fd,0), bad=footage(layer(fd,0));
+  bad.transform.property("ADBE Position").expression="wiggle(2,10)";
+  const s=session(fd,[text,bad]);
+  const res=s.run("textMoveBoth","0,2,40,30,10");
+  assert.equal(res[0],"error");
+  assert.match(res[1],/custom transform expression/);
+  assert.deepEqual(s.counts(),[0,0]);
+  assert.equal(text.anims.numProperties,0);
+  assert.equal(text.effects.numProperties,0);
+  assert.equal(text.marks.numKeys,0);
+  // Null layer in mixed selection is also rejected cleanly before Undo opens
+  const nullL=Object.assign(footage(layer(fd,0)),{nullLayer:true,hasVideo:false});
+  const s2=session(fd,[text,nullL]);
+  assert.equal(s2.run("textMoveIn","0,2,40,30,10")[0],"error");
+  assert.deepEqual(s2.counts(),[0,0]);
+  assert.equal(text.anims.numProperties,0);
 });

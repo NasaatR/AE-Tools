@@ -1,7 +1,7 @@
 # AE Tools
 
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.5-191919)
+![Version](https://img.shields.io/badge/version-2.9.6-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -14,7 +14,7 @@
 ## Превью
 
 - **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит 9 живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
-- **Наборы иконок:** Доступны **Line** (Lucide по умолчанию) и опциональные **Frosted** для 47 настраиваемых слотов (24 инструмента, 9 якорных точек, 6 действий Align, 4 стрелки направления, 4 кнопки панели).
+- **Наборы иконок:** Доступны **Line** (Lucide по умолчанию) и опциональные **Frosted** для 46 настраиваемых слотов (23 инструмента, 9 якорных точек, 6 действий Align, 4 стрелки направления, 4 кнопки панели).
 
 <details>
 <summary>Мастер-лист 20 иконок Frosted (<code>artwork/AE-Tools-Glass.png</code>)</summary>
@@ -49,10 +49,9 @@
 | **Sort project root** | Раскладывает композиции по глубине зависимостей, переносит корневые папки в `07 BIN` и сортирует видео, аудио и картинки. | — |
 
 ### Анимация, текст и сохранённые кнопки
-- **Text move in / out / in + out:** Анимация по строкам или словам в 4 направлениях с общим контроллером `AE Tools · Text Motion`, шагом в `%` композиции (`5%` по умолчанию) или `px` и редактируемыми маркерами `In`/`Out`.
-- **Auto Fader:** Процедурный фейд прозрачности и опционального сдвига (`AE Tools · Auto Fader` FFX) с сохранением исходных ключей, оси Z и сторонних выражений; мигрирует совместимые риги v1.4.
+- **Умные Move in / out / in + out (единые для текста и обычных слоёв):** Объединённый набор кнопок со стрелками направления, который анимирует текстовые слои (`AE Tools · Text Motion`, по строкам или словам) и любые визуальные слои — шейпы, футажи, солиды, прекомпы (`AE Tools · Layer Motion`, `Pseudo/NasaatAF-1600`), включая смешанное выделение за один шаг Undo. **Out по умолчанию инвертирован по стороне (сквозной пролёт):** вход слева направо (`→`) → выход дальше направо (`→`), вход снизу вверх (`↑`) → выход вверх (`↑`), с единой кривой изинга, шагом в `%` композиции (`5%` по умолчанию) или `px`, режимом только прозрачности и управлением маркерами `In`/`Out` на всех слоях.
 - **Reveal text by character:** Нативный текстовый аниматор прозрачности по маркерам `In` и опциональному `Out` без изменения Source Text.
-- **Manage animations:** Редактор выбранных слоёв для **Text Move**, **Auto Fader** и **Character Reveal** с пофазной правкой и очисткой (`Remove animations`).
+- **Manage animations:** Редактор выбранных слоёв для **Text Move**, **Layer Motion** (с полной совместимостью со старым `Auto Fader` 1.5/1.4) и **Character Reveal** с независимыми сторонами и ходом `In`/`Out`, пофазной правкой и очисткой (`Remove animations`).
 - **Transition Shifter:** Покадровый **Shift**, **Stagger** (слои или переходы; по возрастанию, убыванию, случайно, в порядке выделения) и **Align** к курсору (`Shift+клик` даёт шаг `5×`).
 - **Save selected layers / effects:** Проектные шаблоны в `07 BIN → AE Tools Buttons` с автоматической 2D-адаптацией под размер новой композиции (`Adapt to composition` / `Keep original size`).
 
@@ -96,15 +95,15 @@
 
 ### Установка в Windows
 - **Подписанный установщик:** Скачай `AE-Tools-<версия>-Setup.exe` со страницы [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (актуальный опубликованный пререлиз: `v2.8`), закрой After Effects и запусти установку в `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Портативный CEP ZIP (`2.9.5`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
+- **Портативный CEP ZIP (`2.9.6`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
 
 ### Локальная разработка и проверки (Node 22+, Chrome/Chromium)
 ```bash
 npm ci
-npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 104 автотеста (включая ZIP)
+npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 108 автотестов (включая ZIP)
 npm run test:ui  # Playwright Chromium UI-набор (210–925 px), проверка 0 ошибок консоли и скриншоты build/*.png
-npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.5-CEP.zip (+ .sha256)
+npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.6-CEP.zip (+ .sha256)
 ```
 
-- **Проверено локально (`2.9.5`):** Acorn ES3 AST-проверка `host.jsx` и выражений, `104` модульных/контрактных/host/ZIP тестов (`npm test`), а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) для `Ctrl+K`, `Alt+Shift+R`, `Alt+Enter` в Command Mode, `?` под кириллицей, обогащённой диагностики, `Merge` vs `Replace` импорта, контраста `>= 4.5:1`, цветов HEX/RGB/HSL и перекомпоновки `210–925 px`.
+- **Проверено локально (`2.9.6`):** Acorn ES3 AST-проверка `host.jsx` и выражений, `108` модульных/контрактных/host/ZIP тестов (`npm test`) — включая умный `Move in / out / in + out` для текстовых, нетекстовых и смешанных выделений с инверсией `Out` по умолчанию и маркерным управлением, а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) на `210–925 px`.
 - **Открытый этап на живом AE:** Установка на реальной машине с Windows 11 / AE 25–27, подписанный пакет `.zxp` / `.exe` (`ZXPSignCmd` + NSIS 3 + сертификат владельца) и визуальная сверка 4 эталонных FFX остаются открытыми в [PROJECT_STATE.md](PROJECT_STATE.md).
