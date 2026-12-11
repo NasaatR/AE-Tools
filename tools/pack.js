@@ -195,7 +195,7 @@ if (require.main === module) {
   if (mirrorIdx >= 0) {
     mirrorDir = process.argv[mirrorIdx + 1] && !process.argv[mirrorIdx + 1].startsWith("-")
       ? process.argv[mirrorIdx + 1]
-      : "D:\\YandexDisk\\GitHub\\AE-Tools";
+      : (process.env.AE_TOOLS_MIRROR_DIR || "D:\\YandexDisk\\GitHub\\AE-Tools");
   }
   pack({ mirrorDir });
 }

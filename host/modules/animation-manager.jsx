@@ -212,7 +212,7 @@ function inspectAnimations() {
 }
 catalog.editFader={title:"Edit Layer Motion",params:[[0,511],[0,2],[1,600],[1,600],[0,100],[0,1],[0,3],[0,3],[0,32000],[0,32000]]};
 register("editFader",function(args){
-    var ls=managedLayers(),steps=[], mask=args[0];
+    var fd=activeComp().frameDuration, ls=managedLayers(), steps=[], mask=args[0];
     var valsV2=[args[1]!==2?1:0,args[1]!==1?1:0,args[2]/10,args[3]/10,args[4],args[5],args[6]+1,args[7]+1,args[8],args[9]];
     function plan(l){
         var ctx=animationContext(l),r=animationInventory(ctx),i,j;
@@ -222,6 +222,13 @@ register("editFader",function(args){
             var schema=isV2?faderFieldsV2:faderFields;
             var vals=isV2?valsV2:[valsV2[0],valsV2[1],valsV2[2],valsV2[3],valsV2[4],valsV2[5],(mask&(1<<5))?valsV2[6]:valsV2[7],(mask&(1<<7))?valsV2[8]:valsV2[9]];
             var bits=isV2?[0,0,1,2,3,4,5,6,7,8]:[0,0,1,2,3,4,-1,-2];
+            var existingCue=[null,null], finalCue=[null,null], mIdx;
+            for(mIdx=1;ctx.marks && mIdx<=ctx.marks.numKeys;mIdx++){
+                var mc=ctx.marks.keyValue(mIdx).comment;
+                if(mc==="In" && existingCue[0]===null){existingCue[0]=ctx.marks.keyTime(mIdx);}
+                if(mc==="Out" && existingCue[1]===null){existingCue[1]=ctx.marks.keyTime(mIdx);}
+            }
+            finalCue[0]=existingCue[0]; finalCue[1]=existingCue[1];
             for(j=0;j<schema.length;j++){
                 var bit=bits[j];
                 var active=bit===-1?!!(mask&((1<<5)|(1<<6))):bit===-2?!!(mask&((1<<7)|(1<<8))):!!(mask&(1<<bit));
@@ -231,21 +238,23 @@ register("editFader",function(args){
                 if(p.value===vals[j]){continue;}
                 if(l.locked || p.numKeys || p.expression){fail("This control is locked or animated. Edit it in Effect Controls.");}
                 if (j<2 && vals[j] && ctx.marks) {
-                    var label=j?"Out":"In", exists=false;
-                    for(var k=1;k<=ctx.marks.numKeys;k++){if(ctx.marks.keyValue(k).comment===label){exists=true;break;}}
-                    if(!exists){
+                    var label=j?"Out":"In";
+                    if(existingCue[j]===null){
                         var driver=r.drivers.length?r.drivers[0].expression:"";
                         var base=/var baseIn=([0-9.eE+-]+), baseOut=([0-9.eE+-]+)/.exec(driver);
                         var fallback=readAnimationControl(fx.property(schema[2+j]));
                         var duration=base?Number(base[j+1]):(fallback?fallback.value:vals[2+j]);
-                        var boundary=j?l.outPoint-duration:l.inPoint+duration;
-                        cueNames.push(label); cueTimes.push(boundary);
+                        var minT=Math.min(l.inPoint,l.outPoint), maxT=Math.max(l.inPoint,l.outPoint);
+                        var low=minT+fd, high=maxT-fd;
+                        if (high<low-0.00001) { fail("This layer is too short to restore its "+label+" marker."); }
+                        var boundary=Math.max(low,Math.min(high,j?maxT-duration:minT+duration));
+                        cueNames.push(label); cueTimes.push(boundary); finalCue[j]=boundary;
                     }
                 }
                 (function(p,v){steps.push(function(){p.setValue(v);});}(p,vals[j]));
             }
             if (cueNames.length) {
-                if (cueTimes.length===2 && Math.abs(cueTimes[0]-cueTimes[1])<0.00001) {
+                if (vals[0] && vals[1] && finalCue[0]!==null && finalCue[1]!==null && finalCue[0]>=finalCue[1]-0.00001) {
                     fail("The restored In and Out markers would overlap on this layer.");
                 }
                 var added=pendingCues(ctx.marks,cueNames,cueTimes);

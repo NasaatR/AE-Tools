@@ -945,3 +945,67 @@ test("mixed selection preflights non-text errors atomically before modifying tex
   assert.deepEqual(s2.counts(),[0,0]);
   assert.equal(text.anims.numProperties,0);
 });
+
+test("faderPresetFile uses URI-encoded fullName/File.encode for Cyrillic and special-char paths",()=>{
+  const seen=[];
+  const FileCtor=Object.assign(function(p){
+    seen.push(p);
+    if(p==="host.jsx") return {parent:{fullName:"/c/Users/%D0%98%D0%B2%D0%B0%D0%BD%20%231%25/panel",fsName:"C:\\Users\\Иван #1%\\panel"}};
+    return {path:p,exists:p.includes("/Adobe/CEP/extensions/")};
+  },{encode:s=>encodeURIComponent(s)});
+  const FolderObj={userData:{fsName:"C:\\Users\\Иван #1%\\AppData\\Roaming"}};
+  const fd=1/25, l=layer(fd,0), s=session(fd,[l],{File:FileCtor,Folder:FolderObj,$:{fileName:"host.jsx"}});
+  let registered=false, loadedPreset=null;
+  const origCanAdd=l.effects.canAddProperty;
+  l.effects.canAddProperty=k=>k==="Pseudo/NasaatTM-1600"?registered:origCanAdd(k);
+  l.applyPreset=preset=>{loadedPreset=preset;registered=true;l.effects.addProperty("Pseudo/NasaatTM-1600");};
+  assert.equal(s.run("textMoveIn","0,0,24,0,10")[0],"ok");
+  assert.equal(seen[1],"/c/Users/%D0%98%D0%B2%D0%B0%D0%BD%20%231%25/panel/presets/Text-Motion.ffx");
+  assert.equal(loadedPreset.path,"C:/Users/%D0%98%D0%B2%D0%B0%D0%BD%20%231%25/AppData/Roaming/Adobe/CEP/extensions/com.nasaat.aetools.panel/presets/Text-Motion.ffx");
+});
+
+test("auto-fader expression survives missing primary and fallback controls without throwing",()=>{
+  const curve=fs.readFileSync("host/expressions/movement-curve.js","utf8");
+  const fade=fs.readFileSync("host/expressions/auto-fader.js","utf8");
+  const code="var baseIn=0.8, baseOut=0.8, axis=-1, effectName='AE Tools · Layer Motion';\n"+curve+fade;
+  const partialEffect=Object.assign(name=>{
+    if(name==="Enable In"||name==="Enable Out"||name==="Motion") return {value:1};
+    if(name==="In seconds"||name==="Out seconds") return {value:0.8};
+    if(name==="Ease (%)") return {value:100};
+    throw new Error("Missing property: "+name);
+  },{active:true});
+  const out=Array.from(vm.runInNewContext(code,{
+    time:0.2,value:[100,200],inPoint:0,outPoint:4,
+    thisComp:{frameDuration:1/25},
+    thisLayer:{marker:{key(){throw new Error("missing");}},effect:()=>partialEffect},
+  }));
+  assert.deepEqual(out,[100,200]);
+});
+
+test("editFader clamps restored markers to shortened layer bounds and refuses inverted overlap",()=>{
+  const fd=1/25, l=footage(layer(fd,0)), s=session(fd,[l]);
+  assert.equal(s.run("autoFader","0,20,20,100,0,0,24")[0],"ok");
+  // Remove In marker and shorten layer below original 2.0s baseIn, with Out disabled
+  const scope=()=>s.run("inspectAnimations","").at(-1);
+  assert.equal(s.run("removeMotion","2,2",scope())[0],"ok");
+  assert.equal(s.run("autoFader","1,20,20,100,0,0,24")[0],"ok");
+  // Disable In via editFader (switch to Out only -> removes nothing, manually remove In & Out)
+  l.effects.property(1).property("Enable In").setValue(0);
+  l.effects.property(1).property("Enable Out").setValue(0);
+  l.marks.keys.length=0;
+  // Shorten layer to 0.4s (< 2.0s baseIn), restore In only -> must clamp inside [inPoint+fd, outPoint-fd]
+  l.outPoint=10*fd;
+  assert.equal(s.run("editFader","1,1,20,20,100,0,0,0,24,24",scope())[0],"ok");
+  const restoredIn=l.marks.key("In").time;
+  assert.ok(restoredIn>=l.inPoint+fd-1e-6 && restoredIn<=l.outPoint-fd+1e-6,"restored In must stay within layer bounds");
+  // Now try restoring Out too on same 0.4s layer (In is at 9*fd, Out clamped to 1*fd -> inverted!)
+  assert.match(s.run("editFader","1,0,20,20,100,0,0,0,24,24",scope())[1],/overlap/);
+  // Reset both off, restore both on 1.0s layer with 2.0s durations -> inverted -> refused before Undo
+  l.effects.property(1).property("Enable In").setValue(0);
+  l.marks.keys.length=0;
+  l.outPoint=25*fd;
+  assert.match(s.run("editFader","1,0,20,20,100,0,0,0,24,24",scope())[1],/overlap/);
+  // 1-frame layer cannot restore marker
+  l.outPoint=fd;
+  assert.match(s.run("editFader","1,1,20,20,100,0,0,0,24,24",scope())[1],/too short/);
+});
