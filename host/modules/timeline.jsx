@@ -351,16 +351,15 @@ register("reverseKeys", function (args) {
                     entry.inTan = inT && inT.slice ? inT.slice(0) : inT;
                     entry.outTan = outT && outT.slice ? outT.slice(0) : outT;
                 }
-                if (prop.getSpatialAutoBezierAtKey) { entry.spatialAuto = prop.getSpatialAutoBezierAtKey(keyIndex); }
-                if (prop.getSpatialContinuousAtKey) { entry.spatialCont = prop.getSpatialContinuousAtKey(keyIndex); }
+                if (prop.keySpatialAutoBezier) { entry.spatialAuto = prop.keySpatialAutoBezier(keyIndex); }
+                if (prop.keySpatialContinuous) { entry.spatialCont = prop.keySpatialContinuous(keyIndex); }
             } catch (noSpatial) {}
         }
         try { if (prop.keyRoving) { entry.roving = prop.keyRoving(keyIndex); } } catch (noRove) {}
         try { if (prop.keyLabel) { entry.label = prop.keyLabel(keyIndex); } } catch (noLabel) {}
         return entry;
     }
-    function writeSnapshot(prop, targetTime, src, reversed) {
-        prop.setValueAtTime(targetTime, src.value);
+    function applySnapshotMeta(prop, targetTime, src, reversed) {
         var k = findKeyAtTime(prop, targetTime, eps);
         if (!k) { fail("Could not write reversed keyframe at " + targetTime.toFixed(4) + " s."); }
         if (src.roving === false && prop.setRovingAtKey) {
@@ -394,6 +393,12 @@ register("reverseKeys", function (args) {
             try { prop.setLabelAtKey(k, src.label); } catch (labelErr) {}
         }
     }
+    function containsTime(list, t) {
+        for (var idx = 0; idx < list.length; idx++) {
+            if (Math.abs(list[idx] - t) <= eps) { return true; }
+        }
+        return false;
+    }
     function planProp(prop, layerKey) {
         if (!prop || alreadyVisited(prop, layerKey) || !prop.canVaryOverTime || prop.numKeys < 2) { return; }
         var rawSel = selectedOnly ? (prop.selectedKeys || []) : [];
@@ -411,22 +416,66 @@ register("reverseKeys", function (args) {
             for (k = 1; k <= prop.numKeys; k++) { indices.push(k); }
         }
         if (indices.length < 2) { return; }
-        var snap = [], times = [];
+        var snap = [], times = [], mirroredTimes = [], displaced = [], displacedTimes = [];
         for (k = 0; k < indices.length; k++) {
             var entry = captureKey(prop, indices[k]);
             snap.push(entry);
             times.push(entry.time);
         }
+        var t0 = times[0], tLast = times[times.length - 1];
+        for (k = 0; k < snap.length; k++) {
+            var mt = k === 0 ? tLast : (k === snap.length - 1 ? t0 : (t0 + tLast - snap[k].time));
+            mirroredTimes.push(mt);
+            if (!containsTime(times, mt)) {
+                var existing = findKeyAtTime(prop, mt, eps);
+                if (existing && !seenIdx[existing]) {
+                    displaced.push(captureKey(prop, existing));
+                    displacedTimes.push(mt);
+                }
+            }
+        }
         propCount++;
-        // Update existing key slots in place so Time Remap never drops to 0 keys during reversal.
+        // Write mirrored slots before pruning orphaned old times so Time Remap never drops to 0 keys.
         edits.push({
             apply: function () {
-                var n;
-                for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[snap.length - 1 - n], true); }
+                var n, rmIdx;
+                for (n = snap.length - 1; n >= 0; n--) {
+                    prop.setValueAtTime(mirroredTimes[n], snap[n].value);
+                }
+                if (prop.removeKey) {
+                    for (n = times.length - 1; n >= 0; n--) {
+                        if (!containsTime(mirroredTimes, times[n])) {
+                            rmIdx = findKeyAtTime(prop, times[n], eps);
+                            if (rmIdx) { prop.removeKey(rmIdx); }
+                        }
+                    }
+                }
+                for (n = snap.length - 1; n >= 0; n--) {
+                    applySnapshotMeta(prop, mirroredTimes[n], snap[n], true);
+                }
             },
             restore: function () {
-                var n;
-                for (n = 0; n < times.length; n++) { writeSnapshot(prop, times[n], snap[n], false); }
+                var n, rmIdx;
+                for (n = 0; n < snap.length; n++) {
+                    prop.setValueAtTime(times[n], snap[n].value);
+                }
+                for (n = 0; n < displaced.length; n++) {
+                    prop.setValueAtTime(displaced[n].time, displaced[n].value);
+                }
+                if (prop.removeKey) {
+                    for (n = mirroredTimes.length - 1; n >= 0; n--) {
+                        if (!containsTime(times, mirroredTimes[n]) && !containsTime(displacedTimes, mirroredTimes[n])) {
+                            rmIdx = findKeyAtTime(prop, mirroredTimes[n], eps);
+                            if (rmIdx) { prop.removeKey(rmIdx); }
+                        }
+                    }
+                }
+                for (n = 0; n < snap.length; n++) {
+                    applySnapshotMeta(prop, times[n], snap[n], false);
+                }
+                for (n = 0; n < displaced.length; n++) {
+                    applySnapshotMeta(prop, displaced[n].time, displaced[n], false);
+                }
             }
         });
     }
