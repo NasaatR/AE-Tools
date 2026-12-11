@@ -929,7 +929,7 @@ test("reverseKeys reverses selected keys and all properties while swapping tempo
       keyInInterpolationType:k=>keys[k-1].inInterp,keyOutInterpolationType:k=>keys[k-1].outInterp,
       keyInTemporalEase:k=>keys[k-1].inEase,keyOutTemporalEase:k=>keys[k-1].outEase,
       keyInSpatialTangent:k=>keys[k-1].inTan,keyOutSpatialTangent:k=>keys[k-1].outTan,
-      getSpatialAutoBezierAtKey:k=>keys[k-1].autoBezier,getSpatialContinuousAtKey:k=>keys[k-1].cont,
+      keySpatialAutoBezier:k=>keys[k-1].autoBezier,keySpatialContinuous:k=>keys[k-1].cont,
       keyRoving:k=>keys[k-1].roving,keyLabel:k=>keys[k-1].label,
       setValueAtTime(t,v){
         const idx=keys.findIndex(x=>Math.abs(x.time-t)<1e-6);
@@ -1130,4 +1130,149 @@ test("Wave 4: empty comp, empty selection, locked layer, 1-key Anchor, overlap s
   checkES3("var introFrames = 12, withExit = 1, exitFrames = 8;\n" + expr, "generated textReveal");
   checkES3("var c = (thisComp.layer(2).toWorld([0,0,0]) + thisComp.layer(3).toWorld([10,20,30])) / 2; c = hasParent ? parent.fromWorld(c) : c; [c[0],c[1],c.length > 2 ? c[2] : 0];", "generated parent 3D");
   checkES3("AETools.run('editFader','8,0,20,20,45,0,0,24','70:100,101:899')", "generated scoped bridge payload");
+});
+
+test("reverseKeys mirrors asymmetric key timings [0, 0.2, 2.0] -> [0, 1.8, 2.0] and preserves real AE spatial flags",()=>{
+  function makeAsymProp(initial, isSpatial, selectedKeys=[]) {
+    const keys = initial.map(k => ({...k}));
+    const calls = { readAuto: 0, readCont: 0, writeAuto: [], writeCont: [] };
+    return {
+      propertyType: 1, matchName: isSpatial ? "ADBE Position" : "ADBE Opacity",
+      canVaryOverTime: true, isSpatial, selectedKeys,
+      get numKeys() { return keys.length; },
+      keyTime: k => keys[k - 1].time,
+      keyValue: k => keys[k - 1].value,
+      keyInInterpolationType: k => keys[k - 1].inInterp,
+      keyOutInterpolationType: k => keys[k - 1].outInterp,
+      keyInTemporalEase: k => keys[k - 1].inEase,
+      keyOutTemporalEase: k => keys[k - 1].outEase,
+      keyInSpatialTangent: k => keys[k - 1].inTan,
+      keyOutSpatialTangent: k => keys[k - 1].outTan,
+      keySpatialAutoBezier(k) { calls.readAuto++; return keys[k - 1].autoBezier; },
+      keySpatialContinuous(k) { calls.readCont++; return keys[k - 1].cont; },
+      keyRoving: k => keys[k - 1].roving,
+      keyLabel: k => keys[k - 1].label,
+      setValueAtTime(t, v) {
+        const idx = keys.findIndex(x => Math.abs(x.time - t) < 1e-6);
+        if (idx >= 0) { keys[idx].value = v; }
+        else { keys.push({ time: t, value: v }); keys.sort((a, b) => a.time - b.time); }
+      },
+      nearestKeyIndex: t => {
+        let best = 1, d = Infinity;
+        keys.forEach((x, i) => { if (Math.abs(x.time - t) < d) { d = Math.abs(x.time - t); best = i + 1; } });
+        return best;
+      },
+      setInterpolationTypeAtKey(k, i, o) { keys[k - 1].inInterp = i; keys[k - 1].outInterp = o; },
+      setTemporalEaseAtKey(k, i, o) { keys[k - 1].inEase = i; keys[k - 1].outEase = o; },
+      setSpatialTangentsAtKey(k, i, o) { keys[k - 1].inTan = i; keys[k - 1].outTan = o; },
+      setSpatialAutoBezierAtKey(k, v) { keys[k - 1].autoBezier = v; calls.writeAuto.push([k, v]); },
+      setSpatialContinuousAtKey(k, v) { keys[k - 1].cont = v; calls.writeCont.push([k, v]); },
+      setRovingAtKey(k, v) { keys[k - 1].roving = v; },
+      setLabelAtKey(k, v) { keys[k - 1].label = v; },
+      removeKey(k) { keys.splice(k - 1, 1); },
+      _keys: keys,
+      _calls: calls,
+    };
+  }
+  const pos = makeAsymProp([
+    { time: 0, value: [10, 0], inInterp: 6612, outInterp: 6613, inEase: [{ speed: 0, influence: 33 }], outEase: [{ speed: 20, influence: 40 }], inTan: [-5, 0], outTan: [15, 0], autoBezier: false, cont: true, roving: false, label: 1 },
+    { time: 0.2, value: [30, 50], inInterp: 6613, outInterp: 6613, inEase: [{ speed: 30, influence: 50 }], outEase: [{ speed: 40, influence: 60 }], inTan: [-8, 4], outTan: [12, -4], autoBezier: true, cont: true, roving: false, label: 2 },
+    { time: 2.0, value: [100, 0], inInterp: 6613, outInterp: 6612, inEase: [{ speed: 50, influence: 70 }], outEase: [{ speed: 0, influence: 33 }], inTan: [-20, 0], outTan: [5, 0], autoBezier: false, cont: false, roving: false, label: 3 },
+  ], true);
+  const l = layer(1, 0, 5);
+  l.numProperties = 1;
+  l.property = n => n === 1 ? { matchName: "ADBE Transform Group", numProperties: 1, property: k => k === 1 ? pos : null } : null;
+  const s = session([l]);
+
+  // First reversal: [0, 0.2, 2.0] -> [0, 1.8, 2.0]
+  assert.equal(s.run("reverseKeys", "1")[0], "ok");
+  assert.equal(pos._keys.length, 3);
+  assert.ok(Math.abs(pos._keys[0].time - 0) < 1e-6);
+  assert.ok(Math.abs(pos._keys[1].time - 1.8) < 1e-6);
+  assert.ok(Math.abs(pos._keys[2].time - 2.0) < 1e-6);
+  assert.deepEqual(pos._keys.map(k => k.value), [[100, 0], [30, 50], [10, 0]]);
+  // Swapped temporal eases paired with the mirrored keys
+  assert.equal(pos._keys[0].inEase[0].speed, 0);
+  assert.equal(pos._keys[0].outEase[0].speed, 50);
+  assert.equal(pos._keys[1].inEase[0].speed, 40);
+  assert.equal(pos._keys[1].outEase[0].speed, 30);
+  assert.equal(pos._keys[2].inEase[0].speed, 20);
+  assert.equal(pos._keys[2].outEase[0].speed, 0);
+  // Swapped spatial tangents and real AE spatial flags (keySpatialAutoBezier / keySpatialContinuous)
+  assert.equal(pos._calls.readAuto, 3);
+  assert.equal(pos._calls.readCont, 3);
+  assert.deepEqual([...pos._keys[0].inTan], [5, 0]);
+  assert.deepEqual([...pos._keys[0].outTan], [-20, 0]);
+  assert.deepEqual([...pos._keys[1].inTan], [12, -4]);
+  assert.deepEqual([...pos._keys[1].outTan], [-8, 4]);
+  assert.equal(pos._keys[0].autoBezier, false);
+  assert.equal(pos._keys[0].cont, false);
+  assert.equal(pos._keys[1].autoBezier, true);
+  assert.equal(pos._keys[1].cont, true);
+  assert.equal(pos._keys[2].autoBezier, false);
+  assert.equal(pos._keys[2].cont, true);
+
+  // Double reversal restores exact original [0, 0.2, 2.0] timing and metadata
+  assert.equal(s.run("reverseKeys", "1")[0], "ok");
+  assert.equal(pos._keys.length, 3);
+  assert.ok(Math.abs(pos._keys[0].time - 0) < 1e-6);
+  assert.ok(Math.abs(pos._keys[1].time - 0.2) < 1e-6);
+  assert.ok(Math.abs(pos._keys[2].time - 2.0) < 1e-6);
+  assert.deepEqual(pos._keys.map(k => k.value), [[10, 0], [30, 50], [100, 0]]);
+  assert.equal(pos._keys[0].cont, true);
+  assert.equal(pos._keys[1].autoBezier, true);
+  assert.equal(pos._keys[2].cont, false);
+
+  // Rollback restores asymmetric keys [0, 0.2, 2.0] cleanly if a subsequent property fails mid-batch
+  const failingProp = makeAsymProp([
+    { time: 0, value: 0, inInterp: 6612, outInterp: 6612, inEase: [{ speed: 0, influence: 33 }], outEase: [{ speed: 0, influence: 33 }] },
+    { time: 1, value: 100, inInterp: 6612, outInterp: 6612, inEase: [{ speed: 0, influence: 33 }], outEase: [{ speed: 0, influence: 33 }] },
+  ], false);
+  failingProp.setValueAtTime = () => { throw new Error("read-only property"); };
+  l.property = n => n === 1 ? { matchName: "ADBE Transform Group", numProperties: 2, property: k => k === 1 ? pos : failingProp } : null;
+  assert.equal(s.run("reverseKeys", "1")[0], "error");
+  assert.equal(pos._keys.length, 3);
+  assert.ok(Math.abs(pos._keys[0].time - 0) < 1e-6);
+  assert.ok(Math.abs(pos._keys[1].time - 0.2) < 1e-6);
+  assert.ok(Math.abs(pos._keys[2].time - 2.0) < 1e-6);
+  assert.deepEqual(pos._keys.map(k => k.value), [[10, 0], [30, 50], [100, 0]]);
+});
+
+test("AEBridge.run guards against dropped evalScript callbacks with timeout and ignores duplicate callbacks", async () => {
+  const bridgeSrc = fs.readFileSync("panel/ui/bridge.js", "utf8");
+  function loadBridge(evalScript) {
+    const win = {
+      CATALOG: catalog,
+      __adobe_cep__: { evalScript },
+    };
+    const ctx = { window: win, setTimeout, clearTimeout, Error, Number, String, Set, Promise, Math, decodeURIComponent };
+    vm.runInNewContext(bridgeSrc, ctx);
+    return win.AEBridge;
+  }
+
+  // 1. Dropped callback rejects on timeout and ignores any late callback
+  let savedCb = null;
+  const hangingBridge = loadBridge((_payload, cb) => { savedCb = cb; });
+  await assert.rejects(
+    () => hangingBridge.run("ping", [], "", { timeoutMs: 30 }),
+    /did not reply within/
+  );
+  // Firing late callback after timeout must not throw
+  assert.doesNotThrow(() => savedCb("ok|late"));
+
+  // 2. Duplicate callback settles strictly once with first result
+  const dupBridge = loadBridge((_payload, cb) => {
+    cb("ok|first");
+    cb("error|second");
+    cb("ok|third");
+  });
+  const res = await dupBridge.run("ping", [], "", { timeoutMs: 200 });
+  assert.deepEqual([...res], ["first"]);
+
+  // 3. Synchronous evalScript throw rejects cleanly without hanging
+  const throwBridge = loadBridge(() => { throw new Error("cep crashed"); });
+  await assert.rejects(
+    () => throwBridge.run("ping", [], "", { timeoutMs: 200 }),
+    /cep crashed/
+  );
 });
