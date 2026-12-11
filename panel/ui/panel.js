@@ -344,9 +344,15 @@ function card(t) {
       radio.name = "align-reference";
       radio.value = i;
       radio.checked = ToolState.param(t, target) === i;
+      label.classList.toggle("is-checked", radio.checked);
       radio.setAttribute("aria-label", title);
       radio.onchange = () => {
-        if (radio.checked) remember(t.id, target, i);
+        if (radio.checked) {
+          for (const node of refs.querySelectorAll(".align-ref")) {
+            node.classList.toggle("is-checked", node === label);
+          }
+          remember(t.id, target, i);
+        }
       };
       label.title = "Align to " + title;
       slotColors(label, "reference." + i);
@@ -370,6 +376,7 @@ function card(t) {
       t.id,
     );
     run.className = "run";
+    run.classList.toggle("has-dock-art", !!run.querySelector(".dock-art"));
     if (t.id === "textReveal") run.title = t.title + " · Characters appear one by one until the In marker. · Alt+Click for options";
     else if (t.params?.length && t.id !== "textMotion" && t.id !== "transitionShifter")
       run.title = buttonTitle(t) + " · Alt+Click for options";
@@ -753,7 +760,7 @@ function closeOverlays(restoreFocus = false) {
   activeOverlay = null;
   closeFn(restoreFocus);
 }
-function positionPopover(pop, anchor, minWidth = 0) {
+function positionPopover(pop, anchor, minWidth = 0, maxLimit = 280) {
   const rect = anchor.getBoundingClientRect();
   const margin = 8;
   const maxW = Math.max(160, window.innerWidth - margin * 2);
@@ -764,8 +771,8 @@ function positionPopover(pop, anchor, minWidth = 0) {
   const box = pop.getBoundingClientRect();
   const below = window.innerHeight - rect.bottom - margin;
   const above = rect.top - margin;
-  const openUp = below < Math.min(box.height, 190) && above > below;
-  const maxH = Math.max(110, Math.min(280, openUp ? above : below));
+  const openUp = below < Math.min(box.height, maxLimit) && above > below;
+  const maxH = Math.max(110, Math.min(maxLimit, openUp ? above : below));
   pop.style.maxHeight = maxH + "px";
   const realBox = pop.getBoundingClientRect();
   const top = openUp ? Math.max(margin, rect.top - realBox.height - 4) : Math.min(window.innerHeight - margin - realBox.height, rect.bottom + 4);
@@ -866,7 +873,7 @@ function openPresetMenu(anchor) {
     },
   };
 }
-function openSheet(title, preserveFocus = false) {
+function openSheet(title, preserveFocus = false, view = "") {
   closeOverlays(false);
   flushAppearanceSave();
   onSaveStatus = null;
@@ -875,7 +882,9 @@ function openSheet(title, preserveFocus = false) {
   pendingNavFocus = !wasHidden && !!document.activeElement?.closest("#prefNav");
   if (wasHidden) returnTo = document.activeElement;
   $("prefNav")?.remove();
+  dom.sheet.dataset.view = view || title;
   dom.sheetTitle.textContent = title;
+  dom.sheetBody.classList.remove("has-guide-search", "has-manager-actions");
   dom.sheetBody.replaceChildren();
   dom.sheet.hidden = false;
   if ((wasHidden || (!preserveFocus && !pendingNavFocus)) && document.activeElement !== dom.close) {
@@ -889,7 +898,7 @@ function openSheet(title, preserveFocus = false) {
 }
 function ensureSheetFocus(target) {
   if (pendingNavFocus) return;
-  if (target && target.isConnected && !target.disabled) target.focus({ preventScroll: true });
+  if (target && target.isConnected && !target.disabled && target.getClientRects().length > 0) target.focus({ preventScroll: true });
   else if (!dom.sheet.contains(document.activeElement)) dom.close.focus({ preventScroll: true });
 }
 function closeSheet() {
@@ -1460,7 +1469,7 @@ function colorControl(parent, opts) {
     pop.append(head, sv, hue, chips, formatInput, readout);
     document.body.append(pop);
     swatchBtn.setAttribute("aria-expanded", "true");
-    positionPopover(pop, swatchBtn, 212);
+    positionPopover(pop, swatchBtn, 212, 360);
     function paintPicker(keepInput = false) {
       const currentHex = exactHex || rgbToHex(...hsvToRgb(h, s, v));
       const rgb = hexToRgb(currentHex);
@@ -1661,6 +1670,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
   const extBadge = el("span", "extended-badge", "Extended");
   extBadge.hidden = true;
   function performReset() {
+    endDrag();
     resetGuardUntil = performance.now() + 250;
     const wasDirty = opts.isDirty?.() || false;
     opts.onCancel?.();
@@ -1673,20 +1683,30 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
   resetBtn.setAttribute("aria-label", "Reset " + label);
   resetBtn.title = "Reset to " + defaultDisplay;
   let current = value,
-    resetGuardUntil = 0;
+    resetGuardUntil = 0,
+    dragBounds = null,
+    clearDragListener = null;
+  function endDrag() {
+    dragBounds = null;
+    if (clearDragListener) {
+      clearDragListener();
+      clearDragListener = null;
+    }
+  }
   function railMetrics() {
+    if (dragBounds) return dragBounds;
     const effMin = Math.min(min, current),
       effMax = Math.max(max, current);
     const split = centered && effMin < baseline && baseline < effMax;
     const half = Math.max(baseline - effMin, effMax - baseline);
     return { effMin, effMax, split, half };
   }
-  function draw() {
+  function draw(keepInput = false) {
     const { effMin, effMax, split, half } = railMetrics();
     r.min = split ? -half : effMin;
     r.max = split ? half : effMax;
     r.step = 1;
-    n.value = current / scale;
+    if (!keepInput) n.value = current / scale;
     n.removeAttribute("aria-invalid");
     numWrap.classList.remove("is-invalid");
     r.value = split
@@ -1696,16 +1716,30 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     extBadge.hidden = current >= min && current <= max;
     resetBtn.disabled = current === baseline;
   }
-  function commit(v, immediate = true, force = false) {
+  function commit(v, immediate = true, force = false, keepInput = false) {
     if (!Number.isInteger(v) || v < hardMin || v > hardMax || (v === current && !force)) return;
     current = v;
-    draw();
+    draw(keepInput);
     if (!immediate && opts.onPreview) opts.onPreview(v);
     else {
       change(v);
       if (immediate) opts.onCommit?.(v);
     }
   }
+  r.addEventListener("pointerdown", () => {
+    endDrag();
+    dragBounds = railMetrics();
+    const finish = () => {
+      endDrag();
+      draw();
+    };
+    window.addEventListener("pointerup", finish, { once: true });
+    window.addEventListener("pointercancel", finish, { once: true });
+    clearDragListener = () => {
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+  });
   r.oninput = () => {
     if (performance.now() < resetGuardUntil) {
       draw();
@@ -1719,10 +1753,12 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     commit(next, false);
   };
   r.onchange = () => {
+    endDrag();
     if (performance.now() < resetGuardUntil) {
       draw();
       return;
     }
+    draw();
     opts.onCommit?.(current);
   };
   r.onkeydown = (e) => {
@@ -1752,7 +1788,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     if (Number.isFinite(v) && Math.abs(v - rounded) < 0.00001 && rounded >= hardMin && rounded <= hardMax) {
       n.removeAttribute("aria-invalid");
       numWrap.classList.remove("is-invalid");
-      commit(rounded, true);
+      commit(rounded, true, false, true);
     } else {
       n.setAttribute("aria-invalid", "true");
       numWrap.classList.add("is-invalid");
@@ -1781,7 +1817,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
       }
     }
   };
-  n.onblur = draw;
+  n.onblur = () => draw();
   r.title = "Double-click to restore " + defaultDisplay;
   r.ondblclick = (e) => {
     e.preventDefault();
@@ -1800,6 +1836,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
     slider: r,
     input: n,
     setValue(v) {
+      endDrag();
       current = v;
       draw();
     },
@@ -1957,6 +1994,7 @@ async function motionEditor(family = 0, phase = 2) {
       filters.querySelector('[aria-checked="true"]')?.focus();
     });
     const footer = el("div", "actions-bar manager-actions");
+    body.classList.add("has-manager-actions");
     const remove = button("Remove " + ["In", "Out", "In + Out"][phase], () => run("removeMotion", [family, phase]), "remove-action");
     function note(txt) {
       content.append(el("p", "hint", txt));
@@ -2412,13 +2450,14 @@ function copyText(container, status, text, label) {
 }
 function guide() {
   refreshPreferences = guide;
-  const body = openSheet("Tool guide");
+  const body = openSheet("Tool guide", false, "guide");
   tabs("Guide");
   const search = el("input", "guide-search");
   search.type = "search";
   search.placeholder = "Find a tool or workflow";
   search.setAttribute("aria-label", "Search guide");
   const list = el("div", "guide-list");
+  body.classList.add("has-guide-search");
   body.append(search, list);
   const guides = [
     ["Keyboard shortcuts", "Dock: / focuses Search (works on EN & RU layouts) · Ctrl+K opens Command Mode (>) · Alt+Shift+R repeats the last command · ? opens this Guide. Search: Enter runs top match · Alt+Enter opens Quick Options. Tiles: Alt+Click opens Quick Options (or Icon Editor on Anchor) · Alt+Click Star switches Workflow Presets · Right-click customizes any icon. Modals: Esc steps back LIFO without losing drafts."],
@@ -2444,6 +2483,14 @@ function guide() {
     list.replaceChildren(frag);
   }
   search.oninput = draw;
+  search.onkeydown = (e) => {
+    if (e.key === "Escape" && search.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      search.value = "";
+      draw();
+    }
+  };
   draw();
 }
 
@@ -2598,6 +2645,16 @@ function iconEditor(slot = selectedIcon) {
     if (lbl) lbl.textContent = cell.title;
     update("Button name updated.");
   };
+  nameInput.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      const savedName = S.buttonNames[selectedIcon] || "";
+      if (nameInput.value !== savedName) {
+        e.preventDefault();
+        e.stopPropagation();
+        nameInput.value = savedName;
+      }
+    }
+  };
   page.append(inspectorHead, nameRow);
   const drop = el("div", "icon-drop"),
     sample = el("div", "icon-sample"),
@@ -2621,6 +2678,14 @@ function iconEditor(slot = selectedIcon) {
   search.type = "search";
   search.placeholder = "Find a symbol or artwork";
   search.setAttribute("aria-label", "Find an icon");
+  search.onkeydown = (e) => {
+    if (e.key === "Escape" && search.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      search.value = "";
+      drawLibrary();
+    }
+  };
   const gallery = el("div", "icon-gallery");
   more.append(el("h4", "canvas-heading", "Icon library"), search, gallery);
   page.append(el("h4", "canvas-heading", "Suggested icons"), quick);
@@ -2797,13 +2862,14 @@ function iconEditor(slot = selectedIcon) {
 
 function toolSettings() {
   refreshPreferences = toolSettings;
-  const body = openSheet("Settings");
+  const body = openSheet("Settings", false, "toolSettings");
   tabs("Tool options");
   const search = el("input", "guide-search");
   search.type = "search";
   search.placeholder = "Filter tools";
   search.setAttribute("aria-label", "Filter tool options");
   const listWrap = el("div");
+  body.classList.add("has-guide-search");
   body.append(search, listWrap);
   function draw() {
     const q = search.value.trim().toLowerCase(),
@@ -2837,6 +2903,14 @@ function toolSettings() {
     listWrap.replaceChildren(frag);
   }
   search.oninput = draw;
+  search.onkeydown = (e) => {
+    if (e.key === "Escape" && search.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      search.value = "";
+      draw();
+    }
+  };
   draw();
 }
 function parameterControls(body, t, onRedraw) {
@@ -2874,10 +2948,10 @@ function parameterControls(body, t, onRedraw) {
   }
 }
 function animationDefaults(index = 0, focusSelector = "") {
-  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === "Settings";
+  const inPlace = !$("sheet").hidden && $("sheet").dataset.view === "animation";
   const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => animationDefaults(index);
-  const body = openSheet("Settings", inPlace);
+  const body = openSheet("Settings", inPlace, "animation");
   tabs("Animation");
   const ids = ["textMoveIn", "textMoveOut", "textMoveBoth"],
     safeIndex = Math.max(0, Math.min(ids.length - 1, index)),
@@ -3007,10 +3081,10 @@ function options(t, opts = {}, focusSelector = "") {
   if (inPlace) ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
 }
 function settings(statusText = "", focusSelector = "") {
-  const inPlace = !$("sheet").hidden && $("sheetTitle").textContent === "Settings";
+  const inPlace = !$("sheet").hidden && $("sheet").dataset.view === "settings";
   const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => settings();
-  const body = openSheet("Settings", inPlace);
+  const body = openSheet("Settings", inPlace, "settings");
   tabs("Appearance");
   const actions = el("div", "actions-bar copy-settings"),
     result = el("span", "sub", typeof statusText === "string" ? statusText : ""),
@@ -3112,7 +3186,7 @@ function settings(statusText = "", focusSelector = "") {
     A.accent = ToolState.defaults.accent;
     appearance();
     persist();
-    settings("", '[data-pref-action="resetPalette"]');
+    settings("", ".palette-controls summary");
   });
   resetPaletteBtn.dataset.prefAction = "resetPalette";
   palette.append(resetPaletteBtn);
@@ -3281,28 +3355,29 @@ function layout(focusId, focusAction, focusSelector = "") {
       saveInput.focus();
     }
   }
+  function cancelSavePreset() {
+    saveOpen = false;
+    saveRow.hidden = true;
+    presetMsg.textContent = "";
+    body.querySelector('[data-pref-action="savePreset"]')?.focus({ preventScroll: true });
+  }
   saveInput.onkeydown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       doSavePreset();
-    } else if (e.key === "Escape") {
+    }
+  };
+  saveRow.onkeydown = (e) => {
+    if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      saveOpen = false;
-      saveRow.hidden = true;
-      presetMsg.textContent = "";
-      body.querySelector('[data-pref-action="savePreset"]')?.focus({ preventScroll: true });
+      cancelSavePreset();
     }
   };
   saveRow.append(
     saveInput,
     button("Save", doSavePreset, "primary"),
-    button("Cancel", () => {
-      saveOpen = false;
-      saveRow.hidden = true;
-      presetMsg.textContent = "";
-      body.querySelector('[data-pref-action="savePreset"]')?.focus({ preventScroll: true });
-    }),
+    button("Cancel", cancelSavePreset),
   );
   const topBar = el("div", "actions-bar layout-bar");
   const savePresetBtn = button("Save preset…", () => {
@@ -3589,7 +3664,9 @@ dom.search.onkeydown = (e) => {
     }
     if (e.altKey) {
       const firstTile = dom.groups.querySelector(".tile[data-id]");
-      const tool = firstTile && byId.get(firstTile.dataset.id);
+      const tool =
+        firstTile &&
+        (byId.get(firstTile.dataset.id) || DockIcons.saved.find((s) => s.id === firstTile.dataset.id));
       if (tool) {
         e.preventDefault();
         openQuickTool(tool);
@@ -3728,6 +3805,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     !SettingsWindow.child &&
+    !activeOverlay &&
     dom.sheet.hidden &&
     (e.ctrlKey || e.metaKey) &&
     !e.altKey &&
@@ -3745,6 +3823,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     !SettingsWindow.child &&
+    !activeOverlay &&
     dom.sheet.hidden &&
     e.altKey &&
     e.shiftKey &&
@@ -3758,6 +3837,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     !SettingsWindow.child &&
+    !activeOverlay &&
     dom.sheet.hidden &&
     ((e.code === "Slash" && e.shiftKey) || e.key === "?") &&
     !e.ctrlKey &&
@@ -3771,6 +3851,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (
+    !SettingsWindow.child &&
+    !activeOverlay &&
     (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) &&
     dom.sheet.hidden &&
     !e.ctrlKey &&

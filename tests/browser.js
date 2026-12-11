@@ -1183,6 +1183,113 @@ const path = require("node:path");
     });
     await mergeDone;
 
+    // Nightly regression pack (AE-1, AE-3, AE-4, AE-5, AE-6, AE-7, AE-8, AE-9)
+    // AE-1: .align-ref.is-checked toggles cleanly without CSS :has()
+    await p.locator(".align-ref input").nth(1).click();
+    assert.equal(await p.locator(".align-ref.is-checked").count(), 1);
+    assert.equal(await p.locator(".align-ref").nth(1).evaluate((n) => n.classList.contains("is-checked")), true);
+    await p.locator(".align-ref input").nth(0).click();
+
+    // AE-8: Global dock shortcuts ignore keys while activeOverlay (preset menu) is open
+    await p.locator("#favorites").click({ modifiers: ["Alt"] });
+    await p.locator(".select-popover").waitFor();
+    await p.evaluate(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, bubbles: true, cancelable: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", code: "Slash", bubbles: true, cancelable: true }));
+    });
+    assert.equal(await p.locator(".select-popover").isVisible(), true);
+    assert.equal(await p.evaluate(() => document.activeElement === document.getElementById("search")), false);
+    await p.keyboard.press("Escape");
+    assert.equal(await p.locator(".select-popover").count(), 0);
+
+    // AE-3, AE-4, AE-5, AE-6, AE-7, AE-9 inside detached Settings popup
+    const regPopPromise = p.waitForEvent("popup");
+    await btn(p, "Settings").click();
+    const rWin = await regPopPromise;
+    trackPage(rWin);
+    await rWin.setViewportSize({ width: 780, height: 650 });
+    await rWin.getByRole("heading", { name: "Settings" }).waitFor();
+
+    // AE-3: Extended slider freezes drag bounds during pointer drag (no exponential collapse) + numeric mid-typing keeps input intact
+    const rTileSpin = rWin.getByRole("spinbutton", { name: "Button size (px) exact value" });
+    const rTileRange = rWin.getByRole("slider", { name: "Button size (px)" });
+    await rTileSpin.fill("300");
+    const maxBeforeDrag = await rTileRange.evaluate((r) => Number(r.max));
+    assert.ok(maxBeforeDrag > 100, "extended slider rail max should expand for 300px");
+    const dragCheck = await rTileRange.evaluate((r) => {
+      const startMax = Number(r.max);
+      r.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      r.value = String(startMax - 80);
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      const maxDuringDrag = Number(r.max);
+      const valDuringDrag = Number(r.value);
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      const maxAfterDrag = Number(r.max);
+      return { startMax, maxDuringDrag, valDuringDrag, maxAfterDrag };
+    });
+    assert.equal(dragCheck.maxDuringDrag, dragCheck.startMax);
+    assert.equal(dragCheck.valDuringDrag, dragCheck.startMax - 80);
+    assert.ok(dragCheck.maxAfterDrag < dragCheck.startMax);
+    await btn(rWin, "Reset Button size (px)").click();
+
+    // AE-4 & AE-6 & AE-9: Color popover fits without clipping Done, invalid .hex gets danger styling, Reset palette focuses visible summary
+    await rWin.locator("summary").filter({ hasText: "Colors" }).click();
+    const bgHex = rWin.getByRole("textbox", { name: "Background hex" });
+    await bgHex.fill("bad-hex");
+    await bgHex.press("Enter");
+    assert.equal(await bgHex.getAttribute("aria-invalid"), "true");
+    assert.notEqual(await bgHex.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
+    const rBgSwatch = rWin.getByRole("button", { name: "Background color" });
+    await rBgSwatch.click();
+    const rPicker = rWin.getByRole("dialog", { name: "Background color picker" });
+    await rPicker.waitFor();
+    const pickerFits = await rPicker.evaluate((el) => el.scrollHeight <= el.clientHeight + 2);
+    assert.equal(pickerFits, true, "Color popover should not clip Done on 650px Settings window");
+    await rWin.keyboard.press("Escape");
+    await btn(rWin, "Reset palette").click();
+    assert.equal(await rWin.evaluate(() => document.activeElement?.tagName === "SUMMARY" && document.activeElement.getClientRects().length > 0), true);
+
+    // AE-9: Switching from scrolled Appearance to Animation resets scrollTop to 0
+    await rWin.evaluate(() => { document.getElementById("sheetBody").scrollTop = 240; });
+    await btn(rWin, "Animation").click();
+    assert.equal(await rWin.evaluate(() => document.getElementById("sheetBody").scrollTop), 0);
+
+    // AE-7: LIFO Escape in Tool options search clears filter first without closing Settings, and .has-guide-search is set
+    await btn(rWin, "Tool options").click();
+    assert.equal(await rWin.evaluate(() => document.getElementById("sheetBody").classList.contains("has-guide-search")), true);
+    const optSearch = rWin.getByRole("searchbox", { name: "Filter tool options" });
+    await optSearch.fill("align");
+    await optSearch.press("Escape");
+    assert.equal(rWin.isClosed(), false);
+    assert.equal(await optSearch.inputValue(), "");
+
+    // AE-7: LIFO Escape on Layout saveRow Cancel button closes saveRow without closing Settings
+    await btn(rWin, "Layout").click();
+    await btn(rWin, "Save preset…").click();
+    const cancelSave = rWin.locator(".preset-save-row button", { hasText: "Cancel" });
+    await cancelSave.focus();
+    await rWin.keyboard.press("Escape");
+    assert.equal(rWin.isClosed(), false);
+    assert.equal(await rWin.locator(".preset-save-row").isHidden(), true);
+
+    // AE-5: Mid-width 645/680px at --font:16px does not overflow .pref-nav
+    await btn(rWin, "Appearance").click();
+    await rWin.getByRole("spinbutton", { name: "Text size (px) exact value" }).fill("16");
+    for (const width of [645, 680]) {
+      await rWin.setViewportSize({ width, height: 650 });
+      const navOk = await rWin.evaluate(() => {
+        const nav = document.getElementById("prefNav");
+        return nav.scrollWidth <= window.innerWidth + 1;
+      });
+      assert.equal(navOk, true, ".pref-nav overflowed at " + width + "px under font=16");
+    }
+    await btn(rWin, "Reset appearance").click();
+    const regDone = rWin.waitForEvent("close");
+    await rWin.keyboard.down("Escape").catch((e) => {
+      if (!rWin.isClosed()) throw e;
+    });
+    await regDone;
+
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");
   } finally {

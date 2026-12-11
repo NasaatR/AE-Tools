@@ -215,3 +215,10 @@ test("merge import preserves existing custom presets, favorites, uploaded icons,
   assert.equal(Object.hasOwn(ToolState.data.presets, "custom.local-set"), true);
   assert.equal(Object.hasOwn(ToolState.data.presets, "custom.remote"), true);
 });
+
+test("panel CSS stays compatible with CEP 12 (Chromium 99) and avoids :has() selectors", () => {
+  for (const file of ["panel/ui/panel.css", "build/panel/ui/panel.css"]) {
+    const css = fs.readFileSync(file, "utf8");
+    assert.equal(css.includes(":has("), false, file + " must not contain :has() (unsupported in CEP 12 / Chromium 99)");
+  }
+});
