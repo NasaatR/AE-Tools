@@ -4,7 +4,10 @@ var fd = thisComp.frameDuration, last = Math.max(inPoint, outPoint - fd);
 var fader = null;
 try { fader = thisLayer.effect(typeof effectName === "string" ? effectName : "AE Tools · Auto Fader"); } catch (missingEffect) {}
 function control(name, fallback) {
-    try { return fader(name).value; } catch (missing) { return fallback ? fader(fallback).value : 0; }
+    try { return fader(name).value; } catch (missing) {
+        if (!fallback) { return 0; }
+        try { return fader(fallback).value; } catch (missingFallback) { return 0; }
+    }
 }
 function boundary(name, fallback) {
     try { return thisLayer.marker.key(name).time; } catch (missing) { return fallback; }

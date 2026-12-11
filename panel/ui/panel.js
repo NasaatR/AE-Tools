@@ -1863,18 +1863,19 @@ async function motionEditor(family = 0, phase = 2) {
     if (!document.hidden && !busy) {
       try {
         const [current] = await AEBridge.run("animationSelection");
-        if (!visible()) return;
+        if (!visible() || busy || stale) {
+          if (visible() && !stale) scheduleWatch();
+          return;
+        }
         if (current !== selectionKey && selectionKey !== undefined) {
-          if (!dirty && !busy) {
+          if (!dirty) {
             reload();
             return;
           }
-          if (dirty) {
-            stale = true;
-            status.textContent = "Selection changed. Refresh selection to load it and discard these edits.";
-            view.querySelectorAll(".manager > div:not(.manager-head):not(.manager-issue) button,.manager input").forEach((n) => (n.disabled = true));
-            return;
-          }
+          stale = true;
+          status.textContent = "Selection changed. Refresh selection to load it and discard these edits.";
+          view.querySelectorAll(".manager > div:not(.manager-head):not(.manager-issue) button,.manager input").forEach((n) => (n.disabled = true));
+          return;
         }
         selectionKey = current;
       } catch (e) {

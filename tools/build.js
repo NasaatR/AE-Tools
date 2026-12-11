@@ -28,6 +28,15 @@ const es5Methods = new Set([
 const es5StaticCalls = new Set([
   "Date.now", "Number.isFinite", "Number.isNaN", "Number.parseInt", "Number.parseFloat",
 ]);
+const es3Reserved = new Set([
+  "abstract", "boolean", "break", "byte", "case", "catch", "char", "class",
+  "const", "continue", "debugger", "default", "delete", "do", "double", "else",
+  "enum", "export", "extends", "final", "finally", "float", "for", "function",
+  "goto", "if", "implements", "import", "in", "instanceof", "int", "interface",
+  "long", "native", "new", "package", "private", "protected", "public", "return",
+  "short", "static", "super", "switch", "synchronized", "this", "throw", "throws",
+  "transient", "try", "typeof", "var", "void", "volatile", "while", "with",
+]);
 
 function checkES3(code, file) {
   let ast;
@@ -43,6 +52,15 @@ function checkES3(code, file) {
   }
   (function walk(node, parent, key) {
     if (!node || typeof node !== "object") return;
+    if (node.type === "DebuggerStatement") {
+      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 debugger statement");
+    }
+    if (node.type === "Property" && node.kind && node.kind !== "init") {
+      throw new Error(file + ":" + node.loc.start.line + ": Non-ES3 property accessor " + node.kind);
+    }
+    if (node.type === "Identifier" && es3Reserved.has(node.name)) {
+      throw new Error(file + ":" + node.loc.start.line + ": Reserved ES3 identifier " + node.name);
+    }
     if (
       node.type === "Identifier" &&
       es5Globals.has(node.name) &&

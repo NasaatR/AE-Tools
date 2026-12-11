@@ -67,6 +67,11 @@ function layer(index, a, b) {
 test("strict grammar rejects reserved identifiers and unquoted ES3 property forms", () => {
   for (const s of [
     "var protected = 1",
+    "var const = 1",
+    "var class = 1",
+    "var abstract = 1",
+    "debugger;",
+    "var a={get x(){return 1;}}",
     "var a={default:1}",
     "a.class",
     "let x=3",

@@ -19,7 +19,7 @@ const SettingsWindow = (() => {
   function finishClose() { if (cep?.closeExtension) cep.closeExtension(); else window.close(); }
   let changed=()=>{}, show=()=>{}, report=()=>{}, beforeClose=()=>{};
   let confirmedIcons="",acknowledgedIcons={};
-  let transfer=0;
+  let transfer=Math.floor(Math.random()*1e9)*1000;
   const partial=new Map(),chunkSize=12000;
   function nativeEvent(data){
     cep.dispatchEvent({type:eventName,scope:"APPLICATION",appId:"AEFT",extensionId:child?childId:mainId,data});
@@ -62,7 +62,7 @@ const SettingsWindow = (() => {
   function receive(m) {
     if (closed || !m || typeof m!=="object") return;
     if (!child) {
-      if (m.kind==="hello") { active=true; snapshot({route,launch}); }
+      if (m.kind==="hello") { partial.clear(); active=true; snapshot({route,launch}); }
       if (m.kind==="listening") {
         active=true;
         if (m.revision!==ToolState.data.revision) { active=false; snapshot({notify:true}); }
@@ -102,17 +102,19 @@ const SettingsWindow = (() => {
     flush();
     if (closing && !sent && !edits) acknowledgeClose();
   }
-  if (cep?.addEventListener) cep.addEventListener(eventName,e=>{
+  const onCepEvent=e=>{
     try {
       const m=typeof e.data==="string"?JSON.parse(e.data):e.data;
       if (m.from===(child?mainId:childId) && (!e.extensionId || e.extensionId===m.from)){
         const message=unpack(m);if(message)setTimeout(()=>receive(message),0);
       }
     } catch (err) { report(err.message); }
-  });
-  else window.addEventListener("message",e=>{
+  };
+  const onWindowMessage=e=>{
     if (e.source===(child?window.opener:popup) && e.data?.channel===eventName) receive(e.data);
-  });
+  };
+  if (cep?.addEventListener) cep.addEventListener(eventName,onCepEvent);
+  else window.addEventListener("message",onWindowMessage);
   return {
     child,
     get closing() { return closing; },
@@ -136,6 +138,9 @@ const SettingsWindow = (() => {
         closed=true;
         clearInterval(helloTimer);
         clearTimeout(closeTimer);
+        partial.clear();
+        if (cep?.removeEventListener) cep.removeEventListener(eventName,onCepEvent);
+        else window.removeEventListener?.("message",onWindowMessage);
         if (child) {
           beforeClose();
           closing=true;

@@ -20,11 +20,29 @@ function groupedFader(fx, match) {
     }
     return null;
 }
+function faderJoinFile(folder, parts) {
+    if (!folder) { return null; }
+    var encode=typeof File.encode==="function" ? File.encode : null;
+    var base=folder.fullName;
+    if (!base && folder.fsName) {
+        var segs=String(folder.fsName).replace(/\\/g,"/").split("/"), s;
+        for (s=0;s<segs.length;s++) {
+            if (encode && segs[s] && !(s===0 && /^[A-Za-z]:$/.test(segs[s]))) { segs[s]=encode(segs[s]); }
+        }
+        base=segs.join("/");
+    }
+    if (!base) { return null; }
+    var out=[base.replace(/\/+$/,"")], i;
+    for (i=0;i<parts.length;i++) { out.push(encode ? encode(parts[i]) : parts[i]); }
+    return File(out.join("/"));
+}
 function faderPresetFile(name) {
     name=name || "Auto-Fader.ffx";
-    var file=faderScriptFolder && File(faderScriptFolder.fsName+"/presets/"+name);
-    if (!file || !file.exists) { file=File(Folder.userData.fsName+"/Adobe/CEP/extensions/com.nasaat.aetools.panel/presets/"+name); }
-    if (!file.exists) { fail("Reinstall AE Tools. Missing preset: "+name); }
+    var file=faderJoinFile(faderScriptFolder, ["presets", name]);
+    if ((!file || !file.exists) && typeof Folder!=="undefined" && Folder.userData) {
+        file=faderJoinFile(Folder.userData, ["Adobe", "CEP", "extensions", "com.nasaat.aetools.panel", "presets", name]);
+    }
+    if (!file || !file.exists) { fail("Reinstall AE Tools. Missing preset: "+name); }
     return file;
 }
 function installFaderControl(comp,layer,fx,preset,match) {

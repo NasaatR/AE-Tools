@@ -128,3 +128,48 @@ test("child edits to activePreset or presets trigger dock rebuild",()=>{
   assert.equal(dock.state.data.activePreset,"timeline-cut");
   assert.equal(rebuilds.at(-1),true);
 });
+
+test("reopened settings child clears stale partial chunks on hello and detaches listeners on pagehide",()=>{
+  const listeners=new Map(), events=[], jobs=[], pagehideHandlers=[];
+  const drain=()=>{while(jobs.length)jobs.shift()();};
+  function endpoint(child){
+    const id="com.nasaat.aetools."+(child?"settings":"panel"), state={data:{revision:0,appearance:{},iconOverrides:{}},
+      adopt(v){this.data=JSON.parse(JSON.stringify(v));},save(){this.data.revision++;}};
+    const cep={
+      getExtensionId:()=>id,
+      addEventListener(name,fn){listeners.set(id+":"+name,fn);},
+      removeEventListener(name,fn){if(listeners.get(id+":"+name)===fn)listeners.delete(id+":"+name);},
+      dispatchEvent(event){events.push(event);},
+      requestOpenExtension(){}
+    };
+    const ctx={ToolState:state,window:{__adobe_cep__:cep,addEventListener(ev,fn){if(ev==="pagehide")pagehideHandlers.push({id,fn});}},
+      location:{pathname:"",search:""},setTimeout:fn=>jobs.push(fn),clearTimeout(){},setInterval(){},clearInterval(){}};
+    const win=vm.runInNewContext(script+"\nSettingsWindow",ctx);
+    win.init(()=>{},()=>{},e=>assert.fail(e));
+    return {win,state,id};
+  }
+  const dock=endpoint(false), child1=endpoint(true);
+  function deliver(filter=()=>true){
+    const batch=events.splice(0);
+    for(const event of batch) if(filter(event)) for(const fn of [...listeners.values()]) fn(event);
+    drain();
+    return batch;
+  }
+  deliver();deliver();
+  // Simulate partial chunked icon transfer from child1 that drops its final chunk when child1 closes
+  child1.state.data.iconOverrides={a:"A".repeat(7000),b:"B".repeat(7000)};
+  child1.win.save();
+  deliver(ev=>JSON.parse(ev.data).i===0);
+  // Child1 closes via pagehide -> its CEP listener must be removed
+  assert.ok(listeners.has("com.nasaat.aetools.settings:com.nasaat.aetools.preferences.1"));
+  pagehideHandlers.find(h=>h.id===child1.id).fn();
+  assert.equal(listeners.has("com.nasaat.aetools.settings:com.nasaat.aetools.preferences.1"),false);
+  // Child2 opens fresh, sends hello (clearing dock partial map), and saves a new chunked icon override
+  const child2=endpoint(true);
+  deliver();deliver();
+  const nextIcons={a:"C".repeat(7000),b:"D".repeat(7000)};
+  child2.state.data.iconOverrides=nextIcons;
+  child2.win.save();
+  deliver();deliver();
+  assert.deepEqual(dock.state.data.iconOverrides,nextIcons);
+});
