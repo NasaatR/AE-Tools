@@ -1,6 +1,8 @@
 # Continue AE Tools
 
-**Current main checkpoint: 2.9.7 (source ready on `main`, build/test/UI/portable ZIP verified & installed locally; real AE 27 Windows signed packaging & live acceptance pending).** Built on `51068e7` (v2.8, 2.9.5, and 2.9.6 release packages remain immutable). See PROJECT_STATE.md for 2.9.7 global cross-project Saved Buttons (`Folder.userData/Nasaat/AE Tools/saved-buttons/`), monochrome Settings card redesign, 169-SVG categorized RU/EN Icon Picker, forensic fixes, `host.jsx` SHA-256, and live AE acceptance checklist.
+**Current main checkpoint: 2.9.8 (source ready on `main`, build/test/UI/portable ZIP verified & installed locally; real AE 27 Windows signed packaging & live acceptance pending).** Built on `1034f3f` (v2.8, 2.9.5, 2.9.6, and 2.9.7 release packages remain immutable). See PROJECT_STATE.md for 2.9.8 configurable Global Saved Library folders, whole-library packs, monochrome metadata badges, RU/EN keyboard filters, ES3 host hardening, `host.jsx` SHA-256, and live AE acceptance checks. Existing 2.9.7 libraries stay readable.
+
+**Prior main checkpoint: 2.9.7 (source ready on `main`, build/test/UI/portable ZIP verified & installed locally; real AE 27 Windows signed packaging & live acceptance pending).** Built on `51068e7` (v2.8, 2.9.5, and 2.9.6 release packages remain immutable). See PROJECT_STATE.md for 2.9.7 global cross-project Saved Buttons (`Folder.userData/Nasaat/AE Tools/saved-buttons/`), monochrome Settings card redesign, 169-SVG categorized RU/EN Icon Picker, forensic fixes, `host.jsx` SHA-256, and live AE acceptance checklist.
 
 **Prior main checkpoint: 2.9.6.** Parent `main` commit `ca7d1fe` (v2.8 preview release remains immutable). See PROJECT_STATE.md for 2.9.6 smart unified Move In / Out / In + Out (text + non-text layers with inverted pass-through Out default, `Layer-Motion.ffx` / `Pseudo/NasaatAF-1600`, marker timing, and retired separate Auto Fader dock tile).
 

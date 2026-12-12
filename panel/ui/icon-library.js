@@ -124,11 +124,12 @@ const DockIcons = (() => {
     }
     throw Error("The icon could not be stored. Try a smaller image.");
   }
-  let saved = [];
-  function setSaved(rows) {
+  let saved = [], libraryLocation = {};
+  function setSaved(rows, info) {
+    if (info) libraryLocation = info;
     for (const t of saved) targets.delete(t.id);
     saved = rows;
-    for (const t of saved) add(t.id, t.title, t.icon, "Saved buttons");
+    for (const t of saved) targets.set(t.id, { ...t, glyph: t.icon, group: "Saved buttons" });
   }
   const globalId = /^saved\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   function savedId(id) {
@@ -166,6 +167,7 @@ const DockIcons = (() => {
     searchGlyphs,
     validSlot,
     setSaved,
+    get libraryLocation() { return libraryLocation; },
     get saved() {
       return saved;
     },

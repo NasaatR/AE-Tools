@@ -679,3 +679,92 @@ test("recalling markers and keyframed Source Text never calls setInterpolationTy
     Property.prototype.setValue = origSetValue;
   }
 });
+
+test("joined Position and shifted transforms survive a default-separated destination preference", () => {
+  const a = studio(), source = a.comp.layers.addShape();
+  source.transform["ADBE Position"].setValue([98, 121]);
+  source.transform["ADBE Scale"].setValue([67, 45]);
+  source.transform["ADBE Rotate Z"].setValue(12);
+  ok(a.run("saveLayers"));
+  const b = studio(a.root);
+  b.faults.separated = true;
+  ok(b.run("recallSaved", b.handle()));
+  const tr = b.comp.layer(1).transform;
+  assert.equal(tr["ADBE Position"].dimensionsSeparated, false);
+  assert.deepEqual([...tr["ADBE Position"].value], [98, 121]);
+  assert.deepEqual([...tr["ADBE Scale"].value], [67, 45]);
+  assert.equal(tr["ADBE Rotate Z"].value, 12);
+});
+test("mask expressions are installed before the mask is locked", () => {
+  const a = studio(), mask = a.comp.layers.addShape().property("ADBE Mask Parade").addProperty("ADBE Mask Atom");
+  mask.locked = true;
+  mask.property(1).expression = "value";
+  mask.property(1).expressionEnabled = true;
+  ok(a.run("saveLayers"));
+  const b = studio(a.root);
+  const original = Group.prototype.addProperty;
+  Group.prototype.addProperty = function(name) {
+    const added = original.call(this, name);
+    if (name === "ADBE Mask Atom") {
+      Object.defineProperty(added.property(1), "expression", {
+        get() { return this.expr; },
+        set(value) {
+          if (added.locked) throw Error("Locked mask");
+          this.expr = value;
+        },
+      });
+    }
+    return added;
+  };
+  try {
+    ok(b.run("recallSaved", b.handle()));
+    const restored = b.comp.layer(1).property("ADBE Mask Parade").property(1);
+    assert.equal(restored.locked, true);
+    assert.equal(restored.property(1).expression, "value");
+  } finally { Group.prototype.addProperty = original; }
+});
+test("non-interpolated Source Text key labels survive recall", () => {
+  const a = studio(), t = a.comp.layers.addText();
+  const prop = t.property("ADBE Text Properties").property("ADBE Text Document");
+  t.doc.text = "Line 1";
+  prop.setValueAtTime(2, t.doc);
+  prop.setLabelAtKey(1, 7);
+  ok(a.run("saveLayers"));
+  const b = studio(a.root);
+  ok(b.run("recallSaved", b.handle()));
+  assert.equal(b.comp.layer(1).property("ADBE Text Properties").property("ADBE Text Document").keyLabel(1), 7);
+});
+test("a host dropping a key or moving its time rolls back just the newly inserted layer", () => {
+  const a = studio(), t = a.comp.layers.addShape();
+  t.transform["ADBE Scale"].setValueAtTime(1, [12, 12]);
+  t.transform["ADBE Scale"].setValueAtTime(2, [70, 70]);
+  ok(a.run("saveLayers"));
+  const b = studio(a.root), old = b.comp.layers.addNull();
+  const setKey = Property.prototype.setValueAtTime;
+  Property.prototype.setValueAtTime = function(time, value) { setKey.call(this, time + .1, value); };
+  try {
+    assert.equal(b.run("recallSaved", b.handle())[0], "error");
+    assert.deepEqual(b.comp.stack, [old]);
+    assert.deepEqual(b.comp.selectedLayers, [old]);
+  } finally { Property.prototype.setValueAtTime = setKey; }
+});
+test("a rollback failure on one target still cleans other targets and reports Undo", () => {
+  const a = studio();
+  a.comp.layers.addShape().add("Tint", 10).selected = true;
+  ok(a.run("saveEffects"));
+  const b = studio(a.root), bad = b.comp.layers.addShape(), stuck = b.comp.layers.addShape(), good = b.comp.layers.addShape();
+  good.add("Existing", 32);
+  bad.fx.fail = true;
+  const add = stuck.fx.addProperty.bind(stuck.fx);
+  stuck.fx.addProperty = name => Object.assign(add(name), { remove() { throw Error("host is busy"); } });
+  assert.match(b.run("recallSaved", b.handle())[1], /Cleanup was incomplete.*Undo/);
+  assert.deepEqual(good.effects.map(e => e.name), ["Existing"]);
+});
+test("a long name ending in a split surrogate cannot break the entire library reply", () => {
+  const a = studio(), t = a.comp.layers.addText();
+  t.name = "Я".repeat(79) + "🎬";
+  ok(a.run("saveLayers"));
+  const list = ok(a.run("savedButtonList"));
+  assert.equal(list[3].length, 80);
+  assert.equal(list[3].at(-1), "�");
+});

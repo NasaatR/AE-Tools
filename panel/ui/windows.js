@@ -114,7 +114,8 @@ const SettingsWindow = (() => {
   function snapshot(extra = {}) {
     const state = { ...ToolState.data };
     if (extra.ack) delete state.iconOverrides;
-    send({ kind: "state", state, buttons: (!extra.ack && window.DockIconsForSettings?.saved) || undefined, ...extra });
+    const icons = !extra.ack && window.DockIconsForSettings;
+    send({ kind: "state", state, buttons: icons?.saved, location: icons?.libraryLocation, ...extra });
   }
   function flush() {
     if (sent || !ready || !edits) return;
@@ -131,7 +132,8 @@ const SettingsWindow = (() => {
         m.kind === "library" &&
         libraryHandler &&
         Number.isSafeInteger(m.token) &&
-        ["savedRename", "savedExport", "savedImport", "savedDelete"].includes(m.command) &&
+        ["savedRename", "savedExport", "savedImport", "savedDelete", "savedLibraryInfo",
+          "savedChooseFolder", "savedResetFolder", "savedExportPack", "savedImportPack"].includes(m.command) &&
         Array.isArray(m.args)
       ) {
         libraryHandler(m.command, m.args).then(
@@ -204,7 +206,7 @@ const SettingsWindow = (() => {
     if (m.kind !== "state" || !m.state) return;
     // A library poll is independent of the preference revision and in-flight edits.
     if (m.libraryOnly && ready && !closing) {
-      if (Array.isArray(m.buttons)) window.DockIconsForSettings?.setSaved(m.buttons);
+      if (Array.isArray(m.buttons)) window.DockIconsForSettings?.setSaved(m.buttons, m.location);
       send({ kind: "listening", revision });
       show("library");
       return;
@@ -232,7 +234,7 @@ const SettingsWindow = (() => {
     revision = m.state.revision;
     ready = true;
     if (!pending) {
-      if (Array.isArray(m.buttons)) window.DockIconsForSettings?.setSaved(m.buttons);
+      if (Array.isArray(m.buttons)) window.DockIconsForSettings?.setSaved(m.buttons, m.location);
       ToolState.adopt({ iconOverrides: acknowledgedIcons, ...m.state });
       if (!m.ack) changed();
       if (m.route && displayedLaunch !== m.launch) {

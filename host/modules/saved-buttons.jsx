@@ -228,9 +228,6 @@ function fitSavedLayers(preset, dest, layers, copies, transaction) {
         throw err;
     }
 }
-function savedButtonRows() {
-    return savedLibrary.rows();
-}
 function saveButton(kind) {
     var comp = activeComp(),
         layers = comp.selectedLayers,

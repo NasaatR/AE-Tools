@@ -1020,3 +1020,72 @@ test("editFader preflights animated controls even if the current playhead value 
   const result=s.run("editFader","8,0,20,20,100,0,0,0,24,24",scope);
   assert.equal(result[0],"error");assert.match(result[1],/locked or animated/);
 });
+
+test("animation scope detects ownership changes even with the same cue time and comment", () => {
+  const fd = 1/25, l = layer(fd), s = session(fd,[l]);
+  assert.equal(s.run("textReveal","8,1,7")[0], "ok");
+  const scope = s.run("inspectAnimations","").at(-1);
+  const cue = l.marks.key("In");
+  cue.setParameters({aeToolsMotion:"1"});
+  const before = s.counts();
+  assert.match(s.run("removeMotion","0,2",scope)[1], /changed/);
+  assert.deepEqual(s.counts(), before);
+  assert.equal(l.marks.numKeys, 2);
+});
+test("annotation keys shadowing hasOwnProperty are preserved during animation cleanup", () => {
+  const fd = 1/25, l = layer(fd), s = session(fd,[l]);
+  assert.equal(s.run("textReveal","8,1,7")[0], "ok");
+  const cue = l.marks.key("Out");
+  cue.setParameters({aeToolsReveal:"1", hasOwnProperty:"editor"});
+  const snapshot = s.run("inspectAnimations","");
+  assert.equal(snapshot[0],"ok");
+  assert.equal(s.run("removeMotion","0,2",snapshot.at(-1))[0], "ok");
+  assert.deepEqual(l.marks.keys,[cue]);
+});
+test("phase edit repairs an already enabled missing marker without duplicating its partner", () => {
+  const fd = 1/25, l = footage(layer(fd)), s = session(fd,[l]);
+  assert.equal(s.run("autoFader","0,10,10,100,0,0,24")[0], "ok");
+  const out = l.marks.key("Out");
+  l.marks.removeKey(1);
+  assert.equal(s.run("editFader","1,0,10,10,100,0,0,0,24,24",s.run("inspectAnimations","").at(-1))[0],"ok");
+  assert.equal(l.marks.numKeys, 2);
+  assert.equal(l.marks.key("Out"), out);
+  near(l.marks.key("In").time, 1);
+});
+test("ambiguous phase markers block a batch before the first fader write or Undo", () => {
+  const fd = 1/25, a = footage(layer(fd)), b = footage(layer(fd)), s = session(fd,[a,b]);
+  assert.equal(s.run("autoFader","0,10,10,100,0,0,24")[0], "ok");
+  b.marks.setValueAtTime(.33,{comment:"In"});
+  const before = s.counts();
+  assert.match(s.run("editFader","1,2,10,10,100,0,0,0,24,24",s.run("inspectAnimations","").at(-1))[1], /duplicate In/);
+  assert.equal(a.effects.property(1).property("Enable In").value, 1);
+  assert.deepEqual(s.counts(), before);
+});
+test("partial phase removal does not clear a shared keyed control", () => {
+  const fd = 1/25, l = footage(layer(fd)), s = session(fd,[l]);
+  assert.equal(s.run("autoFader","0,10,10,100,0,0,24")[0], "ok");
+  const flag = l.effects.property(1).property("Enable In");
+  flag.numKeys = 3;
+  const before = s.counts();
+  assert.match(s.run("removeMotion","2,0")[1], /shared motion control is animated/);
+  assert.deepEqual(s.counts(), before);
+  assert.equal(l.marks.numKeys, 2);
+  assert.equal(flag.numKeys, 3);
+});
+test("custom reveal expressions and keyed selectors are not overwritten on retime", () => {
+  const fd = 1/25, l = layer(fd), s = session(fd,[l]);
+  assert.equal(s.run("textReveal","12,1,8")[0],"ok");
+  const p = l.anims.property(1).property("ADBE Text Selectors").property(1).property("ADBE Text Percent Start");
+  const original = p.expression, before = s.counts();
+  p.expression += "\n// Hand edit\nvalue + 1";
+  const retime = () => s.run("editReveal","2,18,14",s.run("inspectAnimations","").at(-1));
+  assert.match(retime()[1],/customized/);
+  assert.ok(p.expression.endsWith("value + 1"));
+  p.expression = original.replace(/\n/g, "\r\n");
+  p.numKeys = 3;
+  assert.match(retime()[1],/customized/);
+  assert.deepEqual(s.counts(), before);
+  near(l.marks.key("In").time,12*fd);
+  p.numKeys = 0;
+  assert.equal(retime()[0],"ok");
+});

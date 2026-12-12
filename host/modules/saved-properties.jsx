@@ -194,7 +194,7 @@ var savedTree = (function () {
                 end;
             for (i = 0; i < d.text.length; i = end) {
                 end = i + 1;
-                if (/[\uD800-\uDBFF]/.test(d.text.charAt(i)) && end < d.text.length) {
+                if (/[\uD800-\uDBFF]/.test(d.text.charAt(i)) && /[\uDC00-\uDFFF]/.test(d.text.charAt(end))) {
                     end++;
                 }
                 styles = fields(d.characterRange(i, end), textFields);
@@ -303,6 +303,8 @@ var savedTree = (function () {
     }
     function readKey(p, i, ctx) {
         var k = { time: p.keyTime(i) - ctx.origin, value: pack(p.keyValue(i), ctx) };
+        // Source Text supports colored key labels even though interpolation is unavailable.
+        try { k.label = p.keyLabel(i); } catch (noLabel) {}
         if (isNonInterpolated(p)) {
             return k;
         }
@@ -318,9 +320,6 @@ var savedTree = (function () {
             k.continuous = p.keyTemporalContinuous(i);
             k.auto = p.keyTemporalAutoBezier(i);
         } catch (noBezier) {}
-        try {
-            k.label = p.keyLabel(i);
-        } catch (noLabel) {}
         if (p.isSpatial) {
             k.spatialIn = p.keyInSpatialTangent(i);
             k.spatialOut = p.keyOutSpatialTangent(i);
@@ -346,6 +345,9 @@ var savedTree = (function () {
         return n;
     }
     function writeKey(p, i, k, ctx) {
+        if (k.label !== undefined && p.setLabelAtKey && p.matchName !== "ADBE Marker") {
+            try { p.setLabelAtKey(i, k.label); } catch (noLabel) { note(ctx, "key label"); }
+        }
         if (isNonInterpolated(p)) {
             return;
         }
@@ -378,21 +380,19 @@ var savedTree = (function () {
                 p.setInterpolationTypeAtKey(i, inType, outType);
             }
         }
-        if (!hold && k.continuous !== undefined && (k.continuous || p.keyTemporalContinuous(i))) {
+        var temporalBezier = !hold && (typeof KeyframeInterpolationType === "undefined" ||
+            (inType == KeyframeInterpolationType.BEZIER && outType == KeyframeInterpolationType.BEZIER));
+        if (temporalBezier && k.continuous !== undefined && (k.continuous || p.keyTemporalContinuous(i))) {
             p.setTemporalContinuousAtKey(i, k.continuous);
         }
-        if (!hold && k.auto !== undefined && (k.auto || p.keyTemporalAutoBezier(i))) {
+        if (temporalBezier && k.auto !== undefined && (k.auto || p.keyTemporalAutoBezier(i))) {
             p.setTemporalAutoBezierAtKey(i, k.auto);
         }
         if (k.spatialIn) {
+            if (!k.spatialAuto) { p.setSpatialAutoBezierAtKey(i, false); }
             p.setSpatialContinuousAtKey(i, k.spatialContinuous);
-            if (!k.spatialAuto) {
-                p.setSpatialTangentsAtKey(i, k.spatialIn, k.spatialOut);
-            }
-            p.setSpatialAutoBezierAtKey(i, k.spatialAuto);
-        }
-        if (k.label !== undefined && p.setLabelAtKey) {
-            p.setLabelAtKey(i, k.label);
+            if (k.spatialAuto) { p.setSpatialAutoBezierAtKey(i, true); }
+            else { p.setSpatialTangentsAtKey(i, k.spatialIn, k.spatialOut); }
         }
     }
     function isValue(p, t) {
@@ -549,10 +549,18 @@ var savedTree = (function () {
             k,
             keys = node.keys,
             old;
+        // New layers can inherit AE's "Default Position Properties to Separated Dimensions".
+        if (get(p, "isSeparationLeader") && !!p.dimensionsSeparated !== !!node.axes) {
+            var parent = p.parentProperty;
+            p.dimensionsSeparated = !!node.axes;
+            p = prop(parent, node.match);
+            if (!p || !!p.dimensionsSeparated !== !!node.axes) { fail("Cannot restore " + node.match + " dimensions."); }
+        }
         if (node.axes) {
-            p.dimensionsSeparated = true;
             for (i = 0; i < node.axes.length; i++) {
-                setLeaf(p.getSeparationFollower(node.axes[i].axis), node.axes[i], ctx);
+                var axis = p.getSeparationFollower(i);
+                if (!axis) { fail("Missing Position axis " + i + "."); }
+                setLeaf(axis, node.axes[i], ctx);
             }
             return;
         }
@@ -562,22 +570,19 @@ var savedTree = (function () {
                 k = keys[i];
                 p.setValueAtTime(ctx.time + k.time, converted(k.value, p, node, ctx));
             }
+            // Match in time order. Re-reading every key for every default remap key was quadratic.
+            j = keys.length - 1;
             for (i = p.numKeys; i >= 1; i--) {
-                if (keys[i - 1] && Math.abs(p.keyTime(i) - ctx.time - keys[i - 1].time) < 0.000001) {
-                    continue;
-                }
-                for (j = 0; j < keys.length; j++) {
-                    if (Math.abs(p.keyTime(i) - ctx.time - keys[j].time) < 0.000001) {
-                        break;
-                    }
-                }
-                if (j === keys.length) {
+                var actual = p.keyTime(i) - ctx.time;
+                if (j >= 0 && Math.abs(actual - keys[j].time) < 0.000001) {
+                    j--;
+                } else if (j < 0 || actual > keys[j].time) {
                     p.removeKey(i);
+                } else {
+                    fail("AE changed the key time on " + node.match + ".");
                 }
             }
-            if (p.numKeys !== keys.length) {
-                fail("Unexpected key count on " + node.match);
-            }
+            if (j >= 0 || p.numKeys !== keys.length) { fail("Unexpected key count on " + node.match); }
             for (i = 0; i < keys.length; i++) {
                 writeKey(p, i + 1, keys[i], ctx);
             }
@@ -634,6 +639,11 @@ var savedTree = (function () {
             }
         }
         ctx.expressions = [];
+        // A locked mask may refuse writes to its expression-bearing children.
+        for (i = 0; ctx.lockMasks && i < ctx.lockMasks.length; i++) {
+            ctx.lockMasks[i].locked = true;
+        }
+        ctx.lockMasks = [];
     }
     function presetFor(m) {
         return m === faderMatch
@@ -723,6 +733,7 @@ var savedTree = (function () {
             }
             if (!found && fx && presetFor(n.match)) {
                 installFaderControl(ctx.comp, ctx.layer, p, faderPresetFile(presetFor(n.match)), n.match);
+                p = ctx.layer.property(node.match);
                 found = prop(p, count + 1);
             }
             if (!found || found.matchName !== n.match || (append && p.numProperties !== base + i + 1)) {
@@ -784,7 +795,8 @@ var savedTree = (function () {
             p.enabled = node.enabled;
         }
         if (node.mask && node.mask.locked) {
-            p.locked = true;
+            if (!ctx.lockMasks) { ctx.lockMasks = []; }
+            ctx.lockMasks.push(p);
         }
     }
     return {

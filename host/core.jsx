@@ -108,8 +108,8 @@ var AETools = (function () {
                 fail("The selection or its motion changed. Refresh the motion editor.");
             }
             if (id === "compositionInfo" && raw === "") { return reply(compositionFields()); }
-            if (id === "savedButtonList" && raw === "") { return reply(["ok"].concat(savedButtonRows())); }
-            if (/^saved(Import|Export|Rename|Delete)$/.test(id)) { return reply(savedLibrary.manage(id,raw)); }
+            if (id === "savedButtonList" && (raw === "" || raw === "2")) { return reply(["ok"].concat(savedLibrary.rows(raw === "2"))); }
+            if (/^saved(Import|Export|Rename|Delete|LibraryInfo|ChooseFolder|ResetFolder|ExportPack|ImportPack)$/.test(id)) { return reply(savedLibrary.manage(id,raw)); }
             if (id === "ping") { return reply(["ok", "Connected", app.version, app.buildNumber, $.os]); }
             if ((id === "sourceComp" || id === "trimAbove" || id === "trimBelow" || id === "sequence" || id === "freezeLastFrame" || id === "reverseKeys") && raw === "") { raw = "0"; }
             if (id === "trimKeys" && raw === "") { raw = "0,0"; }

@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.7",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.8",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -391,7 +391,13 @@ function card(t) {
       t.id,
     );
     run.className = "run";
-    if (t.saved) run.title=buttonTitle(t)+" · "+formatCommandSummary(t)+" · Alt+click to manage";
+    if (t.saved) {
+      run.title = buttonTitle(t) + " · " + formatCommandSummary(t) + " · Alt+click to manage";
+      run.setAttribute("aria-description", formatCommandSummary(t));
+      const badge = el("span", "dock-badge", SavedLibrary.compact(t));
+      badge.setAttribute("aria-hidden", "true");
+      run.append(badge);
+    }
     run.classList.toggle("has-dock-art", !!run.querySelector(".dock-art"));
     if (t.id === "textReveal") run.title = t.title + " · Characters appear one by one until the In marker. · Alt+Click for options";
     else if (t.params?.length && t.id !== "textMotion" && t.id !== "transitionShifter")
@@ -426,7 +432,7 @@ function directionStrip() {
 }
 function formatCommandSummary(t, override) {
   if (!t) return "";
-  if (t.saved) return (t.kind==="effects" ? "Effects" : "Layers") + " · CTI" + (t.tags ? " · "+t.tags : "");
+  if (t.saved) return [...(t.badges || [t.kind === "effects" ? "Effects" : "Layers"]), t.tags, "CTI"].filter(Boolean).join(" · ");
   if (t.id === "anchor") {
     const idx = override?.[0] ?? ToolState.param(t, t.params[0]);
     return t.params[0].choices[idx] || "";
@@ -929,6 +935,7 @@ function openSheet(title, preserveFocus = false, view = "") {
   dom.sheetBody.replaceChildren();
   if (!preserveFocus) dom.sheetBody.scrollTop = 0;
   refreshIconTargets = null;
+  libraryKeys = null;
   dom.sheet.hidden = false;
   if ((wasHidden || (!preserveFocus && !pendingNavFocus)) && document.activeElement !== dom.close) {
     dom.close.focus({ preventScroll: true });
@@ -2508,7 +2515,7 @@ function guide() {
     ["Keyboard shortcuts", "Dock: / focuses Search (works on EN & RU layouts) · Ctrl+K opens Command Mode (>) · Alt+Shift+R repeats the last command · ? opens this Guide. Search: Enter runs top match · Alt+Enter opens Quick Options. Tiles: Alt+Click opens Quick Options (or Icon Editor on Anchor) · Alt+Click Star switches Workflow Presets · Right-click customizes any icon. Modals: Esc steps back LIFO without losing drafts."],
     ["Update and open", "Close After Effects, run the Windows installer, or extract the portable CEP ZIP into %APPDATA%\\Adobe\\CEP\\extensions\\, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
     ["Smart Move In / Out", "Move In, Move Out and Move In + Out animate text (by line or word) and visual layers (shapes, footage, solids, precomps) together. Out defaults to the inverted pass-through side. Drag In or Out markers on any layer to retime."],
-    ["Global saved buttons", "Save layers or effects to your user library. Click the new button to recall it at the playhead. Right-click it to name, tag, export or delete it. Settings → Icons imports trusted button JSON. Ctrl+K also searches tags. For footage, keep the original files available."],
+    ["Global saved buttons", "Save layers or effects to your user library. Click the new button to recall it at the playhead. Right-click it to name, tag, export or delete it. In Settings → Icons → Global Saved Library, choose a synced folder or exchange trusted packs. Ctrl+F finds presets, arrows navigate, Enter selects, F2 renames and F stars. Shift+F filters favorites. Ctrl+K also searches tags in the dock. For footage, keep the original files available."],
     ["Timing multiple layers", "Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
     ["Freeze last frame & Reverse keyframes", "Freeze last frame samples the last visible frame cleanly without hitting the empty terminal keyframe and holds to comp end, work area end or current out point. Reverse keyframes swaps temporal ease and inverts spatial tangents across selected keys or properties."],
     ["Edit, remove and reapply", "Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
@@ -2581,7 +2588,7 @@ function tabs(active) {
     nav.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
   }
 }
-let selectedIcon = "parent", refreshIconTargets = null;
+let selectedIcon = "parent", refreshIconTargets = null, libraryKeys = null;
 function iconEditor(slot = selectedIcon) {
   if (!DockIcons.targets.has(slot)) slot = "parent";
   selectedIcon = slot;
@@ -2623,6 +2630,9 @@ function iconEditor(slot = selectedIcon) {
   };
   const cells = new Map(),
     panels = new Map();
+  const library = SavedLibrary.mount(workspace, board, cells, manage);
+  panels.set("Saved buttons", library.grid);
+  libraryKeys = library.keydown;
   function canvasGlyph(target) {
     if (target.id === "anchor" && !DockIcons.source("anchor") && !S.iconOverrides.anchor?.startsWith("glyph:")) {
       const points = el("span", "anchor-mini");
@@ -2633,7 +2643,10 @@ function iconEditor(slot = selectedIcon) {
     return slotIcon(target.id, target.glyph);
   }
   function paintCell(id) {
-    const { face, target } = cells.get(id);
+    const cell = cells.get(id), { face, target } = cell;
+    const appearanceKey = JSON.stringify([target.glyph, A.iconStyle, S.iconOverrides[id], S.buttonColors[id]]);
+    if (cell.appearanceKey === appearanceKey) return;
+    cell.appearanceKey = appearanceKey;
     face.replaceChildren(canvasGlyph(target));
     slotColors(face, id);
   }
@@ -2653,7 +2666,10 @@ function iconEditor(slot = selectedIcon) {
       }
       grid = panels.get(target.group);
     }
-    const b = button("", () => choose(id), "tool-pick"),
+    const b = button("", () => {
+      choose(id);
+      if (target.saved && window.innerWidth <= 640) page.scrollIntoView({ block: "start" });
+    }, "tool-pick"),
       face = el("span", "tool-face");
     b.dataset.editSlot = id;
     b.title = buttonTitle(target);
@@ -2662,16 +2678,16 @@ function iconEditor(slot = selectedIcon) {
     if (main || target.group === "Saved buttons") b.append(el("span", "tool-name", names[id] || buttonTitle(target)));
     cells.set(id, { button: b, face, target });
     paintCell(id);
-    grid.append(b);
+    if (target.saved) library.add(cells.get(id));
+    else grid.append(b);
   }
-  for (const category of categories) ordered().filter((t) => t.category === category).forEach((t) => addCell(t.id));
+  for (const category of categories)
+    ordered().filter((t) => !t.saved && t.category === category).forEach((t) => addCell(t.id));
+  for (const t of DockIcons.saved) addCell(t.id);
   for (const target of DockIcons.targets.values())
     if (target.group !== "Tools" && target.group !== "Saved buttons") addCell(target.id);
-  const libraryActions = el("div", "library-actions");
-  const importButton = button("Import button", () => manage("savedImport", []));
-  const libraryCount = el("span","sub",DockIcons.saved.length+" global buttons");
-  libraryActions.append(libraryCount,importButton);
-  board.insertBefore(libraryActions,pads);
+  library.refresh();
+  if (DockIcons.targets.get(slot)?.saved) library.setCursor(slot);
   const inspectorHead = el("div", "inspector-head");
   const heading = el("h3", "inspector-name");
   const jumpOptions = button("Tool options…", () => {
@@ -2702,20 +2718,42 @@ function iconEditor(slot = selectedIcon) {
     manage("savedDelete",[selectedIcon]);
   });
   manageRow.append(exportButton,removeButton);
-  async function manage(command,args) {
-    status.textContent="Working…";
+  let operations = 0;
+  async function manage(command, args) {
+    operations++;
+    library.working(true, "Working…");
+    let feedback = "";
     try {
-      const [message,id]=await SettingsWindow.library(command,args);
-      if (id && cells.has(id)) choose(id);
-      status.textContent=message;
-    } catch (e) { status.textContent=e.message; }
-    finally { deleting="";removeButton.textContent="Delete"; }
+      const [message,id] = await SettingsWindow.library(command,args);
+      if (!page.isConnected) return;
+      if (id && cells.has(id)) {
+        library.clearFilters();
+        choose(id);
+        cells.get(id).button.focus();
+      }
+      feedback = message;
+      status.textContent = message;
+    } catch (e) {
+      feedback = e.message;
+      status.textContent = feedback;
+    } finally {
+      library.working(--operations > 0, feedback);
+      deleting = "";
+      removeButton.textContent = "Delete";
+    }
   }
-  function saveMetadata() {
-    const current=DockIcons.saved.find(t=>t.id===selectedIcon);
-    if (current) manage("savedRename",[selectedIcon,nameInput.value.trim() || current.title,tagInput.value.trim()]);
+  function saveMetadata(field) {
+    const current = DockIcons.targets.get(selectedIcon);
+    if (!current?.saved) return;
+    const value = nameInput.value.trim() || current.title;
+    const labels = tagInput.value.trim();
+    if (field === 1 ? value !== current.title : labels !== current.tags) {
+      const args = [selectedIcon, value, labels];
+      if (DockIcons.libraryLocation.path) args.push(field);
+      manage("savedRename", args);
+    }
   }
-  tagInput.onchange=saveMetadata;
+  tagInput.onchange = () => saveMetadata(2);
   tagInput.onkeydown = (e) => {
     if (e.key === "Escape") {
       const savedTags = DockIcons.saved.find((t) => t.id === selectedIcon)?.tags || "";
@@ -2729,19 +2767,18 @@ function iconEditor(slot = selectedIcon) {
   nameInput.onchange = () => {
     const value = nameInput.value.trim(),
       target = DockIcons.targets.get(selectedIcon);
-    if (value && value !== target.title) S.buttonNames[selectedIcon] = value;
+    if (!target?.saved) return;
+    // v2 uses the manifest as the shared name. Keep legacy local aliases and snapshots compatible.
+    if (!DockIcons.libraryLocation.path && value && value !== target.title) S.buttonNames[selectedIcon] = value;
     else delete S.buttonNames[selectedIcon];
-    const cell = cells.get(selectedIcon).button;
-    cell.title = buttonTitle(target);
-    cell.setAttribute("aria-label", "Edit " + target.group + " · " + cell.title);
-    const lbl = cell.querySelector(".tool-name");
-    if (lbl) lbl.textContent = cell.title;
-    saveMetadata();
-    update("Button name updated.");
+    saveMetadata(1);
+    library.describe(cells.get(selectedIcon));
+    library.refresh();
+    update(operations ? "Saving name…" : "Using the library name.");
   };
   nameInput.onkeydown = (e) => {
     if (e.key === "Escape") {
-      const savedName = S.buttonNames[selectedIcon] || "";
+      const savedName = S.buttonNames[selectedIcon] || (DockIcons.libraryLocation.path ? DockIcons.targets.get(selectedIcon)?.title : "") || "";
       if (nameInput.value !== savedName) {
         e.preventDefault();
         e.stopPropagation();
@@ -2896,7 +2933,8 @@ function iconEditor(slot = selectedIcon) {
     nameRow.hidden = tagRow.hidden = manageRow.hidden = target.group !== "Saved buttons";
     if (document.activeElement!==tagInput) tagInput.value=DockIcons.saved.find(t=>t.id===selectedIcon)?.tags || "";
     nameInput.placeholder = target.title;
-    if(document.activeElement!==nameInput) nameInput.value = S.buttonNames[selectedIcon] || "";
+    if (document.activeElement !== nameInput)
+      nameInput.value = S.buttonNames[selectedIcon] || (target.saved && DockIcons.libraryLocation.path ? target.title : "");
     sample.replaceChildren(canvasGlyph(target));
     slotColors(sample, selectedIcon);
     sizes.replaceChildren();
@@ -2948,6 +2986,7 @@ function iconEditor(slot = selectedIcon) {
     selectedIcon = id;
     deleting="";removeButton.textContent="Delete";
     cells.get(id).button.setAttribute("aria-pressed", "true");
+    if (cells.get(id).card) library.setCursor(id);
     status.textContent = "";
     suggestions();
     preview();
@@ -2978,22 +3017,32 @@ function iconEditor(slot = selectedIcon) {
   });
   // Patch only changed saved cells. Keep search, filters, focus and both scroll containers alive.
   refreshIconTargets = () => {
-    libraryCount.textContent=DockIcons.saved.length+" global buttons";
-    for (const [id,cell] of cells) {
-      if (!DockIcons.targets.has(id)) { cell.button.remove(); cells.delete(id);continue; }
-      const target=cell.target=DockIcons.targets.get(id);
-      if (target.group==="Saved buttons") {
-        cell.button.title=buttonTitle(target);
-        cell.button.setAttribute("aria-label","Edit Saved buttons · "+buttonTitle(target));
-        cell.button.querySelector(".tool-name").textContent=buttonTitle(target);
+    const lostFocus = document.activeElement?.closest?.(".saved-card");
+    const focusBefore = document.activeElement;
+    for (const [id, cell] of cells) {
+      if (!DockIcons.targets.has(id)) {
+        (cell.card || cell.button).remove();
+        cells.delete(id);
+        continue;
       }
+      cell.target = DockIcons.targets.get(id);
+      if (cell.card) library.describe(cell);
       paintCell(id);
     }
-    for (const t of DockIcons.saved) if (!cells.has(t.id)) addCell(t.id);
-    const savedPanel=panels.get("Saved buttons");
-    if (savedPanel) savedPanel.parentElement.hidden=!DockIcons.saved.length;
+    let position = 0;
+    for (const t of DockIcons.saved) {
+      if (!cells.has(t.id)) addCell(t.id);
+      const card = cells.get(t.id).card;
+      const at = library.grid.children[position++];
+      if (at !== card) library.grid.insertBefore(card, at || null);
+    }
+    library.refresh();
+    if (lostFocus && !lostFocus.isConnected)
+      (library.grid.querySelector('[tabindex="0"]') || cells.get("parent").button).focus();
+    else if (lostFocus && focusBefore.isConnected && !lostFocus.hidden && document.activeElement !== focusBefore)
+      focusBefore.focus({ preventScroll: true });
     if (!cells.has(selectedIcon)) choose("parent");
-    else if (!page.contains(document.activeElement) || document.activeElement===search) preview();
+    else if (!activeOverlay && !document.activeElement?.closest?.(".button-color,.art-option")) preview();
   };
   for (const { button } of cells.values()) button.setAttribute("aria-pressed", "false");
   choose(slot);
@@ -3974,6 +4023,10 @@ const searchIcon = icon("search");
 searchIcon.dataset.icon = "search";
 document.querySelector("[data-icon=search]").replaceWith(searchIcon);
 document.addEventListener("keydown", (e) => {
+  if (!dom.sheet.hidden && !activeOverlay && libraryKeys) {
+    libraryKeys(e);
+    if (e.defaultPrevented) return;
+  }
   if (e.key === "Escape") {
     if (activeOverlay) {
       e.preventDefault();
@@ -4022,7 +4075,7 @@ document.addEventListener("keydown", (e) => {
     !SettingsWindow.child &&
     !activeOverlay &&
     dom.sheet.hidden &&
-    ((e.code === "Slash" && e.shiftKey) || e.key === "?") &&
+    (e.code === "Slash" && e.shiftKey) &&
     !e.ctrlKey &&
     !e.metaKey &&
     !e.altKey &&
@@ -4036,7 +4089,7 @@ document.addEventListener("keydown", (e) => {
   if (
     !SettingsWindow.child &&
     !activeOverlay &&
-    (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) &&
+    (e.code === "Slash" && !e.shiftKey) &&
     dom.sheet.hidden &&
     !e.ctrlKey &&
     !e.metaKey &&
@@ -4150,21 +4203,44 @@ function logContextFailure(command, error) {
 let listGeneration = 0;
 async function refreshSavedButtons() {
   const generation=++listGeneration;
-  const rows=await AEBridge.run("savedButtonList", [], "", { timeoutMs: 150000 });
+  let rows;
+  try {
+    rows = await AEBridge.run("savedButtonList", [2], "", { timeoutMs: 150000 });
+  } catch (error) {
+    if (generation !== listGeneration) return;
+    if (DockIcons.libraryLocation.error !== error.message) {
+      contextSignature = "";
+      const info = { ...DockIcons.libraryLocation, error: error.message };
+      try {
+        const [path, standard] = await AEBridge.run("savedLibraryInfo");
+        if (path && standard) Object.assign(info, {path, standard});
+      } catch { /* Reset stays available even if the preference file is damaged. */ }
+      if (generation !== listGeneration) return;
+      DockIcons.setSaved([], info);
+      render();
+      SettingsWindow.sync();
+      if (!dom.sheet.hidden) refreshIconTargets?.();
+    }
+    throw error;
+  }
   if (generation!==listGeneration) return;
-  if (rows.length%5) throw Error("Incomplete saved button list.");
+  const extended = rows[0] === "library-v2", width = extended ? 6 : 5, offset = extended ? 3 : 0;
+  if ((rows.length - offset) % width) throw Error("Incomplete saved button list.");
   const signature=JSON.stringify(rows);
   if (signature===contextSignature) return;
   const saved=[];
-  for (let i=0;i<rows.length;i+=5) {
-    const [id,kind,legacy,title,tags]=rows.slice(i,i+5);
+  for (let i=offset;i<rows.length;i+=width) {
+    const [id,kind,legacy,title,tags,metadata]=rows.slice(i,i+width);
     if (id==="warning") { logContextFailure("Migration", Error(title));continue; }
     if (!DockIcons.globalId.test(id) || !["layers","effects"].includes(kind)) throw Error("Invalid saved button.");
-    saved.push({id,title,kind,legacy,tags,category:"Saved buttons",help:"Insert at playhead "+title+" "+tags,
+    const badges = SavedLibrary.badges(kind, metadata);
+    saved.push({id,title,kind,legacy,tags,badges,category:"Saved buttons",help:"Insert at playhead "+title+" "+tags+" "+badges.join(" "),
       icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[id]});
   }
   contextSignature=signature;
-  DockIcons.setSaved(saved);
+  if (extended && DockIcons.libraryLocation.path && DockIcons.libraryLocation.path !== rows[1] &&
+      lastCommand?.id.startsWith("saved.")) lastCommand = null;
+  DockIcons.setSaved(saved, extended ? { path: rows[1], standard: rows[2] } : {});
   if (reconcileLibrary(saved)) persist();
   render();
   SettingsWindow.sync();
@@ -4173,17 +4249,27 @@ async function refreshSavedButtons() {
     else if (dom.sheetTitle.textContent==="Customize layout" && !dom.sheetBody.contains(document.activeElement)) layout();
   }
 }
-SettingsWindow.onLibrary(async (command,args)=>{
+let libraryQueue = Promise.resolve(), libraryPending = 0;
+SettingsWindow.onLibrary((command,args)=>{
+  libraryPending++;
+  const job = libraryQueue.then(() => runLibraryCommand(command,args));
+  libraryQueue = job.catch(() => {}).finally(() => { libraryPending--; });
+  return job;
+});
+async function runLibraryCommand(command,args) {
   const reply=await AEBridge.run(command,args,"",{timeoutMs:150000});
   if (command==="savedDelete") {
     if (ToolState.remapSaved(args[0],null)) persist();
     if (lastCommand?.id===args[0]) lastCommand=null;
   }
-  if (command!=="savedExport") await refreshSavedButtons();
+  if (!["savedExport","savedLibraryInfo","savedExportPack"].includes(command) && reply[0] !== "Cancelled.") {
+    try { await refreshSavedButtons(); }
+    catch (error) { throw Error(reply[0] + " Refresh failed. " + error.message); }
+  }
   return reply;
-});
+}
 async function refreshDockContext() {
-  if (contextPending || busy || document.hidden || SettingsWindow.child || !AEBridge.available) return;
+  if (contextPending || libraryPending || busy || document.hidden || SettingsWindow.child || !AEBridge.available) return;
   contextPending = true;
   try {
     const [width, height, fps] = await AEBridge.run("compositionInfo");

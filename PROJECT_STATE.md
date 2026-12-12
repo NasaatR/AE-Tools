@@ -1,6 +1,22 @@
-# AE Tools · 2.9.7
+# AE Tools · 2.9.8
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.8 · Shared folders, portable packs and saved preset navigation
+
+Built on `1034f3f` (v2.8 and 2.9.5/2.9.6/2.9.7 release packages remain immutable).
+
+- **Configurable Global Saved Library & cross-PC pack exchange (`host/modules/saved-library.jsx`, `host/core.jsx`, `panel/ui/bridge.js`, `panel/ui/windows.js`, `panel/ui/icon-library.js`, `panel/ui/saved-library.js`, `panel/ui/panel.js`):**
+  - Retains schema 1 (`library.json` + immutable `saved.<uuid>.json` payloads) while adding a separate per-machine local preference (`Folder.userData/Nasaat/AE Tools/saved-library-location.json`, excluded from packs and settings snapshots) for **Choose folder** (e.g., synced Yandex Disk / Dropbox subfolder) and **Reset to default**.
+  - Adds **Export All Saved Buttons Pack** (exports every saved preset regardless of active filters, bounded to 64 MiB) and **Import Pack** (full pre-validation, identical-preset deduplication across UUID/legacy-receipt/`packSource`, ID conflict remapping, and atomic single-manifest commit with concurrent-edit detection and `.previous` recovery).
+- **Monochrome metadata badges & RU/EN physical-key browsing (`panel/ui/saved-library.js`, `panel/ui/board.js`, `panel/ui/panel.css`, `host/modules/saved-scene.jsx`):**
+  - Displays monochrome badges (`Text`, `Shape`, `Precomp`, `Null`, `Light`, `Camera`, `Solid`, `Footage`, layer count, `FX N`, `Keyframed`, `3D`) on saved button cards, dock tiles (`>= 44 px`), tooltips, and command search results; older manifests derive summaries on demand in memory without rewriting synced manifests.
+  - Adds search (`Ctrl+F` / `/`), tag pills + favorites star filter (`Shift+F`), physical `KeyboardEvent.code` navigation (`Arrows`, `Home`/`End`, `Enter`/`Space`, `F2` rename, `F` favorite, `Esc` clear), and background-sync focus/filter preservation.
+- **Host hardening (`host/modules/saved-properties.jsx`, `host/modules/saved-scene.jsx`, `host/modules/animation-manager.jsx`):**
+  - Handles joined/separated Position defaults, preserves key labels on non-interpolated Source Text, guards temporal/spatial tangent writes, postpones mask locking until expressions are written, and strengthens animation ownership/ambiguous-marker/custom-reveal-expression checks.
+- **Validation:** 167 automated unit/contract/host/state/pack/window tests passed (`npm test`, including Acorn 8.15.0 strict ES3 checks across all 15 JSX sources, expressions, and compiled `host.jsx`), Playwright Chromium UI suite passed (`npm run test:ui`, zero console/page/request errors across `210–925 px`, 10 screenshots including `saved-library.png`), and verified portable CEP ZIP (`215` files, 169 SVGs + 24 Frosted WebPs) mirrored to `D:\YandexDisk\GitHub\AE-Tools\`. Native Windows AEFT 25–27 dialogs, live sync-client replication, and owner-signed ZXP/EXE packaging remain pending live AE acceptance.
+- `host.jsx` SHA-256 `57bb680da69735175ed04249e36c5af68f526dd987c64dcfafd2f2ee8edd80ac`
+- `AE-Tools-2.9.8-CEP.zip` SHA-256 `c366d3f57f2bb7ece31dbcffd4c397b052c25a1c0eff86483acbe766a2c96098`
 
 ## 2.9.7 Global Cross-Project Saved Library, Monochrome Settings Redesign & 169-Icon Picker
 

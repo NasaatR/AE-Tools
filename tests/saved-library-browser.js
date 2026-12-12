@@ -1,0 +1,187 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+// Exercise the actual dock, detached Settings, CEP wire format and compiled host against
+// the same temporary File/Folder and layer doubles as the ES3 contract suite.
+module.exports = async function checkSavedLibrary(browser, trackPage) {
+  const { studio } = require("./saved-studio");
+  const s = studio(), name = "Title & shape", target = path.join(s.root, "Яндекс Диск 100% 'team'");
+  fs.mkdirSync(target);
+  s.faults.folder = target;
+  const layer = s.comp.layers.addText();
+  layer.threeDLayer = true;
+  const fx = layer.add("Glow", 33);
+  fx.selected = true;
+  fx.property(1).setValueAtTime(2, 55);
+  layer.add("Blur", 4);
+  const add = (kind, title, labels) => {
+    assert.equal(s.run(kind)[0], "ok");
+    const id = s.run("savedButtonList").at(-5);
+    assert.equal(s.run("savedRename", [id, encodeURIComponent(title), encodeURIComponent(labels)])[0], "ok");
+    return id;
+  };
+  const glow = add("saveEffects", "Soft glow", "FX, видео");
+  s.comp.layers.addShape();
+  const id = add("saveLayers", name, "Titles, Объём");
+  for (const l of s.comp.stack) l.selected = false;
+  s.comp.layers.addNull();
+  add("saveLayers", "Controller", "Rig");
+  const context = await browser.newContext({ viewport: { width: 380, height: 560 } });
+  const commands = [];
+  await context.exposeFunction("mockHost", code => {
+    const [, cmd, args] = /^AETools\.run\('([A-Za-z]+)','([^']*)',''\)$/.exec(code) || [];
+    if (!cmd) return "error|Unexpected command";
+    commands.push(cmd);
+    if (cmd === "ping") return "ok|Connected|27|1|Windows";
+    return s.run(cmd, args ? args.split(",") : []).map(encodeURIComponent).join("|");
+  });
+  await context.addInitScript(() => {
+    window.__adobe_cep__ = { evalScript(code, reply) { window.mockHost(code).then(reply); } };
+  });
+  const dock = await context.newPage();
+  const btn = (page, label) => page.getByRole("button", { name: label, exact: true });
+  const active = locator => locator.evaluate(n => document.activeElement === n);
+  const key = (page, code, key, mods = {}) => page.evaluate(([code, key, mods]) => {
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { ...mods, key, code, bubbles: true, cancelable: true }));
+  }, [code, key, mods]);
+  trackPage(dock);
+  try {
+    await dock.goto(pathToFileURL(path.resolve("build/panel/index.html")).href);
+    const tile = btn(dock, name);
+    await tile.waitFor();
+    assert.match(await tile.getAttribute("title"), /Shape · Text · 2 layers · FX 2 · Keyframed · 3D/);
+    assert.equal(await tile.locator(".dock-badge").isVisible(), true);
+    const opened = dock.waitForEvent("popup");
+    await tile.click({ button: "right" });
+    const w = await opened;
+    trackPage(w);
+    const search = w.getByRole("searchbox", { name: "Find saved buttons" });
+    const folder = w.getByRole("textbox", { name: "Saved library folder" });
+    const card = value => w.locator('[data-edit-slot="' + value + '"]');
+    const visible = w.locator(".saved-card:visible");
+    await card(id).waitFor();
+    assert.equal(await visible.count(), 3);
+    assert.deepEqual(await card(glow).locator(".saved-badge").allTextContents(), ["FX 1", "Keyframed"]);
+    assert.equal(await folder.inputValue(), (s.disk + "/").replace(/\\/g, "/"));
+    assert.equal(await btn(w, "Reset to default").isDisabled(), true);
+    await w.setViewportSize({ width: 780, height: 700 });
+    await w.screenshot({path: "build/saved-library.png"});
+    await key(w, "KeyF", "а", { ctrlKey: true });
+    assert.ok(await active(search));
+    await search.fill("объем 3d");
+    assert.equal(await visible.count(), 1);
+    await search.press("ArrowDown");
+    assert.ok(await active(card(id)));
+    await key(w, "KeyF", "а");
+    await dock.waitForFunction(id => ToolState.data.favorites.includes(id), id);
+    await key(w, "KeyF", "А", { shiftKey: true });
+    assert.equal(await btn(w, "Filter favorite saved buttons").getAttribute("aria-pressed"), "true");
+    await w.keyboard.press("Escape");
+    assert.ok(await active(search));
+    assert.equal(await visible.count(), 3);
+    await btn(w, "Filter tag · видео").click();
+    assert.equal(await visible.count(), 1);
+    await btn(w, "Filter favorite saved buttons").click();
+    assert.equal(await visible.count(), 0);
+    assert.ok(await w.locator(".library-empty").isVisible());
+    await btn(w, "Clear saved filters").click();
+    await search.press("ArrowDown");
+    assert.ok(await active(card(glow)));
+    await w.keyboard.press("End");
+    await w.keyboard.press("Home");
+    assert.ok(await active(card(glow)));
+    await w.keyboard.press("ArrowRight");
+    assert.ok(await active(card(id)));
+    await w.keyboard.press("Enter");
+    assert.equal(await card(id).getAttribute("aria-pressed"), "true");
+    assert.equal(commands.includes("recallSaved"), false);
+    await w.keyboard.press("F2");
+    assert.ok(await active(w.getByRole("textbox", { name: "Button name" })));
+    await card(id).focus();
+    await key(w, "Slash", ".");
+    assert.ok(await active(search));
+    await search.fill("tint");
+    await key(w, "KeyF", "а");
+    assert.equal(await search.inputValue(), "tint");
+    await search.press("Escape");
+    const tagInput = w.getByRole("textbox", { name: "Button tags" });
+    await tagInput.fill("Draft");
+    await tagInput.press("Escape");
+    assert.equal(await tagInput.inputValue(), "Titles, Объём");
+    await tagInput.fill("Intro, Объём");
+    await tagInput.press("Tab");
+    await btn(w, "Filter tag · Intro").waitFor();
+    const rename = w.getByRole("textbox", {name: "Button name"});
+    await rename.fill("Заставка | A");
+    await rename.press("Tab");
+    await btn(dock, "Заставка | A").waitFor();
+    await btn(w, "Edit Saved buttons · Заставка | A").waitFor();
+    assert.equal(s.run("savedButtonList")[9], "Заставка | A");
+    await search.fill("intro");
+    add("saveLayers", "A long name — " + "Ж".repeat(55), "Без пробелов, " + "Я".repeat(180));
+    await dock.evaluate(() => refreshSavedButtons());
+    await w.waitForFunction(() => document.querySelectorAll(".saved-card").length === 4);
+    assert.ok(await active(search));
+    assert.equal(await search.inputValue(), "intro");
+    assert.equal(await visible.count(), 1);
+    await btn(w, "Export All Saved Buttons Pack").click();
+    await w.getByText("Exported 4 saved button(s).", {exact: true}).first().waitFor();
+    const exported = JSON.parse(fs.readFileSync(path.join(s.root, "exchange.json"), "utf8"));
+    assert.equal(exported.buttons.length, 4);
+    await btn(w, "Choose folder").click();
+    await w.waitForFunction(() => document.querySelector(".library-path").value.includes("Яндекс Диск"));
+    assert.equal(await visible.count(), 0);
+    assert.equal(await btn(w, "Reset to default").isEnabled(), true);
+    assert.equal(await dock.evaluate(() => JSON.stringify(ToolState.exportSnapshot(PRODUCT_VERSION)).includes("Яндекс Диск")), false);
+    await btn(w, "Import Pack").click();
+    await w.waitForFunction(() => document.querySelectorAll(".saved-card").length === 4);
+    assert.equal(await visible.count(), 4);
+    await btn(w, "Filter favorite saved buttons").click();
+    assert.equal(await visible.count(), 1);
+    await card(id).focus();
+    await key(w,"KeyF","а");
+    assert.equal(await visible.count(), 0);
+    assert.ok(await active(search));
+    await btn(w,"Clear saved filters").click();
+    const other = studio(s.root);
+    assert.equal(other.run("savedRename", [id, "External", "Client"])[0], "ok");
+    await dock.evaluate(() => refreshSavedButtons());
+    await btn(dock, "External").waitFor();
+    await btn(w, "Edit Saved buttons · External").waitFor();
+    await w.emulateMedia({ reducedMotion: "reduce" });
+    await w.waitForTimeout(170);
+    assert.equal(await w.evaluate(() => document.querySelector(".saved-card").getAnimations({ subtree: true }).length), 0);
+    for (const width of [210, 340, 480, 641, 780, 925]) {
+      await w.setViewportSize({width, height: 650});
+      const result = await w.evaluate(() => {
+        const sheet = document.getElementById("sheetBody");
+        const ui = [...document.querySelectorAll(".library-storage, .saved-browser, .saved-badge, .saved-card, .saved-star")];
+        const neutral = value => {
+          const rgb = value.match(/[\d.]+/g);
+          return !rgb || (rgb[0] === rgb[1] && rgb[0] === rgb[2]);
+        };
+        return [sheet.scrollWidth <= sheet.clientWidth + 1,
+          ui.every(n => ["color", "backgroundColor", "borderLeftColor"].every(k => neutral(getComputedStyle(n)[k])))];
+      });
+      assert.deepEqual(result, [true, true], "library width " + width);
+    }
+    fs.renameSync(target, target + "-offline");
+    await dock.evaluate(() => refreshSavedButtons().catch(() => {}));
+    await w.locator(".library-notice").filter({hasText:"offline"}).waitFor();
+    assert.equal(await visible.count(), 0);
+    assert.equal(await btn(w,"Import Pack").isDisabled(), true);
+    assert.equal(await folder.inputValue(), (target+"/").replace(/\\/g, "/"));
+    await btn(w, "Reset to default").click();
+    await btn(dock, "Заставка | A").waitFor();
+    assert.equal(await folder.inputValue(), (s.disk + "/").replace(/\\/g, "/"));
+    for (const command of ["savedChooseFolder","savedResetFolder","savedExportPack","savedImportPack"])
+      assert.equal(commands.filter(c => c === command).length, 1);
+    await w.close();
+    await btn(dock, "Заставка | A").click();
+    await dock.waitForFunction(() => document.getElementById("status").textContent.startsWith("Inserted 2"));
+  } finally {
+    await context.close();
+  }
+};

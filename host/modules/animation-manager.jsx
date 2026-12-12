@@ -1,7 +1,7 @@
 // The layer owns the animator and effect groups. Keep indices only until that
 // group changes, then resolve children again. Never delete a Layer Transform key.
 function expressionString(name) {
-    return '"'+name.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r/g,"\\r").replace(/\n/g,"\\n")+'"';
+    return savedJSON.stringify(String(name));
 }
 function animationContext(l) {
     var text=l.property("ADBE Text Properties"), tr=l.property("ADBE Transform Group");
@@ -53,7 +53,7 @@ function clearControl(p,value) {
 function cleanCue(m) {
     if (m.label || m.duration || m.url || m.chapter || m.frameTarget || m.cuePointName || m.protectedRegion) { return false; }
     var tags=markerTags(m), key;
-    for (key in tags) { if (tags.hasOwnProperty(key) && !/^aeTools(Motion|Reveal|Fader|Phase)$/.test(key)) { return false; } }
+    for (key in tags) { if (Object.prototype.hasOwnProperty.call(tags,key) && !/^aeTools(Motion|Reveal|Fader|Phase)$/.test(key)) { return false; } }
     return true;
 }
 function cuePhase(m) {
@@ -73,7 +73,14 @@ function planAnimationRemoval(args) {
         var ctx=animationContext(l), r=animationInventory(ctx,true), fx=ctx.effects, anims=ctx.anims, marks=ctx.marks;
         var delFx={}, delAnim={}, delMarks={}, ops=[], touched=false, keep=[false,false], involved=[false,false], i,j,k,p;
         function mark(list,ids) { for (var x=0;x<ids.length;x++) { list[ids[x]]=true; touched=true; } }
-        function set(p,v) { if (p) { ops.push(function(){clearControl(p,v);}); touched=true; } }
+        function set(p,v) {
+            if (!p) { return; }
+            // Removing one phase must not erase a user's animation on a shared effect.
+            if (p.numKeys || p.expression || p.isTimeVarying) {
+                fail("A shared motion control is animated. Edit it in Effect Controls before removing one phase.");
+            }
+            ops.push(function(){clearControl(p,v);}); touched=true;
+        }
         function selected(f,j) {return (!family || family===f) && (phase===2 || phase===j);}
         var keepText=false;
         for (j=0;j<2;j++) {
@@ -198,9 +205,17 @@ function animationSnapshot() {
         for(j=0;j<r.reveals.length;j++){fields.push(r.reveals[j].i,r.reveals[j].start && r.reveals[j].start.expression);}
         for(j=0;j<ctx.channels.length;j++){fields.push(ctx.channels[j] && ctx.channels[j].expression || "");}
         for(j=1;ctx.marks && j<=ctx.marks.numKeys;j++){
-            var mark=ctx.marks.keyValue(j);fields.push(ctx.marks.keyTime(j),mark.comment,cleanCue(mark));
+            var mark=ctx.marks.keyValue(j), tags=markerTags(mark);
+            fields.push(ctx.marks.keyTime(j),mark.comment,cleanCue(mark),tags.aeToolsReveal,tags.aeToolsMotion,
+                tags.aeToolsFader,tags.aeToolsPhase);
         }
-        states.push(fields.join("|"));
+        // Include boundaries so names or expressions containing "|" cannot alias adjacent fields.
+        var signature = "";
+        for (j=0; j<fields.length; j++) {
+            var part = String(fields[j]);
+            signature += part.length + ":" + part;
+        }
+        states.push(signature);
     }
     var data=comp.frameDuration+"|"+states.sort().join(";"), hash=5381;
     for(i=0;i<data.length;i++){hash=((hash*33)^data.charCodeAt(i))>>>0;}
@@ -217,6 +232,7 @@ register("editFader",function(args){
     function plan(l){
         var ctx=animationContext(l),r=animationInventory(ctx),i,j;
         if(!r.faders.length && (r.oldFaders.length || r.oldFields.length)){fail("Remove this legacy 1.4 Auto Fader before applying Layer Motion.");}
+        if (mask && r.faders.length > 1) { fail("Resolve duplicate Layer Motion effects before editing."); }
         for(i=0;i<r.faders.length;i++){
             var fx=ctx.effects.property(r.faders[i]), isV2=fx.matchName===faderMatchV2, cueNames=[], cueTimes=[];
             var schema=isV2?faderFieldsV2:faderFields;
@@ -225,18 +241,23 @@ register("editFader",function(args){
             var existingCue=[null,null], finalCue=[null,null], mIdx;
             for(mIdx=1;ctx.marks && mIdx<=ctx.marks.numKeys;mIdx++){
                 var mc=ctx.marks.keyValue(mIdx).comment;
-                if(mc==="In" && existingCue[0]===null){existingCue[0]=ctx.marks.keyTime(mIdx);}
-                if(mc==="Out" && existingCue[1]===null){existingCue[1]=ctx.marks.keyTime(mIdx);}
+                if (mc === "In" || mc === "Out") {
+                    var phaseIndex = mc === "In" ? 0 : 1;
+                    if ((mask & 1) && existingCue[phaseIndex] !== null) {
+                        fail("Resolve duplicate " + mc + " markers before changing phases.");
+                    }
+                    existingCue[phaseIndex] = ctx.marks.keyTime(mIdx);
+                }
             }
             finalCue[0]=existingCue[0]; finalCue[1]=existingCue[1];
             for(j=0;j<schema.length;j++){
                 var bit=bits[j];
                 var active=bit===-1?!!(mask&((1<<5)|(1<<6))):bit===-2?!!(mask&((1<<7)|(1<<8))):!!(mask&(1<<bit));
                 if(!active){continue;}
-                var p=fx.property(schema[j]);
-                if (!readAnimationControl(p)) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
-                if(l.locked || p.numKeys || p.expression || p.isTimeVarying){fail("This control is locked or animated. Edit it in Effect Controls.");}
-                if(p.value===vals[j]){continue;}
+                var p=savedTree.prop(fx, schema[j]), control=readAnimationControl(p);
+                if (!control) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
+                if(l.locked || control.keys || control.expression || p.isTimeVarying){fail("This control is locked or animated. Edit it in Effect Controls.");}
+                if (j < 2 && vals[j] && !ctx.marks) { fail("The target has no marker channel."); }
                 if (j<2 && vals[j] && ctx.marks) {
                     var label=j?"Out":"In";
                     if(existingCue[j]===null){
@@ -251,12 +272,14 @@ register("editFader",function(args){
                         cueNames.push(label); cueTimes.push(boundary); finalCue[j]=boundary;
                     }
                 }
-                (function(p,v){steps.push(function(){p.setValue(v);});}(p,vals[j]));
+                if (control.value !== vals[j]) {
+                    (function(p,v){steps.push(function(){p.setValue(v);});}(p,vals[j]));
+                }
+            }
+            if ((mask & 1) && vals[0] && vals[1] && finalCue[0]!==null && finalCue[1]!==null && finalCue[0]>=finalCue[1]-0.00001) {
+                fail("The restored In and Out markers would overlap on this layer.");
             }
             if (cueNames.length) {
-                if (vals[0] && vals[1] && finalCue[0]!==null && finalCue[1]!==null && finalCue[0]>=finalCue[1]-0.00001) {
-                    fail("The restored In and Out markers would overlap on this layer.");
-                }
                 var added=pendingCues(ctx.marks,cueNames,cueTimes);
                 for (var c=0;c<added.length;c++) {
                     (function(marks,name,time){steps.push(function(){
@@ -286,6 +309,23 @@ register("editReveal",function(args){
         var ctx=animationContext(l),r=animationInventory(ctx), marks=ctx.marks;
         if(!r.reveals.length){return;}
         if(l.locked || r.reveals.length!==1){fail("Unlock the layer and select a single character reveal per layer.");}
+        if (!marks || l.outPoint <= l.inPoint || l.stretch < 0) { fail("Retime a forward reveal with an available marker channel."); }
+        var selector = r.reveals[0].start, markers = {};
+        if (!selector || !selector.canSetExpression || selector.numKeys ||
+            !/^var introFrames\s*=\s*\d+,\s*withExit\s*=\s*[01],\s*exitFrames\s*=\s*\d+;/.test(selector.expression || "")) {
+            fail("This reveal is incomplete or customized. Its selector was preserved.");
+        }
+        var originalBody = selector.expression.replace(/^[^;]+;\s*/, "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+        var normalBody = revealExpression.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+        if (originalBody !== normalBody && originalBody !== normalBody.replace(/var entryEnd\s*=[^;]+;/,"var entryEnd = inPoint;")) {
+            fail("The reveal expression was customized. Edit its markers directly.");
+        }
+        for (var mi=1; mi<=marks.numKeys; mi++) {
+            var caption = marks.keyValue(mi).comment;
+            if (caption !== "In" && caption !== "Out") { continue; }
+            if (markers[caption]) { fail("The reveal has duplicate " + caption + " markers."); }
+            markers[caption]=true;
+        }
         var existing=r.reveals[0],newFrames=revealFrames(ctx,existing,fd), ends=[l.inPoint, l.outPoint-fd],moves=[], moved={}, additions=[], planned=[], j, k;
         for(j=0;j<2;j++){
             if(args[0]!==2 && j!==args[0]){continue;}
@@ -316,7 +356,6 @@ register("editReveal",function(args){
                 if(Math.abs(marks.keyTime(k)-planned[j])<0.00001){fail("Another marker occupies the requested reveal boundary.");}
             }
         }
-        if(!existing.start || !existing.start.canSetExpression){fail("Remove this incomplete character reveal and apply it again.");}
         steps.push(function(){
             var h; moves.sort(function(a,b){return b-a;});
             for(h=0;h<moves.length;h++){marks.removeKey(moves[h]);}

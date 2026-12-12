@@ -3,11 +3,12 @@ const fs = require("node:fs"),
   path = require("node:path"),
   os = require("node:os");
 const code = fs.readFileSync("build/panel/host.jsx", "utf8");
-const { after } = require("node:test");
 const roots = new Set();
-after(() => {
+function cleanup() {
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
-});
+}
+if (process.env.NODE_TEST_CONTEXT) require("node:test").after(cleanup);
+else process.once("exit", cleanup);
 
 class Property {
   constructor(match, value = 0) {
@@ -178,7 +179,7 @@ function studio(directory) {
     disk = path.join(root, "Nasaat", "AE Tools", "saved-buttons");
   class Folder {
     constructor(name) {
-      this.fsName = name;
+      this.fsName = path.normalize(name);
     }
     get exists() {
       return fs.existsSync(this.fsName);
@@ -187,11 +188,17 @@ function studio(directory) {
       fs.mkdirSync(this.fsName);
       return true;
     }
+    getFiles() {
+      return fs.readdirSync(this.fsName);
+    }
+    static selectDialog() {
+      return faults.folder ? new Folder(faults.folder) : null;
+    }
   }
   Folder.userData = new Folder(root);
   class File {
     constructor(name) {
-      this.fsName = name;
+      this.fsName = path.normalize(name);
     }
     get name() {
       return path.basename(this.fsName);
@@ -204,12 +211,14 @@ function studio(directory) {
     }
     open(mode) {
       this.mode = mode;
+      if (mode === "w" && faults.readOnly && this.fsName.startsWith(faults.readOnly)) return false;
       return mode === "w" || this.exists;
     }
     close() {
       return true;
     }
     read() {
+      faults.onRead?.(this.fsName);
       return fs.readFileSync(this.fsName, "utf8");
     }
     write(s) {
@@ -221,6 +230,7 @@ function studio(directory) {
       return true;
     }
     rename(name) {
+      if (faults.beforeRename) faults.beforeRename(name, this.fsName);
       if (faults.rename === name && this.fsName.endsWith(".tmp")) return false;
       const next = path.join(path.dirname(this.fsName), name);
       fs.renameSync(this.fsName, next);
@@ -322,14 +332,19 @@ function studio(directory) {
       Object.defineProperty(position, "dimensionsSeparated", {
         get: () => !!position.followers,
         set: (v) => {
-          if (!v || position.followers) return;
           const tr = position.parentProperty;
+          if (!v && position.followers) {
+            tr.children.splice(1, position.followers.length);
+            delete position.followers;
+          }
+          if (!v || position.followers) return;
           position.followers = [0, 1].map((i) =>
             Object.assign(new Property("ADBE Position_" + i), { parentProperty: tr, isSeparationFollower: true }),
           );
           tr.children.splice(1, 0, ...position.followers);
         },
       });
+      if (faults.separated) position.dimensionsSeparated = true;
       if (type === "text") {
         this.doc = new TextDocument();
         this.groups.push(new Group("ADBE Text Properties", [new Property("ADBE Text Document", this.doc)]));

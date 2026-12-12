@@ -1,7 +1,7 @@
 # AE Tools
 
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.7-191919)
+![Version](https://img.shields.io/badge/version-2.9.8-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -13,7 +13,7 @@
 
 ## Превью
 
-- **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит 9 живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
+- **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит 10 живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
 - **Наборы иконок:** Доступны **169 монохромных SVG-иконок** (Lucide + кастомные AE-символы в 13 категориях с RU/EN-поиском) и опциональные **Frosted** для 46 настраиваемых слотов плюс любые глобальные сохранённые кнопки.
 
 <details>
@@ -53,7 +53,19 @@
 - **Reveal text by character:** Нативный текстовый аниматор прозрачности по маркерам `In` и опциональному `Out` без изменения Source Text.
 - **Manage animations:** Редактор выбранных слоёв для **Text Move**, **Layer Motion** (с полной совместимостью со старым `Auto Fader` 1.5/1.4) и **Character Reveal** с независимыми сторонами и ходом `In`/`Out`, пофазной правкой и очисткой (`Remove animations`).
 - **Transition Shifter:** Покадровый **Shift**, **Stagger** (слои или переходы; по возрастанию, убыванию, случайно, в порядке выделения) и **Align** к курсору (`Shift+клик` даёт шаг `5×`).
-- **Глобальные сохранённые слои и эффекты:** Хранятся во внешней библиотеке `Folder.userData/Nasaat/AE Tools/saved-buttons/` (`library.json` + UUID-файлы), работают между любыми проектами AE в позицию плейхеда без перехвата буфера обмена, поддерживают 2D-адаптацию (`Adapt to composition` / `Keep original size`), тихую одноразовую миграцию старых проектных шаблонов, теги, экспорт и импорт JSON.
+- **Глобальные сохранённые слои и эффекты:** По умолчанию хранятся в папке `Folder.userData/Nasaat/AE Tools/saved-buttons/` (`library.json` + UUID-файлы), работают между любыми проектами AE в позицию плейхеда без перехвата буфера обмена, поддерживают 2D-адаптацию (`Adapt to composition` / `Keep original size`), тихую одноразовую миграцию старых проектных шаблонов, теги, экспорт и импорт JSON.
+
+### Одна библиотека на нескольких компьютерах
+
+Открой **Settings → Icons → Global Saved Library**. Путь сохраняется отдельно на каждом компьютере. **Choose folder** и **Reset to default** переключают библиотеку. Файлы в прежней папке остаются на месте.
+
+1. На первом компьютере нажми **Export All Saved Buttons Pack** и сохрани JSON за пределами библиотеки. В пакет попадут все кнопки, даже если список отфильтрован.
+2. Создай отдельную папку в Яндекс Диске или Dropbox, включи доступ к файлам офлайн, нажми **Choose folder** и выбери её. Для переноса кнопок нажми **Import Pack** один раз.
+3. Дождись синхронизации, затем на втором компьютере выбери локальную копию этой папки. Приложение облачного диска синхронизирует `library.json` и файлы кнопок. Панель перечитывает список, пока открыта и видна. Заверши синхронизацию до правок на другом компьютере.
+
+Названия и теги хранятся вместе с кнопками. Избранное, раскладка и внешний вид остаются в локальных настройках. Пакет до 64 МиБ хранит ссылки на футажи. Установи нужные шрифты и плагины, обеспечь доступ к медиа и импортируй только проверенные файлы, поскольку в них могут быть выражения AE.
+
+**Поиск и управление.** На карточке и в подсказке видны типы слоёв, число вставляемых слоёв, эффекты, ключи и 3D. Для поиска по названию, тегу или типу нажми `Ctrl+F` или `/`. Тег и фильтр со звездой работают вместе. Стрелки и `Home`/`End` перемещают фокус. `Enter` или пробел открывает параметры карточки, `F2` меняет имя, `F` добавляет в избранное или убирает из него, `Shift+F` показывает избранное, `Esc` очищает фильтры. Горячие клавиши работают в русской и английской раскладках.
 
 ---
 
@@ -95,15 +107,15 @@
 
 ### Установка в Windows
 - **Подписанный установщик:** Скачай `AE-Tools-<версия>-Setup.exe` со страницы [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (актуальный опубликованный пререлиз: `v2.8`), закрой After Effects и запусти установку в `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Портативный CEP ZIP (`2.9.7`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
+- **Портативный CEP ZIP (`2.9.8`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
 
 ### Локальная разработка и проверки (Node 22+, Chrome/Chromium)
 ```bash
 npm ci
-npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 135 автотестов (включая ZIP)
+npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 167 автотестов (включая ZIP)
 npm run test:ui  # Playwright Chromium UI-набор (210–925 px), проверка 0 ошибок консоли и скриншоты build/*.png
-npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.7-CEP.zip (+ .sha256)
+npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.8-CEP.zip (+ .sha256)
 ```
 
-- **Проверено локально (`2.9.7`):** Acorn ES3 AST-проверка всех 15 исходников `host/**/*.jsx`, выражений и собранного `host.jsx`, `135` модульных/контрактных/host/ZIP тестов (`npm test`) — включая глобальную библиотеку сохранённых кнопок, 169 SVG-иконок с RU/EN-поиском, переработанный монохромный интерфейс Settings и все 6 фиксов стабильности, а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) на `210–925 px`.
+- **Проверено локально (`2.9.8`):** Acorn ES3 AST-проверка всех 15 исходников `host/**/*.jsx`, выражений и собранного `host.jsx`, `167` модульных/контрактных/host/ZIP тестов (`npm test`) — включая смену папок, импорт пакетов, бейджи и глобальную библиотеку сохранённых кнопок, 169 SVG-иконок с RU/EN-поиском, переработанный монохромный интерфейс Settings и исправления хост-скриптов, а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) на `210–925 px`.
 - **Открытый этап на живом AE:** Установка на реальной машине с Windows 11 / AE 25–27, подписанный пакет `.zxp` / `.exe` (`ZXPSignCmd` + NSIS 3 + сертификат владельца) и визуальная сверка 4 эталонных FFX остаются открытыми в [PROJECT_STATE.md](PROJECT_STATE.md).

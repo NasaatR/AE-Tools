@@ -1,8 +1,10 @@
 /* Numeric commands plus a narrow UUID protocol. User text is percent-encoded data. */
 window.AEBridge = (() => {
   const runtime = window.__adobe_cep__;
+  const dialogs = ["savedImport", "savedLibraryInfo", "savedChooseFolder", "savedResetFolder",
+    "savedExportPack", "savedImportPack"];
   const ids = new Set([
-    "savedImport",
+    ...dialogs,
     "savedExport",
     "savedRename",
     "savedDelete",
@@ -21,13 +23,17 @@ window.AEBridge = (() => {
   async function run(id, args = [], scope = "", options = {}) {
     if (!runtime) throw Error("Open AE Tools in After Effects to run this command.");
     if (!ids.has(id) || !Array.isArray(args)) throw Error("Invalid command or parameter.");
+    // A folder or pack path never crosses into executable source. AE hosts the native dialogs.
+    if (dialogs.includes(id) && args.length) throw Error("Invalid library parameters.");
+    if (id === "savedButtonList" && args.length && (args.length !== 1 || args[0] !== 2))
+      throw Error("Invalid library protocol.");
     let wire;
     if (["recallSaved", "savedExport", "savedRename", "savedDelete"].includes(id)) {
       if (typeof args[0] !== "string" || !DockIcons.globalId.test(args[0])) throw Error("Invalid saved button ID.");
       const encode = (text) => encodeURIComponent(text).replace(/'/g, "%27");
       if (
         id === "savedRename" &&
-        args.length === 3 &&
+        (args.length === 3 || (args.length === 4 && [1, 2].includes(args[3]))) &&
         typeof args[1] === "string" &&
         typeof args[2] === "string" &&
         args[1].length <= 80 &&

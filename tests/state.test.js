@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { version: productVersion } = require("../package.json");
 
 const catalogScript = fs.readFileSync("build/panel/catalog.js", "utf8");
 const iconScript = fs.readFileSync("build/panel/ui/icon-library.js", "utf8");
@@ -29,8 +30,8 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   const { ToolState } = makeToolState();
   const initialNames = plain(ToolState.listPresets()).map((p) => p.id);
   assert.deepEqual(initialNames, ["all", "text-motion", "timeline-cut", "layers-comp"]);
-  assert.equal("preset" in ToolState.exportSnapshot("2.9.7").layout, false);
-  assert.equal("presets" in ToolState.exportSnapshot("2.9.7"), false);
+  assert.equal("preset" in ToolState.exportSnapshot(productVersion).layout, false);
+  assert.equal("presets" in ToolState.exportSnapshot(productVersion), false);
 
   assert.throws(() => ToolState.savePreset("   ", ["anchor"]), /Enter a preset name/);
   assert.throws(() => ToolState.savePreset("Empty", []), /Show at least one tool/);
@@ -40,7 +41,7 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   assert.equal(ToolState.data.activePreset, customId);
   assert.equal(ToolState.presetById(customId).name, "Title Rig");
 
-  const snap = plain(ToolState.exportSnapshot("2.9.7"));
+  const snap = plain(ToolState.exportSnapshot(productVersion));
   assert.equal(snap.layout.preset, customId);
   assert.deepEqual(snap.presets[customId], { name: "Title Rig", ids: ["textMoveIn", "textMoveOut", "textReveal"] });
 
@@ -66,7 +67,7 @@ test("savePreset enforces unique suffixes and 16-preset limit", () => {
 
 test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot counts palette token changes", () => {
   const { ToolState } = makeToolState();
-  const custom = ToolState.exportSnapshot("2.9.7");
+  const custom = ToolState.exportSnapshot(productVersion);
   custom.appearance.gap = 0;
   custom.appearance.round = 0;
   custom.appearance.motion = false;
@@ -77,7 +78,7 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   const preview = ToolState.parseSettingsSnapshot(JSON.stringify(custom));
   assert.equal(preview.summary.appearanceChanges, 6);
 
-  ToolState.saveUserDefault("2.9.7", JSON.stringify(custom));
+  ToolState.saveUserDefault(productVersion, JSON.stringify(custom));
   assert.equal(ToolState.defaultAppearanceValue("gap"), 0);
   assert.equal(ToolState.defaultAppearanceValue("round"), 0);
   assert.equal(ToolState.defaultAppearanceValue("motion"), false);
@@ -159,9 +160,9 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
 
   // Promoting an appearance-only snapshot freezes current layout/tools instead of tracking future edits
   ToolState.data.hidden = ["sequence"];
-  const appOnly = ToolState.exportSnapshot("2.9.7", { appearanceOnly: true });
+  const appOnly = ToolState.exportSnapshot(productVersion, { appearanceOnly: true });
   appOnly.appearance.gap = 12;
-  ToolState.saveUserDefault("2.9.7", JSON.stringify(appOnly));
+  ToolState.saveUserDefault(productVersion, JSON.stringify(appOnly));
   ToolState.data.hidden = ["anchor", "align"];
   assert.equal(ToolState.resetLayout("default"), "saved");
   assert.deepEqual(plain(ToolState.data.hidden), ["sequence"]);
@@ -181,7 +182,7 @@ test("merge import preserves existing custom presets, favorites, uploaded icons,
   const incoming = {
     format: "AE Tools settings",
     schema: 1,
-    productVersion: "2.9.7",
+    productVersion,
     appearance: { theme: "Light", gap: 0 },
     layout: { order: ["sequence", "anchor"], hidden: ["workArea"], favorites: ["sequence"] },
     tools: { sequence: { overlap: 15 } },
@@ -236,9 +237,9 @@ test("saved IDs survive startup before the host poll, snapshots, merge, legacy m
   const preset = t.savePreset("Title group", [old]);
   t.save();
   const { ToolState: reloaded } = makeToolState(Object.fromEntries(store));
-  reloaded.saveUserDefault("2.9.7");
+  reloaded.saveUserDefault(productVersion);
   assert.ok(reloaded.remapSaved(old,id));
-  const snapshot = plain(reloaded.exportSnapshot("2.9.7"));
+  const snapshot = plain(reloaded.exportSnapshot(productVersion));
   for (const key of ["order","hidden","wide","favorites"]) {
     assert.equal(snapshot.layout[key][0], id);
     assert.equal(snapshot.layout[key].filter(s=>s.startsWith("saved.")).length, 1);
@@ -290,4 +291,32 @@ test("the CEP saved-button protocol admits only UUIDs and encoded metadata",asyn
   await assert.rejects(run("savedDelete",["../library.json"]),/Invalid/);
   await assert.rejects(run("savedRename",[id,"x".repeat(81),""]),/Invalid/);
   assert.equal(calls.length,1);
+});
+
+test("release version stays aligned across the lockfile, both CEP entries, UI, installer and docs", () => {
+  const lock = require("../package-lock.json");
+  assert.equal(lock.version, productVersion);
+  assert.equal(lock.packages[""].version, productVersion);
+  const manifest = fs.readFileSync("panel/CSXS/manifest.xml", "utf8");
+  assert.ok(manifest.includes('ExtensionBundleVersion="' + productVersion + '"'));
+  assert.deepEqual(Array.from(manifest.matchAll(/<Extension Id="com\.nasaat\.aetools\.(?:panel|settings)" Version="([^"]+)"/g), m => m[1]),
+    [productVersion, productVersion]);
+  for (const [file, fragment] of [
+    ["panel/ui/panel.js", 'window.PRODUCT_VERSION || "' + productVersion + '"'],
+    ["installer/setup.nsi", '!define VERSION "' + productVersion + '"'],
+    ["installer/NOTES.md", "AE-Tools-" + productVersion + "-Setup.exe"],
+    ["README.md", "badge/version-" + productVersion + "-"],
+    ["README.ru.md", "badge/version-" + productVersion + "-"],
+  ]) assert.ok(fs.readFileSync(file, "utf8").includes(fragment), file);
+});
+
+test("stock panel and Settings tokens are neutral and no left accent or grayscale filter can cover HSV", () => {
+  const css = fs.readFileSync("build/panel/ui/panel.css", "utf8");
+  assert.doesNotMatch(css, /filter\s*:[^;{}]*grayscale|border-(?:left|inline-start)\b/i);
+  const colors = Array.from(css.matchAll(/--[\w-]+\s*:\s*#([0-9a-f]{3,8})\b/ig), m => m[1]);
+  assert.ok(colors.length >= 30);
+  for (const color of colors) {
+    const rgb = color.length <= 4 ? color.slice(0, 3).split("") : color.slice(0, 6).match(/../g);
+    assert.equal(new Set(rgb).size, 1, color);
+  }
 });

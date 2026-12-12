@@ -112,6 +112,9 @@ function fitBoard() {
   board.style.setProperty("--board-glyph",Math.min(side*.94,icon*(autoFit?side/tile:1))+"px");
   for (const [i,node] of nodes.entries()) {
     const [x,y,span]=best.boxes[i];
+    if (node.dataset.id?.startsWith("saved.")) {
+      node.classList.toggle("show-badge", side * span + gap * (span - 1) >= 44);
+    }
     if(node.dataset.id==="align"){
       const pad=side*span+gap*(span-1);
       node.style.setProperty("--ref-font",Math.max(8,Math.min(16,pad*.105))+"px");

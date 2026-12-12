@@ -188,8 +188,17 @@ const path = require("node:path");
     await btn(w, "Use pack default").click();
     await pick("parent").click();
     await w.getByRole("searchbox", { name: "Find an icon" }).fill("ClipDrop");
-    await btn(w, "Use ClipDrop · Save").click();
-    await p.waitForFunction(() => document.querySelector('[data-id="parent"] img')?.getAttribute("src") === "icons/glass/clip-save.webp");
+    if (await w.evaluate(() => GLASS_ICONS.includes("clip-save"))) {
+      await btn(w, "Use ClipDrop · Save").click();
+      await p.waitForFunction(() => document.querySelector('[data-id="parent"] img')?.getAttribute("src") === "icons/glass/clip-save.webp");
+    } else {
+      assert.equal(await btn(w, "Use ClipDrop · Save").count(), 0);
+      assert.equal(await w.locator(".icon-gallery .hint").innerText(), "No matching icons.");
+      assert.equal(await p.locator('[data-id="parent"] svg').count(), 1);
+      await w.getByRole("searchbox", { name: "Find an icon" }).fill("download");
+      await btn(w, "Use Download").click();
+      await p.waitForFunction(() => document.querySelector('[data-id="parent"] use')?.getAttribute("href") === "#ae-icon-download");
+    }
     await radio(w, "Line").click();
     await p.locator('[data-id="textMoveBoth"] svg').waitFor();
     await pick("direction.2").click();
@@ -237,9 +246,16 @@ const path = require("node:path");
     await radio(w, "Frosted").click();
     await pick("textMoveBoth").click();
     await btn(w, "Icon color #777777").click();
-    await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] img')?.style.filter.includes("ae-tint-777777"));
+    const hasGlass = await p.evaluate(() => GLASS_ICONS.includes("textMoveBoth"));
+    if (hasGlass)
+      await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] img')?.style.filter.includes("ae-tint-777777"));
+    else
+      await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] svg')?.style.color === "rgb(119, 119, 119)");
     await w.locator(".button-color").filter({ hasText: "Icon color" }).getByRole("button", { name: "Auto", exact: true }).click();
-    await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] img')?.style.filter === "");
+    if (hasGlass)
+      await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] img')?.style.filter === "");
+    else
+      await p.waitForFunction(() => document.querySelector('[data-icon-slot="textMoveBoth"] svg')?.style.color === "");
     await w.screenshot({ path: "build/icon-editor.png" });
     await closePrefs();
     await p.reload();
@@ -406,6 +422,10 @@ const path = require("node:path");
     const picker = w.getByRole("dialog", { name: "Background color picker" });
     await picker.waitFor();
     assert.equal(await picker.evaluate((n) => getComputedStyle(n).backgroundColor), "rgb(33, 33, 33)");
+    assert.ok(await picker.locator(".cp-sv").evaluate(n => {
+      for (let node = n; node; node = node.parentElement) if (getComputedStyle(node).filter !== "none") return false;
+      return true;
+    }));
     await w.keyboard.press("Escape");
     assert.equal(await bgSwatch.evaluate((n) => document.activeElement === n), true);
     const color = w.getByRole("textbox", { name: "Background hex" });
@@ -1337,8 +1357,9 @@ const path = require("node:path");
     });
     await regDone;
 
+    await require("./saved-library-browser")(browser, trackPage);
     assert.deepEqual(errors, []);
-    console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor and responsive sizing passed at 210–925 px.");
+    console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor, saved library and responsive sizing passed at 210–925 px.");
   } finally {
     await browser.close();
   }

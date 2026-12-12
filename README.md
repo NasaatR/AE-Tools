@@ -1,7 +1,7 @@
 # AE Tools
 
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.7-191919)
+![Version](https://img.shields.io/badge/version-2.9.8-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -13,7 +13,7 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 
 ## Previews
 
-- **Dock & Dialog Previews:** Running `npm run test:ui` renders 9 live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
+- **Dock & Dialog Previews:** Running `npm run test:ui` renders 10 live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
 - **Icon Packs:** Ships with **169 monochrome Line SVGs** (Lucide + custom AE symbols across 13 searchable RU/EN categories) and optional **Frosted** dock artwork across 46 customizable slots (23 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons) plus unlimited global saved buttons.
 
 <details>
@@ -53,7 +53,19 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 - **Reveal text by character:** Native text opacity animator driven by `In` / optional `Out` markers without modifying Source Text styling.
 - **Manage animations:** Selection-aware editor for **Text Move**, **Layer Motion** (including legacy `Auto Fader` 1.5/1.4 compatibility), and **Character Reveal** with independent `In`/`Out` sides & travel, per-phase repair, and cleanup (`Remove animations` eraser).
 - **Transition Shifter:** Frame-accurate **Shift**, **Stagger** (layers or transitions; Ascending, Descending, Random, Selection order), and playhead **Align** (`Shift+Click` for `5×` step).
-- **Global Saved Layers / Effects:** Persisted externally under `Folder.userData/Nasaat/AE Tools/saved-buttons/` (`library.json` + UUID payloads) so saved layer groups, rigs, precomps, and effect stacks recall across any AE project at the playhead (zero clipboard hijack, automatic 2D adaptation `Adapt to composition` / `Keep original size`, silent one-time migration from legacy v1 project template comps, right-click rename/tags/export/delete, and JSON import).
+- **Global Saved Layers / Effects:** Persisted by default under `Folder.userData/Nasaat/AE Tools/saved-buttons/` (`library.json` + UUID payloads) so saved layer groups, rigs, precomps, and effect stacks recall across any AE project at the playhead (zero clipboard hijack, automatic 2D adaptation `Adapt to composition` / `Keep original size`, silent one-time migration from legacy v1 project template comps, right-click rename/tags/export/delete, and JSON import).
+
+### Share a library between computers
+
+Open **Settings → Icons → Global Saved Library**. Each PC stores its own folder path. **Choose folder** and **Reset to default** switch the active folder and leave the previous library intact.
+
+1. On the first PC, click **Export All Saved Buttons Pack**. Save the JSON outside the library. It includes all saved buttons, even those hidden by a filter.
+2. Create a dedicated, locally available Yandex Disk or Dropbox subfolder. Pick it with **Choose folder**, then use **Import Pack** once to bring over existing buttons.
+3. Wait for every file to sync. On the second PC, choose that folder’s local copy. The desktop sync client transfers `library.json` and the button files. The visible dock refreshes automatically. Let one PC finish syncing before editing on another.
+
+Names and tags travel with buttons. Favorites, layout and artwork stay in local settings. Packs have a 64 MiB limit and store references to footage. Make media paths, fonts and plugins available on each PC. Use trusted files because presets can contain AE expressions.
+
+**Browse the cards.** Badges and tooltips show layer types, inserted layer count, FX count, keyframes and 3D. Search names, tags and types with `Ctrl+F` or `/`. Combine a tag with the star filter. Navigate with arrows or `Home`/`End`. Press `Enter` or `Space` to inspect, `F2` to rename, `F` to star, `Shift+F` to filter favorites and `Esc` to clear filters. Shortcuts use physical keys on RU and EN layouts.
 
 ---
 
@@ -101,23 +113,23 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 
 ### End-User Install (Windows)
 - **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published pre-release: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Portable CEP ZIP (`2.9.7`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
+- **Portable CEP ZIP (`2.9.8`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
 
 ### Local Build & Verification
 Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH` optional).
 
 ```bash
 npm ci
-npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 135 host/state/pack/window tests
+npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 167 host/state/pack/window tests
 npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px), enforces 0 console/page errors & updates build/*.png
-npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.7-CEP.zip (+ .sha256)
+npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.8-CEP.zip (+ .sha256)
 ```
 
 Open `build/panel/index.html` in Chromium for offline UI inspection. Signed Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
 
-### Verified Checks (2.9.7)
+### Verified Checks (2.9.8)
 - **Strict ES3 Host Gate:** `tools/build.js` validates all 15 `host/**/*.jsx` sources, expression drivers, and assembled `host.jsx` with Acorn `8.15.0` (`ecmaVersion: 3`, `allowReserved: "never"`, non-ES3 global/method/static-call AST checks).
-- **Automated Tests:** 135 unit/contract/host/state/pack/window tests (`npm test`) covering global cross-project Saved Buttons (`saved-library`, atomic writes/recovery, legacy migration receipts, Cyrillic/space export filenames, non-interpolated Marker/TextDocument guards, zero clipboard commands), 169-SVG categorized RU/EN icon search, `saved.*` persistence & `buttonNames` snapshots, smart unified **Move in / out / in + out**, `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks, and multi-window `SettingsWindow` sync.
+- **Automated Tests:** 167 unit/contract/host/state/pack/window tests (`npm test`) covering shared folders, transactional pack imports, badge metadata and global Saved Buttons (`saved-library`, atomic writes/recovery, legacy migration receipts, Cyrillic/space export filenames, non-interpolated Marker/TextDocument guards, zero clipboard commands), 169-SVG categorized RU/EN icon search, `saved.*` persistence & `buttonNames` snapshots, smart unified **Move in / out / in + out**, `tools/pack.js` deterministic CEP ZIP round-trip + hash/ES3 checks, and multi-window `SettingsWindow` sync.
 - **Browser UI & WCAG 2.2 AA Suite:** Playwright Chromium verification (`npm run test:ui`) across `210–925 px` with zero console/page/request errors, covering `Ctrl+K` Command Mode (`Repeat · Last`, recent ranking, `210 px` reflow), `Alt+Shift+R`, `Alt+Enter` Quick Options in Command Mode, `?` Shortcuts Guide under Cyrillic layout, enriched Diagnostic report (`Comp`, `State`, `Last command`), `Merge` vs `Replace` Import diff UI, plus Light-mode contrast (`>= 4.5:1`), `switch`/`radiogroup`/`listbox`/2D slider semantics, multi-format `HEX`/`RGB`/`HSL` color pickers, LIFO `Escape`, `badInput` recovery, and responsive reflow across all 6 Settings tabs, `Manage animations`, and `footer`.
 - **Remaining Host Gate:** Real Windows 11 / After Effects 25–27 installation, signed ZXP/EXE packaging (`ZXPSignCmd` + NSIS 3 + owner cert), and in-host visual FFX reference checks remain tracked in [PROJECT_STATE.md](PROJECT_STATE.md).
 

@@ -186,8 +186,64 @@ var savedScene = (function () {
         }
         return p;
     }
+    // Count inserted layers once. Content badges include the contents of nested comps.
+    function summary(p) {
+        var out = { layers: p.layers ? p.layers.length : 0, types: [], fx: 0, keyed: false, threeD: false },
+            seen = {};
+        function visit(n) {
+            var list = n.children || n.axes, i;
+            if (n.match === "ADBE Marker") { return; }
+            if (n.keys && n.keys.length) { out.keyed = true; }
+            if (n.match === "ADBE Effect Parade" && n.children) { out.fx += n.children.length; }
+            for (i = 0; list && i < list.length; i++) { visit(list[i]); }
+        }
+        function scene(data) {
+            var i, j, a;
+            if (data.kind === "effects") { visit(data.effects); return; }
+            for (i = 0; i < data.layers.length; i++) {
+                a = data.layers[i];
+                if (!seen[a.type]) { out.types.push(a.type); seen[a.type] = true; }
+                if (a.flags.threeDLayer || a.flags.threeDPerChar || a.type === "light" || a.type === "camera") {
+                    out.threeD = true;
+                }
+                for (j = 0; j < a.groups.length; j++) { visit(a.groups[j]); }
+                if (a.type === "comp") { scene(a.scene); }
+            }
+        }
+        scene(p);
+        return out;
+    }
     function numeric(v) {
         return typeof v === "number" && isFinite(v);
+    }
+    function vector(a, length) {
+        if (!savedJSON.array(a) || a.length !== length) { return false; }
+        for (var i = 0; i < a.length; i++) { if (!numeric(a[i])) { return false; } }
+        return true;
+    }
+    function checkValue(v, layerRef) {
+        var i, r, end = 0;
+        if (layerRef && (!numeric(v) || v < 0 || v % 1)) { fail("Invalid Layer Control index."); }
+        if (numeric(v) || typeof v === "string" || typeof v === "boolean") { return; }
+        if (savedJSON.array(v) && v.length && vector(v, v.length)) { return; }
+        if (v && v.type === "text" && typeof v.text === "string" && savedJSON.array(v.runs)) {
+            for (i = 0; i < v.runs.length; i++) {
+                r = v.runs[i];
+                if (!r || r.from !== end || !numeric(r.to) || r.to % 1 || r.to <= end || r.to > v.text.length) {
+                    fail("Invalid saved text range.");
+                }
+                end = r.to;
+            }
+            return;
+        }
+        if (v && v.type === "marker" && v.data && typeof v.data.comment === "string") { return; }
+        if (v && v.type === "shape" && v.data && savedJSON.array(v.data.vertices)) {
+            for (i = 0; i < v.data.vertices.length; i++) {
+                if (!vector(v.data.vertices[i], 2)) { fail("Invalid shape vertex."); }
+            }
+            return;
+        }
+        fail("Invalid saved property value.");
     }
     function checkNode(n, depth) {
         var i, k;
@@ -198,6 +254,7 @@ var savedScene = (function () {
             !n.match.length ||
             n.match.length > 512 ||
             (n.index !== undefined && (!numeric(n.index) || n.index < 1 || n.index % 1)) ||
+            (n.name !== undefined && typeof n.name !== "string") ||
             (n.expression !== undefined && typeof n.expression !== "string")
         ) {
             fail("Invalid property tree.");
@@ -205,7 +262,7 @@ var savedScene = (function () {
         if ((n.children ? 1 : 0) + (n.axes ? 1 : 0) + (n.keys ? 1 : 0) + (n.value !== undefined ? 1 : 0) !== 1) {
             fail("Ambiguous property value.");
         }
-        if (n.axes && (!n.axes.length || n.axes.length > 3)) {
+        if (n.axes && (n.axes.length < 2 || n.axes.length > 3)) {
             fail("Invalid separated Position.");
         }
         if (n.children || n.axes) {
@@ -228,9 +285,10 @@ var savedScene = (function () {
                 if (!k || !numeric(k.time) || k.value === undefined || (i && k.time <= n.keys[i - 1].time)) {
                     fail("Invalid keyframe.");
                 }
+                checkValue(k.value, n.layerRef);
             }
-        } else if (n.value === undefined) {
-            fail("Missing property value.");
+        } else {
+            checkValue(n.value, n.layerRef);
         }
     }
     function validate(p, depth) {
@@ -252,6 +310,9 @@ var savedScene = (function () {
             depth > 24
         ) {
             fail("Invalid saved payload.");
+        }
+        for (i = 0; i < p.warnings.length; i++) {
+            if (typeof p.warnings[i] !== "string") { fail("Invalid saved warning."); }
         }
         if (
             depth &&
@@ -293,8 +354,8 @@ var savedScene = (function () {
                 a.index % 1 ||
                 seen[a.index] ||
                 !numeric(a.stretch) ||
-                !a.stretch ||
-                !a.flags ||
+                Math.abs(a.stretch) < 1 || Math.abs(a.stretch) > 9900 ||
+                !a.flags || typeof a.flags !== "object" || savedJSON.array(a.flags) ||
                 !savedJSON.array(a.groups)
             ) {
                 fail("Invalid saved layer.");
@@ -314,16 +375,23 @@ var savedScene = (function () {
             }
             if (
                 a.type === "solid" &&
-                (!a.solid || !savedJSON.array(a.solid.color) || !numeric(a.solid.width) || !numeric(a.solid.height))
+                (!a.solid || !vector(a.solid.color, 3) || !numeric(a.solid.width) || a.solid.width <= 0 ||
+                    !numeric(a.solid.height) || a.solid.height <= 0 || !numeric(a.solid.aspect) || a.solid.aspect <= 0)
             ) {
                 fail("Invalid solid.");
+            }
+            if (a.box && (!vector(a.box, 2) || a.box[0] <= 0 || a.box[1] <= 0)) {
+                fail("Invalid box text size.");
             }
             if (a.type === "comp") {
                 validate(a.scene, (depth || 0) + 1);
             }
+            var groupSeen = {};
             for (j = 0; j < a.groups.length; j++) {
                 g = a.groups[j];
                 checkNode(g, 0);
+                if (groupSeen[g.match]) { fail("Duplicate layer property group."); }
+                groupSeen[g.match] = true;
                 for (l = 0; l < roots.length; l++) {
                     if (roots[l] === g.match) {
                         break;
@@ -334,12 +402,19 @@ var savedScene = (function () {
                 }
             }
         }
-        for (i = 0; i < p.layers.length; i++) {
-            for (j = 0, a = p.layers[i]; a.parent; j++, a = p.layers[a.parent - 1]) {
-                if (j >= p.layers.length) {
-                    fail("Circular parenting.");
-                }
+        // A shared matte is legal, a cycle in either directed graph is not.
+        checkLinks(p.layers, "parent", "Circular parenting.");
+        checkLinks(p.layers, "matte", "Circular track matte.");
+    }
+    function checkLinks(layers, field, message) {
+        var visited = {}, i, pos;
+        for (i = 1; i <= layers.length; i++) {
+            pos = i;
+            while (pos && !visited[pos]) {
+                visited[pos] = i;
+                pos = layers[pos - 1][field];
             }
+            if (pos && visited[pos] === i) { fail(message); }
         }
     }
     function media(p) {
@@ -360,7 +435,8 @@ var savedScene = (function () {
             i;
         for (i = 1; i <= project.numItems; i++) {
             item = project.item(i);
-            if (item.file && item.file.fsName === file.fsName && !item.footageMissing) {
+            var sourceFile = savedTree.get(item, "file");
+            if (sourceFile && sourceFile.fsName === file.fsName && !item.footageMissing) {
                 return item;
             }
         }
@@ -516,20 +592,27 @@ var savedScene = (function () {
                         ctx.refs[p.sourceIndex] = ctx.layer;
                         fx = ctx.layer.property("ADBE Effect Parade");
                         savedTree.prepare(fx, p.effects, ctx, true);
-                        // Never change a target's existing master FX switch.
+                        // Reacquire after addProperty / applyPreset. Preserve the target's master FX switch.
+                        fx = ctx.layer.property("ADBE Effect Parade");
                         for (j = 0; j < children.length; j++) {
-                            savedTree.apply(fx.property(starts[k] + 1 + j), children[j], ctx);
+                            var added = fx.property(starts[k] + 1 + j);
+                            if (!added || added.matchName !== children[j].match) { fail("Unexpected effect order."); }
+                            savedTree.apply(added, children[j], ctx);
                         }
                     }
                     savedTree.finishExpressions(ctx);
                     steps.message = "Effects applied to " + targets.length + " layer(s)." + warning(warn);
                 } catch (e) {
-                    for (i = 0; i < targets.length; i++) {
-                        fx = targets[i].property("ADBE Effect Parade");
-                        for (j = fx.numProperties; j > starts[i]; j--) {
-                            fx.property(j).remove();
-                        }
+                    var incomplete = false;
+                    for (i = targets.length - 1; i >= 0; i--) {
+                        try {
+                            fx = targets[i].property("ADBE Effect Parade");
+                            for (j = fx.numProperties; j > starts[i]; j--) {
+                                try { fx.property(j).remove(); } catch (cannotRemove) { incomplete = true; }
+                            }
+                        } catch (unavailable) { incomplete = true; }
                     }
+                    if (incomplete) { fail(String(e) + " Cleanup was incomplete. Use Undo."); }
                     throw e;
                 }
             });
@@ -570,5 +653,5 @@ var savedScene = (function () {
         }
         return steps;
     }
-    return { capture: capture, validate: validate, plan: plan, warning: warning };
+    return { capture: capture, validate: validate, summary: summary, plan: plan, warning: warning };
 })();
