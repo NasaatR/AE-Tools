@@ -141,7 +141,7 @@ function readZipEntries(zipBuf) {
 function pack({ mirrorDir, skipBuild = false } = {}) {
   if (!skipBuild) build();
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const versionTag = pkg.version.replace(/\.0$/, "");
+  const versionTag = pkg.version;
   const panelDir = path.join(root, "build/panel");
   const relFiles = walkFiles(panelDir);
   const prefix = "com.nasaat.aetools.panel/";

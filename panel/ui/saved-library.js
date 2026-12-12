@@ -1,11 +1,57 @@
 "use strict";
 // Shared display vocabulary for dock tooltips, commands and the Settings library.
 const SavedLibrary = (() => {
-  const types = { text: "Text", shape: "Shape", comp: "Precomp", null: "Null",
+  const types = { adj:"Adj", text: "Text", shape: "Shape", comp: "Precomp", null: "Null",
     camera: "Camera", light: "Light", solid: "Solid", footage: "Footage" };
   const normalize = s => s.trim().toLowerCase().replace(/ё/g, "е");
   const tags = s => (s || "").split(/[,;#]+/).map(x => x.trim()).filter(Boolean);
 
+  // Label ID and layer type carry different meanings. Color them independently.
+  const typeColors = {shape:"#9ac4ff",text:"#f4a8d1",null:"#f49a93",adj:"#d4b0ff",camera:"#8eddce",
+    solid:"#f5c080",footage:"#8bd0f1",comp:"#abdd93",light:"#ffe394"};
+  const tagColors = ["#9ec3fa","#ecc2fa","#f9ce91","#84dad0","#a8d894","#f8b0af","#bdb6fa"];
+  function tagColor(name){
+    let h=0;
+    for(const c of normalize(name)) h=(Math.imul(h,31)+c.codePointAt(0))>>>0;
+    return tagColors[h%tagColors.length];
+  }
+  function stack(raw) {
+    let source;
+    try{ source=JSON.parse(raw); }catch{ return []; }
+    if(!Array.isArray(source?.stack))return [];
+    return source.stack.slice(0,8).filter(l=>l&&Object.hasOwn(types,l.type)&&
+      Number.isFinite(l.first)&&Number.isFinite(l.last)).map(l=>({
+        type:l.type,name:String(l.name||"").slice(0,64),first:Math.min(l.first,l.last),last:Math.max(l.first,l.last),
+        label:Number.isInteger(l.label)&&l.label>=0&&l.label<=16?l.label:0
+      }));
+  }
+  function paintStack(holder, target) {
+    holder.replaceChildren();
+    const rows=target.stack||[];
+    holder.hidden=!rows.length;
+    if(!rows.length)return;
+    const min=Math.min(...rows.map(l=>l.first)),max=Math.max(...rows.map(l=>l.last));
+    const pos=v=>Math.max(0,Math.min(100,(v-min)/(max-min||1)*100));
+    const labels=rows.map((l,i)=>(i+1)+" · "+types[l.type]+" · "+l.name+" · "+l.first.toFixed(2)+"–"+l.last.toFixed(2)+" s");
+    holder.title=labels.join("\n");
+    for(const [i,l] of rows.slice(0,4).entries()){
+      const line=el("span","stack-row"), chip=el("span","stack-type",types[l.type]);
+      chip.dataset.kind=l.type;
+      chip.style.backgroundColor=typeColors[l.type];
+      const track=el("span","stack-track"),bar=el("span","stack-bar");
+      bar.style.left=pos(l.first)+"%";
+      bar.style.width=Math.max(2,pos(l.last)-pos(l.first))+"%";
+      bar.style.backgroundColor=l.label?aeLabelColors[l.label+1]:"#999999";
+      bar.dataset.label=l.label;
+      line.title=labels[i];
+      track.append(bar);line.append(chip,track);holder.append(line);
+    }
+  }
+  // Also recognize physical keys typed in the other layout, e.g. «ырфзу» for “shape”.
+  function alternate(q){
+    const en="qwertyuiop[]asdfghjkl;'zxcvbnm,.",ru="йцукенгшщзхъфывапролджэячсмитьбю";
+    return [...q].map(c=>en.includes(c)?ru[en.indexOf(c)]:ru.includes(c)?en[ru.indexOf(c)]:c).join("");
+  }
   function badges(kind, raw) {
     const fallback = [kind === "effects" ? "Effects" : "Layers"];
     if (!raw) return fallback;
@@ -14,6 +60,7 @@ const SavedLibrary = (() => {
     if (!data || !Array.isArray(data.types) || !Number.isSafeInteger(data.layers) || data.layers < 0 ||
         !Number.isSafeInteger(data.fx) || data.fx < 0) return fallback;
     const labels = [...new Set(data.types.filter(k => Object.hasOwn(types, k)).map(k => types[k]))];
+    if (stack(raw).some(l=>l.type==="adj")&&!labels.includes("Adj")) labels.push("Adj");
     if (data.layers) labels.push(data.layers + (data.layers === 1 ? " layer" : " layers"));
     if (data.fx) labels.push("FX " + data.fx);
     if (data.keyed === true) labels.push("Keyframed");
@@ -26,12 +73,12 @@ const SavedLibrary = (() => {
   }
   function mount(workspace, board, cells, manage) {
     const storage = el("section", "library-storage");
-    storage.setAttribute("aria-label", "Global Saved Library");
+    storage.setAttribute("aria-label", uiLabel("Global Saved Library"));
     const header = el("div", "storage-header"), folder = el("div", "library-folder");
-    const title = el("h3", "", "Global Saved Library"), count = el("span", "library-count");
+    const title = el("h3", "", uiLabel("Global Saved Library")), count = el("span", "library-count");
     const path = el("input", "library-path");
     path.readOnly = true;
-    path.setAttribute("aria-label", "Saved library folder");
+    path.setAttribute("aria-label", uiLabel("Saved library folder"));
     path.onclick = () => path.select();
     const actions = el("div", "storage-actions pack-actions"), notice = el("div", "library-notice");
     notice.setAttribute("role", "status");
@@ -40,20 +87,23 @@ const SavedLibrary = (() => {
       control.append(icon(glyph), el("span", "", label));
       return control;
     }
-    const choose = action("Choose folder", "folder-open", "savedChooseFolder");
-    const reset = action("Reset to default", "rotate-ccw", "savedResetFolder");
-    const exportAll = action("Export All Saved Buttons Pack", "download", "savedExportPack");
-    const importPack = action("Import Pack", "upload", "savedImportPack");
-    const importOne = action("Import button", "file-video", "savedImport");
+    const choose = action(uiLabel("Choose folder"), "folder-open", "savedChooseFolder");
+    const reset = action(uiLabel("Reset to default"), "rotate-ccw", "savedResetFolder");
+    const exportAll = action(uiLabel("Export All Saved Buttons Pack"), "download", "savedExportPack");
+    const importPack = action(uiLabel("Import Pack"), "upload", "savedImportPack");
+    const importOne = action(uiLabel("Import button"), "file-video", "savedImport");
     exportAll.title = "Export every saved button, including hidden and filtered cards";
     importPack.title = importOne.title = "Only open trusted presets. They may include expressions and footage paths.";
     const tools = el("div", "storage-actions");
     folder.append(title, count);
+    const folderGlyph=icon("folder-open");
+    folderGlyph.classList.add("library-folder-glyph");
+    folder.prepend(folderGlyph);
     header.append(folder, path);
     tools.append(choose, reset);
     actions.append(exportAll, importPack, importOne);
     const hint = el("p", "library-hint",
-      "Choose a dedicated Dropbox or Yandex Disk folder on each PC. Switch folders without moving files. Use a pack to copy buttons.");
+      uiLabel("Choose a dedicated Dropbox or Yandex Disk folder on each PC. Switch folders without moving files. Use a pack to copy buttons."));
     storage.append(header, tools, actions, hint, notice);
     workspace.prepend(storage);
 
@@ -61,8 +111,8 @@ const SavedLibrary = (() => {
     library.setAttribute("aria-label", "Saved buttons");
     const search = el("input", "saved-search");
     search.type = "search";
-    search.placeholder = "Find name, tag or type";
-    search.setAttribute("aria-label", "Find saved buttons");
+    search.placeholder = uiLabel("Find name, tag or type");
+    search.setAttribute("aria-label", uiLabel("Find saved buttons"));
     search.setAttribute("aria-keyshortcuts", "Control+F /");
     search.title = "Ctrl+F · Find saved buttons";
     const favorites = glyphButton("star", "Filter favorite saved buttons", () => {
@@ -76,18 +126,19 @@ const SavedLibrary = (() => {
     controls.append(search, favorites, clear);
     const pills = el("div", "saved-tags"), grid = el("div", "saved-grid");
     pills.setAttribute("role", "group");
-    pills.setAttribute("aria-label", "Filter by tag");
+    pills.setAttribute("aria-label", uiLabel("Filter by tag"));
     grid.setAttribute("role", "group");
-    grid.setAttribute("aria-label", "Saved button cards");
+    grid.setAttribute("aria-label", uiLabel("Saved button cards"));
     grid.dataset.group = "Saved buttons";
-    const empty = el("p", "library-empty", "No matching saved buttons.");
-    const keys = el("p", "library-hint", "Arrows to browse · Enter to select · F2 to rename · F to star");
+    const empty = el("p", "library-empty", uiLabel("No matching saved buttons."));
+    const keys = el("p", "library-hint", uiLabel("Arrows to browse · Enter to select · F2 to rename · F to star"));
     library.append(controls, pills, grid, empty, keys);
     board.prepend(library);
     let onlyStars = false, tag = "", cursor = "", visible = [], pending = false, lastTags = "";
     let folderPath = "", info = DockIcons.libraryLocation;
     function showPath() {
       const active = info.path || "Folder.userData/Nasaat/AE Tools/saved-buttons/";
+      folderGlyph.style.color=tagColor(active.split(/[\\/]/).filter(Boolean).pop()||"Library");
       path.value = path.title = active.replace(/\\/g, "/");
       reset.title = info.standard || "Restore the local saved-buttons folder";
       reset.disabled = pending || !!(info.path && info.path === info.standard && !info.error);
@@ -104,7 +155,7 @@ const SavedLibrary = (() => {
     }
     function describe(cell) {
       const { target, button: pick } = cell, name = buttonTitle(target);
-      const signature = JSON.stringify([name, target.title, target.tags, target.badges]);
+      const signature = JSON.stringify([name, target.title, target.tags, target.badges, target.stack]);
       if (cell.signature === signature) return;
       cell.signature = signature;
       pick.title = [name, ...(target.badges || []), target.tags, "Enter to select · F2 to rename · F to star"].filter(Boolean).join(" · ");
@@ -114,9 +165,23 @@ const SavedLibrary = (() => {
       cell.star.setAttribute("aria-label", "Favorite saved button · " + name);
       cell.star.title = "Favorite · F";
       const metadata = target.badges || [target.kind === "effects" ? "Effects" : "Layers"];
-      cell.badges.replaceChildren(...metadata.map(label => el("span", "saved-badge", label)));
+      paintStack(cell.stack,target);
+      const visibleTypes=new Set((target.stack||[]).slice(0,4).map(l=>types[l.type]));
+      cell.badges.replaceChildren(...metadata.filter(label=>!visibleTypes.has(label)).map(label=>{
+        const type=Object.keys(types).find(k=>types[k]===label);
+        const chip=el("span",type?"stack-type":"saved-badge",label);
+        if(type)chip.style.backgroundColor=typeColors[type];
+        return chip;
+      }));
+      for(const tagName of tags(target.tags).slice(0,3)){
+        const chip=el("span","stack-tag",tagName);
+        chip.style.backgroundColor=tagColor(tagName);
+        chip.title=tagName;cell.badges.append(chip);
+      }
       cell.tags = tags(target.tags).map(normalize);
-      cell.tokens = normalize([name, target.title, target.tags, ...metadata].join(" "));
+      const aliases={text:"текст",shape:"фигура шейп",adj:"корректирующий adjustment",solid:"заливка солид",camera:"камера",footage:"футаж видео",comp:"прекомп",null:"нуль пустой",light:"свет"};
+      cell.tokens = normalize([name, target.title, target.tags, ...metadata,
+        ...(target.stack||[]).map(l=>l.name+" "+types[l.type]+" "+aliases[l.type])].join(" "));
     }
     function add(cell) {
       const { button: pick, target } = cell, id = target.id;
@@ -124,7 +189,8 @@ const SavedLibrary = (() => {
       cell.star = glyphButton("star", "", () => star(id));
       cell.star.className = "saved-star";
       cell.badges = el("span", "saved-badges");
-      pick.append(cell.badges);
+      cell.stack = el("span","saved-stack");
+      pick.append(cell.stack,cell.badges);
       pick.setAttribute("aria-keyshortcuts", "F F2");
       pick.onfocus = () => setCursor(id);
       cell.card.append(pick, cell.star);
@@ -154,6 +220,7 @@ const SavedLibrary = (() => {
     }
     function filter() {
       const q = normalize(search.value), next = [], stars = new Set(S.favorites);
+      const other=alternate(q);
       const previous = visible.indexOf(cursor);
       const inGrid = grid.contains(document.activeElement);
       for (const { id } of DockIcons.saved) {
@@ -163,7 +230,7 @@ const SavedLibrary = (() => {
         cell.star.setAttribute("aria-pressed", starred);
         cell.button.tabIndex = -1;
         cell.star.tabIndex = -1;
-        cell.card.hidden = (onlyStars && !starred) || !!(tag && !cell.tags.includes(tag)) || !matchesQuery(cell.tokens, q);
+        cell.card.hidden = (onlyStars && !starred) || !!(tag && !cell.tags.includes(tag)) || (!matchesQuery(cell.tokens, q)&&!matchesQuery(cell.tokens,other));
         if (!cell.card.hidden) next.push(id);
       }
       // Keyboard order follows the actual cards, including additions from a background sync.
@@ -204,6 +271,7 @@ const SavedLibrary = (() => {
         const list = [...all].map(([value, name]) => {
           const pill = button(name, () => { tag = tag === value ? "" : value; filter(); }, "filter-pill");
           pill.dataset.tag = value;
+          pill.style.setProperty("--tag",tagColor(name));
           pill.title = name;
           pill.setAttribute("aria-label", "Filter tag · " + name);
           return pill;
@@ -255,5 +323,5 @@ const SavedLibrary = (() => {
     }
     return { grid, add, describe, refresh, working, keydown, clearFilters, setCursor };
   }
-  return { mount, badges, compact };
+  return { mount, badges, compact, stack, typeColors, tagColor, alternate };
 })();

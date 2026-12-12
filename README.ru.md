@@ -1,7 +1,16 @@
 # AE Tools
 
+## 3.0 · Поиск выражений и библиотека
+
+Найдите **Expression Find & Replace** в панели. Выберите активную композицию или весь проект. В обычном режиме символы заменяются буквально. Для регулярного выражения введите шаблон JavaScript без разделителей и, если нужно, группы замены `$1`, `$2`. Нажмите «Проверить», сравните тексты, снимите галочки с ненужных свойств и нажмите «Применить». Полностью пустой результат удаляет выражение. Заблокированные слои доступны только для просмотра. Выключенные выражения остаются выключенными. При изменении проекта обновите план. Все записи входят в одну группу отмены. Если возникла ошибка, проверьте сцену перед повтором. AE вычисляет выражения при записи. Используйте только проверенные замены.
+
+В **Настройки → Значки** откройте общую библиотеку. Цветная плашка показывает тип слоя, соседняя полоса — положение, длительность и стандартный цвет метки AE. В карточке видны четыре слоя. Подсказка и поиск охватывают до восьми. Корректирующие слои обозначены Adj. Ctrl+F или / открывает поиск, F добавляет в избранное, F2 переименовывает. Работают русские названия типов и поиск в другой раскладке. Цвета тегов и папок зависят от названий. Экспорт охватывает всю библиотеку независимо от фильтра. Импорт проверяет и объединяет наборы. Личные значки, цвета кнопок и путь к папке остаются локальными.
+
+Язык настраивается в **Settings → Appearance → Settings language**. Проверьте размер кнопок и значков на живом примере. В разделе «Значки» есть две палитры для быстрой смены цвета.
+
+
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.8-191919)
+![Version](https://img.shields.io/badge/version-3.0.0-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -13,8 +22,8 @@
 
 ## Превью
 
-- **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит 10 живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
-- **Наборы иконок:** Доступны **169 монохромных SVG-иконок** (Lucide + кастомные AE-символы в 13 категориях с RU/EN-поиском) и опциональные **Frosted** для 46 настраиваемых слотов плюс любые глобальные сохранённые кнопки.
+- **Скриншоты панели и окон:** Команда `npm run test:ui` рендерит набор живых UI-превью в Chromium (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`, `expressions`, `ru-settings`) в `build/*.png`, а CI сохраняет их как артефакт `panel-previews`.
+- **Наборы иконок:** Доступны **169 монохромных SVG-иконок** (Lucide + кастомные AE-символы в 13 категориях с RU/EN-поиском) и опциональные **Frosted** для 47 настраиваемых слотов плюс любые глобальные сохранённые кнопки.
 
 <details>
 <summary>Мастер-лист 20 иконок Frosted (<code>artwork/AE-Tools-Glass.png</code>)</summary>
@@ -107,14 +116,14 @@
 
 ### Установка в Windows
 - **Подписанный установщик:** Скачай `AE-Tools-<версия>-Setup.exe` со страницы [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (актуальный опубликованный пререлиз: `v2.8`), закрой After Effects и запусти установку в `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Портативный CEP ZIP (`2.9.8`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
+- **Портативный CEP ZIP (`3.0.0`):** Собери через `npm run pack` (или `npm run pack -- --mirror` для синхронизации в `D:\YandexDisk\GitHub\AE-Tools`) и распакуй папку `com.nasaat.aetools.panel/` в `%APPDATA%\Adobe\CEP\extensions\` (для неподписанных CEP-сборок требуется `PlayerDebugMode = 1` в реестре CEP 12 либо локальная подпись).
 
 ### Локальная разработка и проверки (Node 22+, Chrome/Chromium)
 ```bash
 npm ci
 npm test         # Сборка build/panel, Acorn ES3 AST-проверка host.jsx, 167 автотестов (включая ZIP)
 npm run test:ui  # Playwright Chromium UI-набор (210–925 px), проверка 0 ошибок консоли и скриншоты build/*.png
-npm run pack     # Сборка и полная проверка архива build/AE-Tools-2.9.8-CEP.zip (+ .sha256)
+npm run pack     # Сборка и полная проверка архива build/AE-Tools-3.0.0-CEP.zip (+ .sha256)
 ```
 
 - **Проверено локально (`2.9.8`):** Acorn ES3 AST-проверка всех 15 исходников `host/**/*.jsx`, выражений и собранного `host.jsx`, `167` модульных/контрактных/host/ZIP тестов (`npm test`) — включая смену папок, импорт пакетов, бейджи и глобальную библиотеку сохранённых кнопок, 169 SVG-иконок с RU/EN-поиском, переработанный монохромный интерфейс Settings и исправления хост-скриптов, а также Chromium Playwright (`npm run test:ui`, 0 ошибок и предупреждений консоли) на `210–925 px`.

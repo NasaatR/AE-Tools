@@ -1,6 +1,10 @@
-# AE Tools · 2.9.8
+# AE Tools · 3.0.0
 
-Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. Command IDs remain stable. Settings include English and Russian labels. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 3.0.0 · W30 Astra R3
+
+This local build extends the supplied 2.9.8 sources. No GitHub release. The compiled host and panel come from the same directory. Expression edits require fresh preview and explicit Apply. A CEP worker runs literal and regex search, and the host validates every change before opening Undo. Saved-library v2 clients keep their original response. The stack option includes bounded label and trim data. Existing schema-1 packs remain compatible. Native Windows installation, production signing and real AE testing remain separate. See the combined ASTRA_CHANGES.md for the evidence and smoke cases.
 
 ## 2.9.8 · Shared folders, portable packs and saved preset navigation
 

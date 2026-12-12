@@ -7,6 +7,7 @@ window.ToolState = (() => {
   };
   const defaults = {
     theme: "Dark",
+    language: "en",
     iconStyle: "Line",
     autoFit: true,
     detachedSettings: true,
@@ -122,6 +123,7 @@ window.ToolState = (() => {
         s.activePreset = x.activePreset;
       }
       const a = x.appearance || {};
+      if (["en","ru"].includes(a.language)) s.appearance.language=a.language;
       if (["Line", "Frosted"].includes(a.iconStyle)) s.appearance.iconStyle = a.iconStyle;
       for (const k of Object.keys(hardBounds))
         if (Number.isSafeInteger(a[k]))

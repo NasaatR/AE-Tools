@@ -322,7 +322,7 @@ var savedLibrary = (function () {
         path = pathFor(tx.root, id);
         p.id = id;
         entry = { id: id, kind: p.kind, title: title(name), tags: tags(labels), legacy: legacy || "",
-            summary: savedScene.summary(p) };
+            summary: savedScene.summary(p), stack:savedScene.previewStack(p) };
         if (source && source !== id) { entry.packSource = source; }
         tx.byId[id] = entry;
         m.buttons.push(entry);
@@ -427,7 +427,7 @@ var savedLibrary = (function () {
         return changed ? openLibrary(tx.root).data : m;
     }
     var summaryCache = {}, cacheRoot = "";
-    function rows(extended) {
+    function rows(extended, withStack) {
         var root = dir(), m = migrate(openLibrary(root)),
             result = extended ? ["library-v2", root, base(new Folder(home() + "saved-buttons"))] : [],
             i, b, summary, keep = {};
@@ -437,17 +437,21 @@ var savedLibrary = (function () {
             result.push(b.id, b.kind, b.legacy || "", b.title, b.tags);
             if (extended) {
                 // Older manifests gain badges in memory. A poll never rewrites a synced manifest.
-                summary = b.summary || summaryCache[b.id];
-                if (!summary) {
+                var cached = summaryCache[b.id] || {}, stack = b.stack || cached.stack, content;
+                summary = b.summary || cached.summary;
+                if (!summary || (withStack && !stack)) {
                     try {
-                        summary = savedScene.summary(payload(root, b));
+                        content = payload(root, b);
+                        summary = savedScene.summary(content);
+                        stack = savedScene.previewStack(content);
                     } catch (unavailable) {
-                        result.push("");
+                        result.push(summary ? savedJSON.stringify(summary) : "");
                         continue;
                     }
                 }
-                if (!b.summary) { keep[b.id] = summary; }
-                result.push(savedJSON.stringify(summary));
+                keep[b.id] = {summary:summary,stack:stack};
+                result.push(savedJSON.stringify(withStack ? {types:summary.types,layers:summary.layers,fx:summary.fx,
+                    threeD:summary.threeD,keyed:summary.keyed,stack:stack} : summary));
             }
         }
         if (extended) { summaryCache = keep; }

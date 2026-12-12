@@ -63,6 +63,13 @@ module.exports = async function checkSavedLibrary(browser, trackPage) {
     const visible = w.locator(".saved-card:visible");
     await card(id).waitFor();
     assert.equal(await visible.count(), 3);
+    assert.deepEqual(await card(id).locator(".stack-type").allTextContents(),["Shape","Text"]);
+    const tones=await card(id).locator(".stack-type").evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor));
+    assert.equal(new Set(tones).size,2);
+    assert.equal(await card(id).locator(".stack-bar").count(),2);
+    assert.equal(await card(id).locator(".stack-tag").count(),2);
+    await search.fill("ырфзу");assert.equal(await visible.count(),1);
+    await search.fill("");
     assert.deepEqual(await card(glow).locator(".saved-badge").allTextContents(), ["FX 1", "Keyframed"]);
     assert.equal(await folder.inputValue(), (s.disk + "/").replace(/\\/g, "/"));
     assert.equal(await btn(w, "Reset to default").isDisabled(), true);

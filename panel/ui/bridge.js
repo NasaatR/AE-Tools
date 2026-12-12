@@ -9,6 +9,8 @@ window.AEBridge = (() => {
     "savedRename",
     "savedDelete",
     "compositionInfo",
+    "expressionScan",
+    "expressionPage",
     "savedButtonList",
     "recallSaved",
     "ping",
@@ -25,10 +27,17 @@ window.AEBridge = (() => {
     if (!ids.has(id) || !Array.isArray(args)) throw Error("Invalid command or parameter.");
     // A folder or pack path never crosses into executable source. AE hosts the native dialogs.
     if (dialogs.includes(id) && args.length) throw Error("Invalid library parameters.");
-    if (id === "savedButtonList" && args.length && (args.length !== 1 || args[0] !== 2))
+    if (id === "savedButtonList" && args.length && (args[0] !== 2 || !(args.length === 1 || (args.length === 2 && args[1] === 1))))
       throw Error("Invalid library protocol.");
     let wire;
-    if (["recallSaved", "savedExport", "savedRename", "savedDelete"].includes(id)) {
+    if (["expressionScan","expressionPage","expressionReplace"].includes(id)) {
+      if (scope || (id === "expressionScan" ? args.length !== 1 || !["active","project"].includes(args[0]) :
+        args.length !== 2 || typeof args[0] !== "string" || !/^expr-\d+-\d+$/.test(args[0]) ||
+          (id === "expressionPage" ? !Number.isSafeInteger(args[1]) || args[1] < 0 : !Array.isArray(args[1]))))
+        throw Error("Invalid expression request.");
+      wire = encodeURIComponent(JSON.stringify(args)).replace(/'/g, "%27");
+      if (wire.length > 2000000) throw Error("Too many changes. Narrow your search.");
+    } else if (["recallSaved", "savedExport", "savedRename", "savedDelete"].includes(id)) {
       if (typeof args[0] !== "string" || !DockIcons.globalId.test(args[0])) throw Error("Invalid saved button ID.");
       const encode = (text) => encodeURIComponent(text).replace(/'/g, "%27");
       if (

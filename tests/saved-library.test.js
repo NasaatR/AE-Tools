@@ -340,3 +340,26 @@ test("pack migration respects the same legacy AEP before or after a folder switc
   assert.equal(call(s, "savedButtonList").length, 5);
   assert.deepEqual(s.handle(), [original]);
 });
+
+test("R3 stack extension preserves AE labels, duplicate types, trim offsets, adjustment flags and legacy responses",()=>{
+  const s=studio(),a=s.comp.layers.addShape(),b=s.comp.layers.addShape();
+  a.name="Glow";a.label=8;a.inPoint=1;a.outPoint=5;
+  b.name="Comp grade";b.label=11;b.adjustmentLayer=true;b.inPoint=2;b.outPoint=3;
+  call(s,"saveLayers");
+  const read=()=>JSON.parse(call(s,"savedButtonList",[2,1]).at(-1));
+  assert.equal(read().stack.length,2);
+  assert.deepEqual(read().stack.map(l=>[l.type,l.label,l.name,l.first,l.last]),[["adj",11,"Comp grade",1,2],["shape",8,"Glow",0,4]]);
+  assert.equal(JSON.parse(call(s,"savedButtonList",[2]).at(-1)).stack,undefined);
+  const old=json(manifest(s.disk));
+  old.buttons.forEach(item=>delete item.stack);
+  const raw=JSON.stringify(old);fs.writeFileSync(manifest(s.disk),raw);
+  assert.equal(read().stack[1].label,8);
+  assert.equal(fs.readFileSync(manifest(s.disk),"utf8"),raw);
+});
+test("R3 pack exchange recreates order, tags and stack previews independently of local appearance overrides",()=>{
+  const a=studio(),b=studio();mixed(a);
+  a.File.saveDialog=()=>new a.File(file(a));call(a,"savedExportPack");
+  b.File.openDialog=()=>new b.File(file(a));call(b,"savedImportPack");
+  const read=s=>call(s,"savedButtonList",[2,1]).slice(3);
+  assert.deepEqual(read(a),read(b));assert.equal(JSON.parse(read(b).at(-1)).stack.length,2);
+});

@@ -61,6 +61,9 @@ const path = require("node:path");
     factoryProfile.tools.textMoveOut.variant = 3;
     factoryProfile.tools.saveLayers = { adapt: 1 };
     factoryProfile.tools.saveEffects = {};
+    factoryProfile.appearance.language = "en";
+    factoryProfile.layout.order.push("expressionReplace");
+    factoryProfile.tools.expressionReplace = {};
     factoryProfile.buttonNames = {};
     factoryProfile.tools.trimKeys = { scope: 0, edges: 0 };
     factoryProfile.tools.sequence = { overlap: 0 };
@@ -160,8 +163,8 @@ const path = require("node:path");
     await w.locator("#close").focus();
     await w.keyboard.press("Shift+Tab");
     assert.equal(await w.evaluate(() => document.activeElement?.offsetParent !== null && !document.activeElement?.hidden), true);
-    assert.equal(await w.locator(".tool-picker button").count(), 23);
-    assert.equal(await w.locator("[data-edit-slot]").count(), 46);
+    assert.equal(await w.locator(".tool-picker button").count(), 24);
+    assert.equal(await w.locator("[data-edit-slot]").count(), 47);
     assert.equal(await w.locator(".icon-workspace select, .icon-workspace input[type=color]").count(), 0);
     for (const width of [210, 320, 340, 360, 380, 480, 780]) {
       await w.setViewportSize({ width, height: 650 });
@@ -324,7 +327,7 @@ const path = require("node:path");
     assert.equal(migrated.accent, "#dedede");
     assert.equal(migrated.motion, false);
     await p.reload();
-    assert.equal(await p.locator("article").count(), 23);
+    assert.equal(await p.locator("article").count(), 24);
     assert.equal(await p.locator("article .lbl, .brand, .timing").count(), 0);
     assert.equal(await p.locator('[data-id="anchor"] button').count(), 9);
     await p.screenshot({ path: "build/panel-dark.png" });
@@ -804,7 +807,7 @@ const path = require("node:path");
     await btn(p, "Delete preset").click();
     await p.getByRole("button", { name: "Workflow preset" }).filter({ hasText: "All tools" }).waitFor();
     await btn(p, "Close").click();
-    assert.equal(await p.locator("article").count(), 23);
+    assert.equal(await p.locator("article").count(), 24);
 
     // Dock spatial Arrow navigation (Search -> ArrowDown -> Anchor 3x3 grid -> ArrowUp back to Search).
     await p.getByRole("searchbox").focus();
@@ -1078,7 +1081,7 @@ const path = require("node:path");
     });
     assert.deepEqual(emptyGrid, { cols: "", rows: "" });
     await stressPage.getByRole("searchbox").fill("");
-    assert.equal(await stressPage.locator("article").count(), 23);
+    assert.equal(await stressPage.locator("article").count(), 24);
 
     // 7. Wave 4 stress: invalid hex + blur retention, RGB out-of-range in popover, color drag pointerup flush, badInput on slider, Alt+Click anchor icon editor, narrow 210px Manager & footer reflow.
     await swWin.setViewportSize({ width: 480, height: 650 });
@@ -1358,6 +1361,7 @@ const path = require("node:path");
     await regDone;
 
     await require("./saved-library-browser")(browser, trackPage);
+    await require("./r3-browser")(browser, trackPage);
     assert.deepEqual(errors, []);
     console.log("Dock interactions, control semantics, themed popovers, slider resets, default promotion, transition timing, motion editor, saved library and responsive sizing passed at 210–925 px.");
   } finally {

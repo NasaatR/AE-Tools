@@ -187,6 +187,19 @@ var savedScene = (function () {
         return p;
     }
     // Count inserted layers once. Content badges include the contents of nested comps.
+    // Bound the preview to the front of the stack, including duplicates. No asset paths.
+    function previewStack(p) {
+        var stack = [], i, a, flags;
+        if (p.layers) {
+            for (i = 0; i < p.layers.length && i < 8; i++) {
+                a = p.layers[i]; flags = a.flags || {};
+                stack.push({type:flags.adjustmentLayer ? "adj" : a.type,
+                    name:String(a.name || "").slice(0,64), label:typeof flags.label === "number" ? flags.label : 0,
+                    first:a.first, last:a.last});
+            }
+        }
+        return stack;
+    }
     function summary(p) {
         var out = { layers: p.layers ? p.layers.length : 0, types: [], fx: 0, keyed: false, threeD: false },
             seen = {};
@@ -653,5 +666,5 @@ var savedScene = (function () {
         }
         return steps;
     }
-    return { capture: capture, validate: validate, summary: summary, plan: plan, warning: warning };
+    return { capture: capture, validate: validate, previewStack:previewStack, summary: summary, plan: plan, warning: warning };
 })();

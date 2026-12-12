@@ -791,5 +791,12 @@
     "category": "Saved buttons",
     "icon": "list-plus",
     "help": "Select effect headings or their properties on one layer. Save globally and apply at the playhead in any project."
+  },
+  {
+    "id": "expressionReplace",
+    "title": "Expression Find & Replace",
+    "category": "Project",
+    "icon": "search",
+    "help": "Preview and replace expression text in the active composition or project. Regex, case and single Undo. Поиск и замена выражений."
   }
 ]

@@ -91,6 +91,17 @@ var AETools = (function () {
     function dispatch(id, raw, scope) {
         var steps, args = [], i, meta, bits, n, p, opened = false, attempted = 0, error = null, cleanup = "";
         try {
+            if (id === "expressionScan" || id === "expressionPage" || id === "expressionReplace") {
+                if (raw === "") { activeComp(); fail("Preview expression changes first."); }
+                if (scope || typeof raw !== "string" || raw.length > 2000000) { fail("Invalid expression request."); }
+                args = savedJSON.parse(decodeURIComponent(raw));
+                if (!savedJSON.array(args)) { fail("Invalid expression request."); }
+                if (id === "expressionScan" && args.length === 1) { return reply(expressionReview.scan(args[0])); }
+                if (id === "expressionPage" && args.length === 2) { return reply(expressionReview.page(args[0],args[1])); }
+                if (id !== "expressionReplace" || args.length !== 2) { fail("Invalid expression request."); }
+                meta = catalog[id];
+                steps = handlers[id](args);
+            } else {
             if (id === "animationSelection" && raw === "") {
                 var item=app.project && app.project.activeItem, ids=[];
                 if (!(item instanceof CompItem)) { return reply(["ok",""]); }
@@ -108,7 +119,7 @@ var AETools = (function () {
                 fail("The selection or its motion changed. Refresh the motion editor.");
             }
             if (id === "compositionInfo" && raw === "") { return reply(compositionFields()); }
-            if (id === "savedButtonList" && (raw === "" || raw === "2")) { return reply(["ok"].concat(savedLibrary.rows(raw === "2"))); }
+            if (id === "savedButtonList" && (raw === "" || raw === "2" || raw === "2,1")) { return reply(["ok"].concat(savedLibrary.rows(raw !== "",raw === "2,1"))); }
             if (/^saved(Import|Export|Rename|Delete|LibraryInfo|ChooseFolder|ResetFolder|ExportPack|ImportPack)$/.test(id)) { return reply(savedLibrary.manage(id,raw)); }
             if (id === "ping") { return reply(["ok", "Connected", app.version, app.buildNumber, $.os]); }
             if ((id === "sourceComp" || id === "trimAbove" || id === "trimBelow" || id === "sequence" || id === "freezeLastFrame" || id === "reverseKeys") && raw === "") { raw = "0"; }
@@ -138,6 +149,7 @@ var AETools = (function () {
                 args[distanceIndex]=Math.round(args[distanceIndex]*(side<2?reference.height:reference.width)/100);
             }
             steps = handlers[id](args);
+            }
             if (!steps.length) { return reply(["ok", steps.message || "Already up to date."]); }
             app.beginUndoGroup("AE Tools · " + meta.title); opened = true;
             for (i = 0; i < steps.length; i++) { attempted++; steps[i](); }

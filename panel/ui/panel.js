@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.8",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "3.0.0",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -246,6 +246,19 @@ function appearance() {
         : "Arial,sans-serif",
   );
   document.body.classList.toggle("light", theme === "Light");
+  const live=$("appearance-live");
+  if(live){
+    live.style.setProperty("--demo-size",Math.min(A.tile,58)+"px");
+    live.style.setProperty("--demo-icon",Math.min(A.icon,Math.max(9,A.tile-4),46)+"px");
+    live.style.setProperty("--demo-gap",Math.min(A.gap,16)+"px");
+    live.querySelector("output").textContent=A.tile+" / "+A.icon+" px";
+    for(const slot of live.querySelectorAll("[data-sample]")){
+      const item=byId.get(slot.dataset.sample);
+      if(slot.dataset.variant!==A.iconStyle){
+        slot.replaceChildren(slotIcon(item.id,item.icon));slot.dataset.variant=A.iconStyle;
+      }
+    }
+  }
 }
 function remember(id, p, v) {
   (S.params[id] ||= {})[p.key] = v;
@@ -279,6 +292,7 @@ function matchesQuery(haystack, query) {
 function openQuickTool(t) {
   if (!t) return;
   if (t.id === "anchor") return A.detachedSettings ? SettingsWindow.open("icons/anchor") : iconEditor("anchor");
+  if (t.id === "expressionReplace") return expressionEditor();
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
   if (t.params?.length) return options(t, { quick: true });
@@ -395,6 +409,11 @@ function card(t) {
       run.title = buttonTitle(t) + " · " + formatCommandSummary(t) + " · Alt+click to manage";
       run.setAttribute("aria-description", formatCommandSummary(t));
       const badge = el("span", "dock-badge", SavedLibrary.compact(t));
+      if (t.stack?.length) {
+        badge.textContent=SavedLibrary.compact({...t,badges:[t.stack[0].type==="adj"?"Adj":t.badges[0]]});
+        badge.style.backgroundColor=SavedLibrary.typeColors[t.stack[0].type];
+        badge.style.color="#161616";
+      }
       badge.setAttribute("aria-hidden", "true");
       run.append(badge);
     }
@@ -718,6 +737,7 @@ function setCommandBusy(value) {
 }
 async function execute(t, override) {
   if (busy) return;
+  if (t.id === "expressionReplace") return expressionEditor();
   if (t.id === "textMotion") return motionEditor();
   if (t.id === "transitionShifter") return transitionShifter();
   const savedOverride = override ? [...override] : null;
@@ -921,6 +941,7 @@ function openPresetMenu(anchor) {
   };
 }
 function openSheet(title, preserveFocus = false, view = "") {
+  dismissExpressionReview();
   closeOverlays(false);
   flushAppearanceSave();
   onSaveStatus = null;
@@ -952,6 +973,7 @@ function ensureSheetFocus(target) {
   else if (!dom.sheet.contains(document.activeElement)) dom.close.focus({ preventScroll: true });
 }
 function closeSheet() {
+  dismissExpressionReview();
   closeOverlays(false);
   flushAppearanceSave();
   onSaveStatus = null;
@@ -2551,7 +2573,7 @@ let refreshPreferences = () => settings();
 function tabs(active) {
   const nav = el("nav", "pref-nav");
   nav.id = "prefNav";
-  nav.setAttribute("aria-label", "Settings sections");
+  nav.setAttribute("aria-label", uiLabel("Settings sections"));
   const items = [
     ["Appearance", () => settings(), "settings-2"],
     ["Icons", () => iconEditor(), "picture-in-picture-2"],
@@ -2563,9 +2585,9 @@ function tabs(active) {
   const tabButtons = [];
   for (const [name, fn, glyph] of items) {
     const tab = button("", fn, "pref-tab");
-    tab.title = name;
-    tab.setAttribute("aria-label", name);
-    tab.append(icon(glyph), el("span", "", name));
+    tab.title = uiLabel(name);
+    tab.setAttribute("aria-label", uiLabel(name));
+    tab.append(icon(glyph), el("span", "", uiLabel(name)));
     if (name === active) tab.setAttribute("aria-current", "page");
     tab.onkeydown = (e) => {
       const idx = tabButtons.indexOf(tab);
@@ -2593,7 +2615,7 @@ function iconEditor(slot = selectedIcon) {
   if (!DockIcons.targets.has(slot)) slot = "parent";
   selectedIcon = slot;
   refreshPreferences = () => refreshIconTargets?.();
-  const body = openSheet("Button icons", false, "icons");
+  const body = openSheet(uiLabel("Button icons"), false, "icons");
   tabs("Icons");
   const workspace = el("div", "icon-workspace"),
     board = el("section", "tool-canvas"),
@@ -2690,7 +2712,7 @@ function iconEditor(slot = selectedIcon) {
   if (DockIcons.targets.get(slot)?.saved) library.setCursor(slot);
   const inspectorHead = el("div", "inspector-head");
   const heading = el("h3", "inspector-name");
-  const jumpOptions = button("Tool options…", () => {
+  const jumpOptions = button(uiLabel("Tool options…"), () => {
     const tool = byId.get(selectedIcon);
     if (tool) options(tool);
   });
@@ -2699,17 +2721,17 @@ function iconEditor(slot = selectedIcon) {
   const nameRow = el("label", "saved-name"),
     nameInput = el("input", "field");
   nameInput.maxLength = 80;
-  nameInput.setAttribute("aria-label", "Button name");
-  nameRow.append(el("span", "", "Button name"), nameInput);
+  nameInput.setAttribute("aria-label", uiLabel("Button name"));
+  nameRow.append(el("span", "", uiLabel("Button name")), nameInput);
   const tagRow=el("label","saved-name"), tagInput=el("input","field");
   tagInput.maxLength=200;
   tagInput.placeholder="Titles, client, intro…";
-  tagInput.setAttribute("aria-label","Button tags");
-  tagRow.append(el("span","","Tags"),tagInput);
+  tagInput.setAttribute("aria-label",uiLabel("Button tags"));
+  tagRow.append(el("span","",uiLabel("Tags")),tagInput);
   const manageRow=el("div","library-actions");
-  const exportButton=button("Export button",()=>manage("savedExport",[selectedIcon]));
+  const exportButton=button(uiLabel("Export button"),()=>manage("savedExport",[selectedIcon]));
   let deleting="";
-  const removeButton=button("Delete",()=>{
+  const removeButton=button(uiLabel("Delete"),()=>{
     if(deleting!==selectedIcon) {
       deleting=selectedIcon;removeButton.textContent="Confirm delete";
       status.textContent="This removes the global button from every project.";
@@ -2739,7 +2761,7 @@ function iconEditor(slot = selectedIcon) {
     } finally {
       library.working(--operations > 0, feedback);
       deleting = "";
-      removeButton.textContent = "Delete";
+      removeButton.textContent = uiLabel("Delete");
     }
   }
   function saveMetadata(field) {
@@ -2797,8 +2819,8 @@ function iconEditor(slot = selectedIcon) {
   file.setAttribute("aria-label", "Custom icon file");
   const status = el("p", "hint");
   status.setAttribute("role", "status");
-  const reset = button("Use pack default", () => setIcon(null));
-  const upload = button("Choose image…", () => file.click());
+  const reset = button(uiLabel("Use pack default"), () => setIcon(null));
+  const upload = button(uiLabel("Choose image…"), () => file.click());
   upload.title = "Choose or drop a PNG, SVG, WebP or JPEG";
   actions.append(upload, reset);
   drop.append(sample, actions, file);
@@ -2807,8 +2829,8 @@ function iconEditor(slot = selectedIcon) {
     more = el("section", "icon-more");
   const search = el("input", "guide-search");
   search.type = "search";
-  search.placeholder = "Search icons · камера, ease, mask…";
-  search.setAttribute("aria-label", "Find an icon");
+  search.placeholder = uiLabel("Search icons · камера, ease, mask…");
+  search.setAttribute("aria-label", uiLabel("Find an icon"));
   search.onkeydown = (e) => {
     if (e.key === "Escape" && search.value) {
       e.preventDefault();
@@ -2820,29 +2842,60 @@ function iconEditor(slot = selectedIcon) {
   const gallery = el("div", "icon-gallery");
   const filters=el("div","icon-filters"), count=el("span","gallery-count");
   filters.setAttribute("role","group");
-  filters.setAttribute("aria-label","Icon categories");
+  filters.setAttribute("aria-label",uiLabel("Icon categories"));
   let category="All";
   for (const categoryName of ["All",...DockIcons.categories,...(DockIcons.art.size?["Frosted"]:[])]) {
-    const pill=button(categoryName,()=>{
+    const pill=button(uiLabel(categoryName),()=>{
       category=categoryName;
       for(const child of filters.children) child.setAttribute("aria-pressed",child===pill);
       drawLibrary();
     },"filter-pill");
     pill.setAttribute("aria-pressed",category===categoryName);
-    pill.setAttribute("aria-label","Filter icons · "+categoryName);
+    pill.setAttribute("aria-label",uiLabel("Filter icons · ")+uiLabel(categoryName));
     filters.append(pill);
   }
-  const galleryTitle=el("h4","canvas-heading","Icon library");
+  const galleryTitle=el("h4","canvas-heading",uiLabel("Icon library"));
   galleryTitle.append(count);
   more.append(galleryTitle,search,filters,gallery);
-  page.append(el("h4", "canvas-heading", "Suggested icons"), quick);
+  page.append(el("h4", "canvas-heading", uiLabel("Suggested icons")), quick);
   const sizes = el("div", "icon-sizes");
   drop.after(sizes);
   const colorUpdates = [];
   const swatches = ["#ffffff", "#dedede", "#bcbcbc", "#999999", "#777777", "#555555", "#222222"];
+  const accents = ["#ff887b","#ffc270","#c8dc72","#60d6be","#78b7ff","#b99bfa","#f699d0"];
+  const inks=el("div","ink-palette");
+  const chooseInk=value=>{
+    const current={...S.buttonColors[selectedIcon]};
+    if(value)current.ink=value;else delete current.ink;
+    if(Object.keys(current).length)S.buttonColors[selectedIcon]=current;else delete S.buttonColors[selectedIcon];
+    update(uiLabel("Icon updated."));
+  };
+  for(const [key,tones] of [["Monochrome",swatches],["Accents",accents]]){
+    const row=el("div","ink-row");
+    row.setAttribute("role","group");row.setAttribute("aria-label",uiLabel(key));
+    row.append(el("span","sub",uiLabel(key)));
+    for(const hex of tones){
+      const pick=button("",()=>chooseInk(hex),"ink-swatch");
+      pick.dataset.ink=hex;
+      pick.title=uiLabel(key)+" · "+uiLabel("Icon color")+" "+hex;
+      pick.setAttribute("aria-label",pick.title);
+      pick.style.setProperty("--ink-sample",hex);
+      row.append(pick);
+    }
+    inks.append(row);
+  }
+  const autoInk=button(uiLabel("Reset icon color"),()=>chooseInk(null),"capsule");
+  inks.append(autoInk);
+  sizes.after(inks);
+  colorUpdates.push(()=>{
+    const ink=S.buttonColors[selectedIcon]?.ink;
+    autoInk.disabled=!ink;
+    for(const pick of inks.querySelectorAll("[data-ink]"))pick.setAttribute("aria-pressed",pick.dataset.ink===ink);
+    for(const grid of [quick,gallery])grid.style.color=ink||"";
+  });
   for (const [key, label] of [
-    ["ink", "Icon color"],
-    ["fill", "Button color"],
+    ["ink", uiLabel("Icon color")],
+    ["fill", uiLabel("Button color")],
   ]) {
     const ctrl = colorControl(page, {
       label,
@@ -2868,7 +2921,7 @@ function iconEditor(slot = selectedIcon) {
     });
     colorUpdates.push(ctrl.sync);
   }
-  choices(board, "Dock icon style", ["Line", "Frosted"], A.iconStyle === "Frosted" ? 1 : 0, (i) => {
+  choices(board, uiLabel("Dock icon style"), ["Line", "Frosted"].map(uiLabel), A.iconStyle === "Frosted" ? 1 : 0, (i) => {
     A.iconStyle = i ? "Frosted" : "Line";
     cells.forEach((_, id) => paintCell(id));
     update("Dock icon style updated.");
@@ -2880,7 +2933,7 @@ function iconEditor(slot = selectedIcon) {
   function option(value, label, visual) {
     const b = button("", () => setIcon(value), "art-option");
     b.title = label;
-    b.setAttribute("aria-label", "Use " + label);
+    b.setAttribute("aria-label", uiLabel("Use ") + label);
     b.dataset.art = value;
     const showCandidate=()=>{ sample.replaceChildren(visual.cloneNode(true));sample.title=label; };
     const restoreSelected=()=>{
@@ -2906,7 +2959,7 @@ function iconEditor(slot = selectedIcon) {
     }
     count.textContent=String(frag.childElementCount);
     gallery.scrollTop=0;
-    if (!frag.childElementCount) frag.append(el("p", "hint", "No matching icons."));
+    if (!frag.childElementCount) frag.append(el("p", "hint", uiLabel("No matching icons.")));
     gallery.replaceChildren(frag);
     markOptions();
   }
@@ -2962,7 +3015,7 @@ function iconEditor(slot = selectedIcon) {
     generation++;
     if (value === null) delete S.iconOverrides[selectedIcon];
     else S.iconOverrides[selectedIcon] = value;
-    update(value === null ? "Pack default restored." : "Icon updated.");
+    update(value === null ? uiLabel("Pack default restored.") : "Icon updated.");
   }
   async function accept(f) {
     if (!f) return;
@@ -2984,7 +3037,7 @@ function iconEditor(slot = selectedIcon) {
     cells.get(selectedIcon)?.button.setAttribute("aria-pressed", "false");
     generation++;
     selectedIcon = id;
-    deleting="";removeButton.textContent="Delete";
+    deleting="";removeButton.textContent=uiLabel("Delete");
     cells.get(id).button.setAttribute("aria-pressed", "true");
     if (cells.get(id).card) library.setCursor(id);
     status.textContent = "";
@@ -3273,7 +3326,7 @@ function settings(statusText = "", focusSelector = "") {
   const inPlace = !$("sheet").hidden && $("sheet").dataset.view === "settings";
   const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => settings();
-  const body = openSheet("Settings · Appearance", inPlace, "settings");
+  const body = openSheet(uiLabel("Settings · Appearance"), inPlace, "settings");
   tabs("Appearance");
   const grid=el("div","settings-cards");
   function card(title,glyph,where=grid) {
@@ -3283,11 +3336,11 @@ function settings(statusText = "", focusSelector = "") {
     group.append(heading);where.append(group);
     return group;
   }
-  const themeCard=card("Theme & icons","palette");
-  const layoutCard=card("Button layout","layout-grid");
-  const typeCard=card("Text & size","type");
-  const behaviorCard=card("Panel behavior","settings-2");
-  const snapshotCard=card("Snapshot","copy");
+  const themeCard=card(uiLabel("Theme & icons"),"palette");
+  const layoutCard=card(uiLabel("Button layout"),"layout-grid");
+  const typeCard=card(uiLabel("Text & size"),"type");
+  const behaviorCard=card(uiLabel("Panel behavior"),"settings-2");
+  const snapshotCard=card(uiLabel("Snapshot"),"copy");
   const left=el("div","settings-stack"), right=el("div","settings-stack");
   left.append(themeCard,typeCard,snapshotCard);
   right.append(layoutCard,behaviorCard);
@@ -3301,15 +3354,15 @@ function settings(statusText = "", focusSelector = "") {
     saveBadge.textContent = text || "";
     saveBadge.dataset.state = kind || "";
   };
-  const importBtn = button("Import settings", () => openImportSettings(actions, result));
+  const importBtn = button(uiLabel("Import settings"), () => openImportSettings(actions, result));
   importBtn.dataset.prefAction = "importSettings";
-  const saveDefaultBtn = button("Save as default", () => {
+  const saveDefaultBtn = button(uiLabel("Save as default"), () => {
     flushAppearanceSave();
     ToolState.saveUserDefault(PRODUCT_VERSION);
-    settings("Current settings saved as your default.", '[data-pref-action="saveDefault"]');
+    settings(uiLabel("Current settings saved as your default."), '[data-pref-action="saveDefault"]');
   });
   saveDefaultBtn.dataset.prefAction = "saveDefault";
-  const pasteButton=button("Paste snapshot", async () => {
+  const pasteButton=button(uiLabel("Paste snapshot"), async () => {
     try {
       if(!navigator.clipboard?.readText) throw Error("Paste settings JSON below.");
       const raw=await navigator.clipboard.readText();
@@ -3320,7 +3373,7 @@ function settings(statusText = "", focusSelector = "") {
       reconcileLibrary(DockIcons.saved);
       appearance();render();
       const err=persist();
-      settings(err || "Settings imported.",'[data-pref-action="pasteSnapshot"]');
+      settings(err || uiLabel("Settings imported."),'[data-pref-action="pasteSnapshot"]');
     } catch (e) {
       if (!actions.querySelector(".import-box")) openImportSettings(actions,result);
       result.textContent="Paste settings JSON below or choose a file.";
@@ -3328,11 +3381,11 @@ function settings(statusText = "", focusSelector = "") {
   });
   pasteButton.dataset.prefAction="pasteSnapshot";
   actions.append(
-    button("Copy settings", () => copySettings(actions, result), "primary"),
+    button(uiLabel("Copy settings"), () => copySettings(actions, result), "primary"),
     pasteButton,
     importBtn,
     saveDefaultBtn,
-    button("Export JSON", () => {
+    button(uiLabel("Export JSON"), () => {
       flushAppearanceSave();
       const text = JSON.stringify(ToolState.exportSnapshot(PRODUCT_VERSION), null, 2);
       result.classList.remove("is-error");
@@ -3343,7 +3396,7 @@ function settings(statusText = "", focusSelector = "") {
   );
   snapshotCard.append(actions);
   body.append(grid);
-  switchControl(behaviorCard, "Open Settings in a separate window", A.detachedSettings, (v) => change("detachedSettings", v));
+  switchControl(behaviorCard, uiLabel("Open Settings in a separate window"), A.detachedSettings, (v) => change("detachedSettings", v));
 
   function change(k, v, immediate = true) {
     A[k] = v;
@@ -3353,15 +3406,28 @@ function settings(statusText = "", focusSelector = "") {
     if (immediate) {
       cancelAppearanceSave();
       const err = persist();
-      onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+      onSaveStatus?.(err ? "error" : "saved", err || uiLabel("Saved"));
     } else {
       scheduleAppearanceSave();
     }
   }
+  const lang=choices(themeCard,uiLabel("Settings language"),["English","Русский"],A.language==="ru"?1:0,i=>{
+    change("language",i?"ru":"en");
+    settings("", '[data-pref-key="language"] [aria-checked="true"]');
+  });
+  lang.wrap.dataset.prefKey="language";
+  const live=el("div","appearance-live"),row=el("div","appearance-strip");
+  live.id="appearance-live";
+  for(const id of ["parent","sequence","expressionReplace"]){
+    const sample=el("span");sample.dataset.sample=id;sample.title=buttonTitle(byId.get(id));row.append(sample);
+  }
+  live.append(el("span","sub",uiLabel("Live preview")),row,el("output"));
+  layoutCard.append(live);
+  appearance();
   const themeChoice = choices(
     themeCard,
-    "Color scheme",
-    ["Dark", "Light", "System"],
+    uiLabel("Color scheme"),
+    ["Dark", "Light", "System"].map(uiLabel),
     ["Dark", "Light", "System"].indexOf(A.theme),
     (i) => {
       change("theme", ["Dark", "Light", "System"][i]);
@@ -3370,16 +3436,16 @@ function settings(statusText = "", focusSelector = "") {
   );
   themeChoice.wrap.dataset.prefKey = "theme";
   const palette = el("details", "palette-controls");
-  palette.append(el("summary", "", "Colors · " + activePalette()));
+  palette.append(el("summary", "", uiLabel("Colors · ") + uiLabel(activePalette())));
   const colorLabels = {
-    bg: "Background",
-    surface: "Buttons",
-    raised: "Hover and selection",
-    edge: "Borders",
-    fg: "Icons and text",
-    sub: "Secondary text",
-    muted: "Muted text",
-    accent: "Accent",
+    bg: uiLabel("Background"),
+    surface: uiLabel("Buttons"),
+    raised: uiLabel("Hover and selection"),
+    edge: uiLabel("Borders"),
+    fg: uiLabel("Icons and text"),
+    sub: uiLabel("Secondary text"),
+    muted: uiLabel("Muted text"),
+    accent: uiLabel("Accent"),
   };
   const colorRows = [];
   for (const [key, label] of Object.entries(colorLabels)) {
@@ -3398,7 +3464,7 @@ function settings(statusText = "", focusSelector = "") {
         if (commitNow) {
           cancelAppearanceSave();
           const err = persist();
-          onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+          onSaveStatus?.(err ? "error" : "saved", err || uiLabel("Saved"));
         } else {
           scheduleAppearanceSave();
         }
@@ -3406,7 +3472,7 @@ function settings(statusText = "", focusSelector = "") {
     });
     colorRows.push(rowCtrl);
   }
-  const resetPaletteBtn = button("Reset palette", () => {
+  const resetPaletteBtn = button(uiLabel("Reset palette"), () => {
     cancelAppearanceSave();
     Object.assign(A.palettes[activePalette()], ToolState.palettes[activePalette()]);
     A.accent = ToolState.defaults.accent;
@@ -3416,18 +3482,18 @@ function settings(statusText = "", focusSelector = "") {
   });
   resetPaletteBtn.dataset.prefAction = "resetPalette";
   palette.append(resetPaletteBtn);
-  choices(themeCard, "Dock icon style", ["Line","Frosted"], A.iconStyle==="Frosted"?1:0, (i)=>{
+  choices(themeCard, uiLabel("Dock icon style"), ["Line","Frosted"].map(uiLabel), A.iconStyle==="Frosted"?1:0, (i)=>{
     change("iconStyle",i?"Frosted":"Line");render();
   });
   themeCard.append(palette);
-  switchControl(layoutCard, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
+  switchControl(layoutCard, uiLabel("Fit tools to panel size"), A.autoFit, (v) => change("autoFit", v));
   const presetNames = ["Compact", "Comfortable"];
   const presetWrap = el("div", "density-row");
-  let presetCustomTag = el("span", "custom-pill", "Custom");
+  let presetCustomTag = el("span", "custom-pill", uiLabel("Custom"));
   const presetGroup = choices(
     presetWrap,
-    "Density preset",
-    presetNames,
+    uiLabel("Density preset"),
+    presetNames.map(uiLabel),
     presetNames.indexOf(ToolState.densityPreset(A)),
     (i) => {
       cancelAppearanceSave();
@@ -3448,11 +3514,11 @@ function settings(statusText = "", focusSelector = "") {
   updateDensityUI();
 
   const labels = {
-    tile: "Button size",
-    gap: "Grid gap",
-    round: "Corner radius",
-    icon: "Icon size",
-    font: "Text size",
+    tile: uiLabel("Button size"),
+    gap: uiLabel("Grid gap"),
+    round: uiLabel("Corner radius"),
+    icon: uiLabel("Icon size"),
+    font: uiLabel("Text size"),
   };
   const sliderCtrls = {};
   for (const k of Object.keys(labels)) {
@@ -3479,20 +3545,20 @@ function settings(statusText = "", focusSelector = "") {
   }
   choices(
     typeCard,
-    "Typeface",
-    ["System", "Arial", "Mono"],
+    uiLabel("Typeface"),
+    ["System", "Arial", "Mono"].map(uiLabel),
     ["System", "Arial", "Mono"].indexOf(A.family),
     (i) => change("family", ["System", "Arial", "Mono"][i]),
   );
-  switchControl(behaviorCard, "Interface motion", A.motion, (v) => change("motion", v));
-  behaviorCard.append(el("p","hint","Double-click a slider to reset it. Type a value to extend its range."));
+  switchControl(behaviorCard, uiLabel("Interface motion"), A.motion, (v) => change("motion", v));
+  behaviorCard.append(el("p","hint",uiLabel("Double-click a slider to reset it. Type a value to extend its range.")));
   const shortcuts=el("div","shortcut-row");
-  shortcuts.append(el("kbd","","Ctrl K"),el("span","","Search commands and saved tags"));
+  shortcuts.append(el("kbd","","Ctrl K"),el("span","",uiLabel("Search commands and saved tags")));
   behaviorCard.append(shortcuts);
   const bar = el("div", "actions-bar");
   const hasSavedDefault = ToolState.hasUserDefault();
   if (hasSavedDefault) {
-    const resetMyBtn = button("Reset to my default", () => {
+    const resetMyBtn = button(uiLabel("Reset to my default"), () => {
       cancelAppearanceSave();
       ToolState.resetAppearance("default");
       appearance();
@@ -3501,7 +3567,7 @@ function settings(statusText = "", focusSelector = "") {
       settings("Restored saved default appearance.", '[data-pref-action="resetMyDefault"]');
     });
     resetMyBtn.dataset.prefAction = "resetMyDefault";
-    const factoryBtn = button("Factory defaults", () => {
+    const factoryBtn = button(uiLabel("Factory defaults"), () => {
       cancelAppearanceSave();
       ToolState.resetAppearance("factory");
       appearance();
@@ -3510,14 +3576,14 @@ function settings(statusText = "", focusSelector = "") {
       settings("Restored factory appearance.", '[data-pref-action="factoryDefaults"]');
     });
     factoryBtn.dataset.prefAction = "factoryDefaults";
-    const clearBtn = button("Clear saved default", () => {
+    const clearBtn = button(uiLabel("Clear saved default"), () => {
       ToolState.clearUserDefault();
       settings("Cleared saved default profile.", '[data-pref-action="resetAppearance"]');
     });
     clearBtn.dataset.prefAction = "clearDefault";
     bar.append(resetMyBtn, factoryBtn, clearBtn);
   } else {
-    const resetAppBtn = button("Reset appearance", () => {
+    const resetAppBtn = button(uiLabel("Reset appearance"), () => {
       cancelAppearanceSave();
       ToolState.resetAppearance("factory");
       appearance();
@@ -3528,7 +3594,7 @@ function settings(statusText = "", focusSelector = "") {
     resetAppBtn.dataset.prefAction = "resetAppearance";
     bar.append(resetAppBtn);
   }
-  bar.append(button("Diagnostics", () => diagnostics(false)));
+  bar.append(button(uiLabel("Diagnostics"), () => diagnostics(false)));
   behaviorCard.append(bar);
   body.append(el("p","settings-credit",PRODUCT_LABEL + " · Made by Nasaat"));
   $("sheetBody").scrollTop = scroll;
@@ -4205,7 +4271,7 @@ async function refreshSavedButtons() {
   const generation=++listGeneration;
   let rows;
   try {
-    rows = await AEBridge.run("savedButtonList", [2], "", { timeoutMs: 150000 });
+    rows = await AEBridge.run("savedButtonList", [2,1], "", { timeoutMs: 150000 });
   } catch (error) {
     if (generation !== listGeneration) return;
     if (DockIcons.libraryLocation.error !== error.message) {
@@ -4234,7 +4300,7 @@ async function refreshSavedButtons() {
     if (id==="warning") { logContextFailure("Migration", Error(title));continue; }
     if (!DockIcons.globalId.test(id) || !["layers","effects"].includes(kind)) throw Error("Invalid saved button.");
     const badges = SavedLibrary.badges(kind, metadata);
-    saved.push({id,title,kind,legacy,tags,badges,category:"Saved buttons",help:"Insert at playhead "+title+" "+tags+" "+badges.join(" "),
+    saved.push({id,title,kind,legacy,tags,badges,stack:SavedLibrary.stack(metadata),category:"Saved buttons",help:"Insert at playhead "+title+" "+tags+" "+badges.join(" "),
       icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[id]});
   }
   contextSignature=signature;

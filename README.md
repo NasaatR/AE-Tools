@@ -1,7 +1,16 @@
 # AE Tools
 
+## 3.0 · Expression review and saved stacks
+
+Search the dock for **Expression Find & Replace**. Choose the active composition or the entire project. Plain text treats punctuation and dollars literally. Regex mode accepts a JavaScript pattern without delimiters, with replacement groups such as `$1`. Preview is read-only. Check before/after text, deselect unwanted properties and apply once. An empty result clears the expression. Locked matches are visible and excluded. Disabled expressions retain their state. The panel uses a cancellable local worker. Only validated, explicit changes reach the ES3 host. The host checks the same project, engine, scopes, expression texts and states again, then groups writes in one Undo. On failure check the report and inspect the scene before retrying. AE evaluates expressions during assignment. Review dependencies and use trusted replacements only.
+
+Open **Settings → Icons** for the Global Saved Library. A type chip describes each front layer. Its adjacent bar represents the relative trim and standard AE label number. Four rows fit each card, with up to eight layers in the tooltip and search. Adjustment layers show Adj. Ctrl+F or / focuses search, F stars and F2 renames. Search accepts Russian type aliases and the opposite keyboard layout. Tag and folder hues follow their names consistently. Pack export includes all saved buttons, even filtered entries. Pack import validates and merges them through the existing native dialogs. Local button artwork, color overrides and storage paths stay local.
+
+Choose English or Русский under Settings → Appearance. Inspect the live size sample and use Settings → Icons for neutral or accent ink. Existing shortcuts and custom colors remain available. Dock command IDs and the native AE labels are unchanged.
+
+
 [![Validate panel](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/AE-Tools/actions/workflows/check.yml)
-![Version](https://img.shields.io/badge/version-2.9.8-191919)
+![Version](https://img.shields.io/badge/version-3.0.0-191919)
 ![After Effects](https://img.shields.io/badge/After%20Effects-25.x%E2%80%9327.x%20%7C%20CEP%2012-191919)
 ![License: MIT](https://img.shields.io/badge/license-MIT-191919)
 
@@ -13,8 +22,8 @@ Dockable After Effects CEP 12 panel (`com.nasaat.aetools.panel`) for Windows 11 
 
 ## Previews
 
-- **Dock & Dialog Previews:** Running `npm run test:ui` renders 10 live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
-- **Icon Packs:** Ships with **169 monochrome Line SVGs** (Lucide + custom AE symbols across 13 searchable RU/EN categories) and optional **Frosted** dock artwork across 46 customizable slots (23 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons) plus unlimited global saved buttons.
+- **Dock & Dialog Previews:** Running `npm run test:ui` renders live Chromium UI verification snapshots (`panel-dark`, `panel-horizontal`, `panel-vertical`, `panel-settings`, `icon-canvas`, `icon-editor`, `text-move-options`, `transition-shifter`, `animation-manager`, `saved-library`, `expressions`, `ru-settings`) in `build/*.png` and uploads them as the `panel-previews` GitHub Actions artifact.
+- **Icon Packs:** Ships with **169 monochrome Line SVGs** (Lucide + custom AE symbols across 13 searchable RU/EN categories) and optional **Frosted** dock artwork across 47 customizable slots (24 tools, 9 anchor points, 6 align actions, 4 direction arrows, 4 toolbar buttons) plus unlimited global saved buttons.
 
 <details>
 <summary>Frosted 20-tool icon master sheet (<code>artwork/AE-Tools-Glass.png</code>)</summary>
@@ -113,7 +122,7 @@ Names and tags travel with buttons. Favorites, layout and artwork stay in local 
 
 ### End-User Install (Windows)
 - **Signed installer (recommended for general use):** Download `AE-Tools-<version>-Setup.exe` from [GitHub Releases](https://github.com/NasaatR/AE-Tools/releases) (latest published pre-release: `v2.8`), close After Effects, run Setup, and open **Window → Extensions → AE Tools**. Installs per-user offline at `%APPDATA%\Adobe\CEP\extensions\com.nasaat.aetools.panel`.
-- **Portable CEP ZIP (`2.9.8`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
+- **Portable CEP ZIP (`3.0.0`):** Run `npm run pack` (or `npm run pack -- --mirror` to sync into `D:\YandexDisk\GitHub\AE-Tools`) and extract `com.nasaat.aetools.panel/` directly into `%APPDATA%\Adobe\CEP\extensions\` (unsigned CEP bundles require CEP `PlayerDebugMode = 1` in registry or local ZXP signing).
 
 ### Local Build & Verification
 Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH` optional).
@@ -122,7 +131,7 @@ Requirements: **Node 22+**, **npm**, **Google Chrome / Chromium** (`CHROME_PATH`
 npm ci
 npm test         # Builds build/panel/, emits host.jsx, checks Acorn ES3 AST, runs 167 host/state/pack/window tests
 npm run test:ui  # Runs Playwright headless Chromium suite (210–925 px), enforces 0 console/page errors & updates build/*.png
-npm run pack     # Builds & round-trip verifies build/AE-Tools-2.9.8-CEP.zip (+ .sha256)
+npm run pack     # Builds & round-trip verifies build/AE-Tools-3.0.0-CEP.zip (+ .sha256)
 ```
 
 Open `build/panel/index.html` in Chromium for offline UI inspection. Signed Windows installer packaging (`installer/package.ps1`) requires Adobe `ZXPSignCmd`, a signing certificate (`AETOOLS_CERT_PASSWORD`), and NSIS 3.
