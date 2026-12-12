@@ -1,0 +1,236 @@
+{
+  "Motion": {
+    "keywords": "motion animation animate движение анимация ае слои",
+    "icons": {
+      "arrow-up-right": "диагональ move",
+      "move": "сдвиг переместить",
+      "move-diagonal": "масштаб scale",
+      "rotate-cw": "поворот вращение rotation",
+      "flip-horizontal": "отражение",
+      "orbit": "орбита",
+      "wand-sparkles": "магия",
+      "clapperboard": "кино фильм",
+      "layer-stack": "стопка слои layers",
+      "animation-path": "траектория motion path",
+      "rotate-ccw": "поворот назад против часовой undo rotation",
+      "arrow-left-right": "стрелки горизонтально обмен swap",
+      "layers-2": "слои слой композиция comp",
+      "arrow-up": "стрелка вверх",
+      "arrow-down": "стрелка вниз",
+      "arrow-left": "стрелка влево",
+      "arrow-right": "стрелка вправо",
+      "arrow-down-up": "стрелки вертикально обмен swap",
+      "eye-off": "скрыть невидимый"
+    }
+  },
+  "Keyframes": {
+    "keywords": "keyframe ease curve graph easing ключи ключевой кадр кривая график плавность",
+    "icons": {
+      "diamond": "ромб ключ",
+      "diamond-plus": "добавить",
+      "chart-spline": "сплайн график",
+      "spline": "узлы",
+      "waypoints": "точки",
+      "chart-no-axes-combined": "график",
+      "curve-ease-in": "ускорение",
+      "curve-ease-out": "замедление",
+      "curve-bezier": "безье перо bezier",
+      "hold-key": "удержание stop",
+      "diamond-minus": "удалить ключ ромб remove",
+      "key-round": "ключ замок lock"
+    }
+  },
+  "Camera & 3D": {
+    "keywords": "camera 3d камера объем перспектива",
+    "icons": {
+      "camera": "фото",
+      "video": "видео",
+      "aperture": "диафрагма глубина",
+      "focus": "фокус",
+      "box": "куб cube",
+      "axis-3d": "оси координаты",
+      "boxes": "кубы",
+      "view": "вид обзор",
+      "crosshair": "прицел",
+      "scan": "рамка сканирование кадр",
+      "frame": "кадр рамка границы bounds",
+      "picture-in-picture-2": "картинка в картинке окно pip"
+    }
+  },
+  "Shapes & masks": {
+    "keywords": "shape path mask matte фигуры контур маска матт",
+    "icons": {
+      "pentagon": "пятиугольник",
+      "triangle": "треугольник",
+      "circle": "круг эллипс ellipse",
+      "square": "квадрат прямоугольник rectangle",
+      "hexagon": "шестиугольник",
+      "pen-tool": "перо вектор bezier",
+      "lasso": "выделение",
+      "square-dashed": "рамка пунктир",
+      "crop": "кадрирование обрезка обрезать",
+      "eraser": "ластик стереть очистить clear"
+    }
+  },
+  "Typography": {
+    "keywords": "type text font typography текст шрифт типографика",
+    "icons": {
+      "bold": "жирный",
+      "italic": "курсив",
+      "underline": "подчеркивание",
+      "case-sensitive": "регистр",
+      "letter-text": "буквы",
+      "heading": "заголовок",
+      "align-left-text": "по левому краю",
+      "remove-formatting": "сброс стиля",
+      "baseline": "базовая линия подчеркивание",
+      "type": "буква шрифт текст",
+      "type-both": "вход выход появление исчезновение in out",
+      "type-edit": "редактировать изменить",
+      "type-in": "вход появление",
+      "type-out": "выход исчезновение",
+      "type-remove": "удалить сбросить reset",
+      "text-cursor-input": "курсор ввод"
+    }
+  },
+  "Audio": {
+    "keywords": "sound music audio waveform звук музыка аудио",
+    "icons": {
+      "audio-lines": "волна сигнал",
+      "music": "нота мелодия",
+      "music-2": "нота",
+      "mic": "микрофон",
+      "volume-2": "громкость",
+      "volume-x": "тишина выключить mute",
+      "headphones": "наушники",
+      "radio": "радио сигнал"
+    }
+  },
+  "Color": {
+    "keywords": "color colour grading rgb цвет тон коррекция покраска",
+    "icons": {
+      "palette": "палитра",
+      "pipette": "пипетка",
+      "droplet": "капля",
+      "sun": "солнце яркость",
+      "contrast": "контраст",
+      "paint-bucket": "заливка fill",
+      "paintbrush": "кисть",
+      "swatch-book": "образцы",
+      "blend": "смешивание наложение режим mode"
+    }
+  },
+  "VFX": {
+    "keywords": "vfx fx effect glow blur эффекты свечение размытие",
+    "icons": {
+      "sparkles": "искры сияние",
+      "zap": "молния",
+      "lightbulb": "лампочка свет",
+      "flame": "огонь",
+      "wind": "ветер движение",
+      "haze": "дымка туман",
+      "scan-line": "сканирование",
+      "blend-circles": "наложение смешивание",
+      "snowflake": "заморозка снежинка стоп кадр freeze",
+      "sliders-horizontal": "ползунки настройки",
+      "settings-2": "настройки"
+    }
+  },
+  "Time": {
+    "keywords": "time speed stretch delay retime время скорость тайминг длительность",
+    "icons": {
+      "timer": "таймер",
+      "clock": "часы",
+      "hourglass": "песочные часы",
+      "gauge": "спидометр",
+      "fast-forward": "вперед",
+      "rewind": "назад reverse",
+      "repeat-2": "цикл повтор loop",
+      "pause": "пауза стоп",
+      "trim-above": "обрезать сверху начало",
+      "trim-below": "обрезать снизу конец",
+      "scissors": "ножницы разрезать",
+      "scissors-line-dashed": "ножницы пунктир разрез split"
+    }
+  },
+  "Rigging": {
+    "keywords": "rig parent link control rigging привязка родитель связь риг управление",
+    "icons": {
+      "bone": "кость скелет",
+      "link": "ссылка цепь",
+      "unlink": "разорвать",
+      "network": "иерархия",
+      "git-fork": "ветвление",
+      "cable": "кабель",
+      "magnet": "магнит привязать snap",
+      "pin": "булавка закрепить",
+      "workflow": "иерархия процесс схема hierarchy",
+      "null-object": "нуль пустышка",
+      "group": "группа группировка объединить"
+    }
+  },
+  "Layout": {
+    "keywords": "align layout distribute выравнивание сетка распределение раскладка",
+    "icons": {
+      "grid-3x3": "сетка",
+      "columns-3": "колонки",
+      "rows-3": "ряды",
+      "align-horizontal-space-between": "по горизонтали",
+      "align-vertical-space-between": "по вертикали",
+      "maximize": "расширить",
+      "minimize": "уменьшить",
+      "square-split-horizontal": "разделить",
+      "align-bottom": "нижний край низ",
+      "align-h": "центр по горизонтали center horizontal",
+      "align-left": "левый край влево",
+      "align-right": "правый край вправо",
+      "align-top": "верхний край верх",
+      "align-v": "центр по вертикали center vertical",
+      "between-horizontal-start": "отступ промежуток интервал gap",
+      "layout-grid": "сетка плитки квадрат tiles",
+      "panel-top-dashed": "рабочая область верх пунктир work area"
+    }
+  },
+  "Render": {
+    "keywords": "export render output экспорт рендер вывод",
+    "icons": {
+      "download-cloud": "скачать",
+      "upload-cloud": "загрузить",
+      "save": "сохранить",
+      "film": "пленка",
+      "monitor-play": "просмотр",
+      "send": "отправить",
+      "hard-drive": "диск",
+      "file-video": "видеофайл",
+      "list-ordered": "список порядок нумерация sequence",
+      "list-start": "список начало первый first",
+      "list-end": "список конец последний last"
+    }
+  },
+  "Folders & badges": {
+    "keywords": "folders star badge favorites папки звезда избранное значок",
+    "icons": {
+      "folder": "папка",
+      "folder-open": "открыть",
+      "folder-plus": "создать",
+      "folder-heart": "любимое",
+      "tag": "метка тег",
+      "badge-check": "галочка",
+      "award": "награда",
+      "bookmark": "закладка",
+      "check": "галочка готово подтвердить done",
+      "copy": "копировать копия дублировать duplicate",
+      "chevron-down": "стрелка вниз раскрыть меню menu",
+      "download": "скачать загрузка сохранить save",
+      "upload": "загрузить импорт import",
+      "star": "звезда избранное любимое favorite",
+      "folder-input": "папка переместить импорт import",
+      "folders": "папка каталог директория directory",
+      "bookmark-plus": "закладка добавить сохранить save",
+      "list-filter": "фильтр список сортировка sort",
+      "list-plus": "список добавить создать add",
+      "x": "закрыть",
+      "search": "поиск найти"
+    }
+  }
+}

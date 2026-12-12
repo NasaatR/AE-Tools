@@ -1009,3 +1009,14 @@ test("editFader clamps restored markers to shortened layer bounds and refuses in
   l.outPoint=fd;
   assert.match(s.run("editFader","1,1,20,20,100,0,0,0,24,24",scope())[1],/too short/);
 });
+
+test("editFader preflights animated controls even if the current playhead value matches the edit",()=>{
+  const fd=1/25,l=footage(layer(fd)),s=session(fd,[l]);
+  assert.equal(s.run("autoFader","0,20,20,100,0,0,24")[0],"ok");
+  const p=l.effects.property(1).property("Ease (%)");
+  assert.equal(p.value,100);
+  Object.defineProperty(p,"numKeys",{value:2});
+  const scope=s.run("inspectAnimations","").at(-1);
+  const result=s.run("editFader","8,0,20,20,100,0,0,0,24,24",scope);
+  assert.equal(result[0],"error");assert.match(result[1],/locked or animated/);
+});

@@ -112,6 +112,15 @@ function build() {
       ),
     };
   }
+  // Check every JSX source independently, including future nested helpers.
+  function verifyHost(dir) {
+    for (const entry of fs.readdirSync(path.join(root,dir), {withFileTypes:true})) {
+      const file=dir+"/"+entry.name;
+      if(entry.isDirectory()) verifyHost(file);
+      else if(file.endsWith(".jsx")) checkES3(read(file),file);
+    }
+  }
+  verifyHost("host");
   const modules = fs
     .readdirSync(path.join(root, "host/modules"))
     .filter((x) => x.endsWith(".jsx"))
@@ -152,7 +161,16 @@ function build() {
     const svg=read("panel/icons/"+file).trim();
     icons[id]=svg.replace(/<svg\b/, '<symbol id="ae-icon-'+id+'"').replace("</svg>","</symbol>");
   }
-  const glass = fs
+  const keywords = JSON.parse(read("panel/icon-keywords.json"));
+  const indexed = new Set();
+  for (const {icons:group} of Object.values(keywords)) {
+    for (const id of Object.keys(group)) {
+      if (!icons[id] || indexed.has(id)) throw Error("Invalid or duplicate gallery entry: "+id);
+      indexed.add(id);
+    }
+  }
+  for(const id of Object.keys(icons)) if(!indexed.has(id)) throw Error("Missing icon category: "+id);
+  const glass = !fs.existsSync(path.join(root,"panel/icons/glass")) ? [] : fs
     .readdirSync(path.join(root, "panel/icons/glass"))
     .filter((x) => x.endsWith(".webp"))
     .sort()
@@ -165,7 +183,7 @@ function build() {
       JSON.stringify(catalog) +
       ";\nwindow.GLYPHS = " +
       JSON.stringify(icons) +
-      ";\nwindow.GLASS_ICONS = " +
+      ";\nwindow.ICON_KEYWORDS = " + JSON.stringify(keywords) + ";\nwindow.GLASS_ICONS = " +
       JSON.stringify(glass) +
       ";\n",
   );

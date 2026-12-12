@@ -771,7 +771,7 @@
     "title": "Save selected layers",
     "category": "Saved buttons",
     "icon": "bookmark-plus",
-    "help": "Save the selected layers as a reusable button in this project. Select any parents and mattes needed by the group.",
+    "help": "Save the selected layers globally. Recall in any project at the playhead. Select any parents and mattes needed by the group.",
     "params": [
       {
         "key": "adapt",
@@ -790,6 +790,6 @@
     "title": "Save selected effects",
     "category": "Saved buttons",
     "icon": "list-plus",
-    "help": "Select effect headings or their properties on one layer. Save them as a button, then click it to apply them to selected layers."
+    "help": "Select effect headings or their properties on one layer. Save globally and apply at the playhead in any project."
   }
 ]

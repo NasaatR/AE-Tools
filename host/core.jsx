@@ -109,6 +109,7 @@ var AETools = (function () {
             }
             if (id === "compositionInfo" && raw === "") { return reply(compositionFields()); }
             if (id === "savedButtonList" && raw === "") { return reply(["ok"].concat(savedButtonRows())); }
+            if (/^saved(Import|Export|Rename|Delete)$/.test(id)) { return reply(savedLibrary.manage(id,raw)); }
             if (id === "ping") { return reply(["ok", "Connected", app.version, app.buildNumber, $.os]); }
             if ((id === "sourceComp" || id === "trimAbove" || id === "trimBelow" || id === "sequence" || id === "freezeLastFrame" || id === "reverseKeys") && raw === "") { raw = "0"; }
             if (id === "trimKeys" && raw === "") { raw = "0,0"; }
@@ -120,9 +121,13 @@ var AETools = (function () {
             var relative=false, fader=id==="autoFader";
             if ((fader || id==="textMoveIn" || id==="textMoveOut" || id==="textMoveBoth") &&
                 bits.length===meta.params.length+1 && bits[bits.length-1]==="1") { bits.pop();relative=true; }
-            if (id==="recallSaved" && bits.length===3) { bits.push("1"); }
+            if (id==="recallSaved" && bits.length===1) { bits.push("1"); }
             if (bits.length !== meta.params.length) { fail("Invalid parameter count."); }
             for (i = 0; i < bits.length; i++) {
+                if (id==="recallSaved" && i===0) {
+                    if (!savedLibrary.valid(bits[0])) { fail("Invalid saved button ID."); }
+                    args.push(bits[0]);continue;
+                }
                 n = Number(bits[i]); p = meta.params[i];
                 if (!/^[0-9]+$/.test(bits[i]) || n < p[0] || n > p[1]) { fail("Parameter outside allowed range."); }
                 args.push(n);
@@ -149,7 +154,7 @@ var AETools = (function () {
         return reply(["ok", steps.message || meta.title + " complete."]);
     }
     /* GENERATED_CATALOG */
-    catalog.recallSaved = {title:"Insert saved button",params:[[1,2147483647],[1,9007199254740991],[0,999999999],[0,1]]};
+    catalog.recallSaved = {title:"Insert saved button",params:[null,[0,1]]};
     /* REGISTER_MODULES */
     return {run: dispatch};
 }());

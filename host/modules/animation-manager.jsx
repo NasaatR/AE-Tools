@@ -235,8 +235,8 @@ register("editFader",function(args){
                 if(!active){continue;}
                 var p=fx.property(schema[j]);
                 if (!readAnimationControl(p)) { fail("The Layer Motion effect is incomplete. Remove its animation before applying a new effect."); }
+                if(l.locked || p.numKeys || p.expression || p.isTimeVarying){fail("This control is locked or animated. Edit it in Effect Controls.");}
                 if(p.value===vals[j]){continue;}
-                if(l.locked || p.numKeys || p.expression){fail("This control is locked or animated. Edit it in Effect Controls.");}
                 if (j<2 && vals[j] && ctx.marks) {
                     var label=j?"Out":"In";
                     if(existingCue[j]===null){

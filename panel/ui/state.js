@@ -10,12 +10,12 @@ window.ToolState = (() => {
     iconStyle: "Line",
     autoFit: true,
     detachedSettings: true,
-    accent: "#00ff4c",
+    accent: "#dedede",
     tile: 16,
     height: 16,
     gap: 4,
     round: 6,
-    font: 9,
+    font: 12,
     icon: 9,
     motion: true,
     family: "System",
@@ -30,12 +30,12 @@ window.ToolState = (() => {
     icon: [6, 72],
   };
   const hardBounds = {
-    tile: [12, 2000],
-    height: [12, 2000],
-    gap: [0, 512],
-    round: [0, 512],
-    font: [6, 256],
-    icon: [4, 512],
+    tile: [12, Number.MAX_SAFE_INTEGER],
+    height: [12, Number.MAX_SAFE_INTEGER],
+    gap: [0, Number.MAX_SAFE_INTEGER],
+    round: [0, Number.MAX_SAFE_INTEGER],
+    font: [6, Number.MAX_SAFE_INTEGER],
+    icon: [4, Number.MAX_SAFE_INTEGER],
   };
   const densityPresets = {
     Compact: { tile: defaults.tile, height: defaults.height, gap: defaults.gap },
@@ -61,7 +61,7 @@ window.ToolState = (() => {
   ];
   const initial = () => ({
     version: 1,
-    layoutVersion: 3,
+    layoutVersion: 4,
     appearance: { ...defaults, palettes: { Dark: { ...palettes.Dark }, Light: { ...palettes.Light } } },
     order: CATALOG.map((t) => t.id),
     hidden: [],
@@ -86,7 +86,7 @@ window.ToolState = (() => {
       if (x.version !== 1) throw Error("Unsupported settings version.");
       const ids = new Set(s.order),
         list = (a) => [
-          ...new Set((Array.isArray(a) ? a : []).filter((id) => ids.has(id))),
+          ...new Set((Array.isArray(a) ? a : []).filter((id) => ids.has(id) || DockIcons.savedId(id))),
         ];
       for (const k of ["hidden", "wide", "favorites"]) s[k] = list(x[k]);
       s.order = [...new Set([...list(x.order), ...s.order])];
@@ -106,10 +106,10 @@ window.ToolState = (() => {
         }
       }
       for (const [id, name] of Object.entries(x.buttonNames || {})) {
-        if (id.startsWith("saved.") && DockIcons.validSlot(id) && typeof name === "string" && name.trim())
+        if (DockIcons.savedId(id) && typeof name === "string" && name.trim())
           s.buttonNames[id] = name.trim().slice(0, 80);
       }
-      const validPresetTool = (id) => ids.has(id) || /^saved\.\d{1,16}\.\d{1,9}\.\d{1,10}$/.test(id);
+      const validPresetTool = (id) => ids.has(id) || DockIcons.savedId(id);
       if (x.presets && typeof x.presets === "object" && !Array.isArray(x.presets)) {
         for (const [pid, entry] of Object.entries(x.presets).slice(0, 16)) {
           if (!/^custom\.[a-z0-9-]+$/.test(pid) || !entry || typeof entry !== "object") continue;
@@ -124,11 +124,12 @@ window.ToolState = (() => {
       const a = x.appearance || {};
       if (["Line", "Frosted"].includes(a.iconStyle)) s.appearance.iconStyle = a.iconStyle;
       for (const k of Object.keys(hardBounds))
-        if (Number.isInteger(a[k]))
+        if (Number.isSafeInteger(a[k]))
           s.appearance[k] = Math.max(
             hardBounds[k][0],
             Math.min(hardBounds[k][1], a[k]),
           );
+      if ((x.layoutVersion || 0)<4 && a.font===9) s.appearance.font=defaults.font;
       if (!x.layoutVersion || x.layoutVersion < 2) {
         if (a.tile === 132) s.appearance.tile = defaults.tile;
         if (a.height === 43) s.appearance.height = defaults.height;
@@ -153,6 +154,7 @@ window.ToolState = (() => {
           if (s.appearance[name] === value) s.appearance[name] = defaults[name];
         }
       }
+      if ((x.layoutVersion || 0)<4 && a.accent==="#00ff4c") s.appearance.accent=defaults.accent;
       for (const t of CATALOG)
         for (const p of t.params || []) {
           const v = x.params?.[t.id]?.[p.key];
@@ -245,6 +247,7 @@ window.ToolState = (() => {
       );
     }
     if (Object.keys(data.buttonColors).length) out.buttonColors = JSON.parse(JSON.stringify(data.buttonColors));
+    out.buttonNames = { ...data.buttonNames };
     return out;
   }
   function parseSettingsSnapshot(rawText, opts = {}) {
@@ -347,7 +350,7 @@ window.ToolState = (() => {
           : [];
     const snapshot = {
       version: 1,
-      layoutVersion: 3,
+      layoutVersion: 4,
       revision: data.revision,
       appearance: nextAppearance,
       order: !merge && !appearanceOnly && Array.isArray(layout.order) ? layout.order : data.order,
@@ -364,7 +367,10 @@ window.ToolState = (() => {
       params: nextParams,
       iconOverrides,
       buttonColors: nextButtonColors,
-      buttonNames: { ...data.buttonNames },
+      buttonNames: appearanceOnly ? data.buttonNames : {
+        ...(merge || !Object.hasOwn(parsed, "buttonNames") ? data.buttonNames : {}),
+        ...(parsed.buttonNames || {}),
+      },
     };
     const next = read(JSON.stringify(snapshot));
     let appearanceChanges = Object.keys(defaults).filter((k) => next.appearance[k] !== data.appearance[k]).length;
@@ -408,6 +414,8 @@ window.ToolState = (() => {
         toolChanges,
         presetChanges,
         layoutChanges,
+        nameChanges: [...new Set([...Object.keys(data.buttonNames), ...Object.keys(next.buttonNames)])]
+          .filter(id => data.buttonNames[id] !== next.buttonNames[id]).length,
         iconChanges,
         colorChanges,
         toolCount,
@@ -506,7 +514,7 @@ window.ToolState = (() => {
   function savePreset(rawName, toolIds) {
     const name = String(rawName || "").trim().slice(0, 40);
     if (!name) throw Error("Enter a preset name.");
-    const ids = [...new Set((toolIds || []).filter(Boolean))];
+    const ids = [...new Set((toolIds || []).filter(id => CATALOG.some(t=>t.id===id) || DockIcons.savedId(id)))];
     if (!ids.length) throw Error("Show at least one tool before saving a preset.");
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "preset";
     const existing = Object.entries(data.presets).find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
@@ -551,8 +559,46 @@ window.ToolState = (() => {
     delete data.params[id];
     return "factory";
   }
+  // Remap old item IDs even if a snapshot was imported after the library first loaded.
+  function remapSaved(from,to) {
+    if (!DockIcons.savedId(from) || (to && !DockIcons.globalId.test(to)) || from===to) return false;
+    let changed=false;
+    function remapList(obj,key) {
+      if (!Array.isArray(obj[key]) || !obj[key].includes(from)) return;
+      obj[key]=[...new Set(obj[key].map(id=>id===from?to:id).filter(Boolean))];
+      changed=true;
+    }
+    function remapProfile(profile) {
+      for (const key of ["order","favorites","hidden","wide"]) remapList(profile.layout || profile,key);
+      for (const [id,p] of Object.entries(profile.presets || {})) {
+        remapList(p,"ids");
+        if (!p.ids?.length) {
+          delete profile.presets[id];
+          if (profile.activePreset===id) profile.activePreset="all";
+          if (profile.layout?.preset===id) delete profile.layout.preset;
+        }
+      }
+      for (const key of ["buttonNames","iconOverrides","icons","buttonColors"]) {
+        const map=profile[key];
+        if (!map || !Object.hasOwn(map,from)) continue;
+        if (to && !Object.hasOwn(map,to)) map[to]=map[from];
+        delete map[from];changed=true;
+      }
+    }
+    remapProfile(data);
+    try {
+      const raw=localStorage.getItem(userDefaultsKey);
+      if (raw?.includes(from)) {
+        const profile=JSON.parse(raw);
+        remapProfile(profile);
+        localStorage.setItem(userDefaultsKey,JSON.stringify(profile));
+      }
+    } catch (e) { error="Unable to update saved defaults. "+e.message; }
+    return changed;
+  }
   return {
     data,
+    remapSaved,
     adopt(snapshot) {
       const next = read(JSON.stringify(snapshot));
       const appearance = data.appearance;

@@ -20,7 +20,7 @@ function makeToolState(initialStorage = {}) {
   };
   context.window = context;
   vm.runInNewContext(catalogScript + "\n" + iconScript + "\n" + stateScript, context);
-  return { ToolState: context.window.ToolState, store };
+  return { ToolState: context.window.ToolState, DockIcons: context.DockIconsForSettings, store };
 }
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -29,8 +29,8 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   const { ToolState } = makeToolState();
   const initialNames = plain(ToolState.listPresets()).map((p) => p.id);
   assert.deepEqual(initialNames, ["all", "text-motion", "timeline-cut", "layers-comp"]);
-  assert.equal("preset" in ToolState.exportSnapshot("2.9.6").layout, false);
-  assert.equal("presets" in ToolState.exportSnapshot("2.9.6"), false);
+  assert.equal("preset" in ToolState.exportSnapshot("2.9.7").layout, false);
+  assert.equal("presets" in ToolState.exportSnapshot("2.9.7"), false);
 
   assert.throws(() => ToolState.savePreset("   ", ["anchor"]), /Enter a preset name/);
   assert.throws(() => ToolState.savePreset("Empty", []), /Show at least one tool/);
@@ -40,7 +40,7 @@ test("workflow presets list built-ins, validate custom saves/deletes, and omit f
   assert.equal(ToolState.data.activePreset, customId);
   assert.equal(ToolState.presetById(customId).name, "Title Rig");
 
-  const snap = plain(ToolState.exportSnapshot("2.9.6"));
+  const snap = plain(ToolState.exportSnapshot("2.9.7"));
   assert.equal(snap.layout.preset, customId);
   assert.deepEqual(snap.presets[customId], { name: "Title Rig", ids: ["textMoveIn", "textMoveOut", "textReveal"] });
 
@@ -66,7 +66,7 @@ test("savePreset enforces unique suffixes and 16-preset limit", () => {
 
 test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot counts palette token changes", () => {
   const { ToolState } = makeToolState();
-  const custom = ToolState.exportSnapshot("2.9.6");
+  const custom = ToolState.exportSnapshot("2.9.7");
   custom.appearance.gap = 0;
   custom.appearance.round = 0;
   custom.appearance.motion = false;
@@ -77,7 +77,7 @@ test("promoted user defaults preserve falsy 0/false and parseSettingsSnapshot co
   const preview = ToolState.parseSettingsSnapshot(JSON.stringify(custom));
   assert.equal(preview.summary.appearanceChanges, 6);
 
-  ToolState.saveUserDefault("2.9.6", JSON.stringify(custom));
+  ToolState.saveUserDefault("2.9.7", JSON.stringify(custom));
   assert.equal(ToolState.defaultAppearanceValue("gap"), 0);
   assert.equal(ToolState.defaultAppearanceValue("round"), 0);
   assert.equal(ToolState.defaultAppearanceValue("motion"), false);
@@ -139,12 +139,12 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
   };
   ToolState.importSettings(JSON.stringify(dirtyPayload));
   assert.equal(ToolState.data.appearance.theme, "Dark");
-  assert.equal(ToolState.data.appearance.accent, "#00ff4c");
-  assert.equal(ToolState.data.appearance.tile, 2000);
+  assert.equal(ToolState.data.appearance.accent, "#dedede");
+  assert.equal(ToolState.data.appearance.tile, 99999);
   assert.equal(ToolState.data.appearance.height, 12);
   assert.equal(ToolState.data.appearance.gap, 0);
   assert.equal(ToolState.data.appearance.round, 0);
-  assert.equal(ToolState.data.appearance.font, 9);
+  assert.equal(ToolState.data.appearance.font, 12);
   assert.equal(ToolState.data.appearance.motion, false);
   assert.equal(ToolState.data.appearance.autoFit, false);
   assert.equal(ToolState.data.appearance.detachedSettings, false);
@@ -159,9 +159,9 @@ test("stress: settings snapshot rejects out-of-range/prototype-pollution inputs 
 
   // Promoting an appearance-only snapshot freezes current layout/tools instead of tracking future edits
   ToolState.data.hidden = ["sequence"];
-  const appOnly = ToolState.exportSnapshot("2.9.6", { appearanceOnly: true });
+  const appOnly = ToolState.exportSnapshot("2.9.7", { appearanceOnly: true });
   appOnly.appearance.gap = 12;
-  ToolState.saveUserDefault("2.9.6", JSON.stringify(appOnly));
+  ToolState.saveUserDefault("2.9.7", JSON.stringify(appOnly));
   ToolState.data.hidden = ["anchor", "align"];
   assert.equal(ToolState.resetLayout("default"), "saved");
   assert.deepEqual(plain(ToolState.data.hidden), ["sequence"]);
@@ -181,7 +181,7 @@ test("merge import preserves existing custom presets, favorites, uploaded icons,
   const incoming = {
     format: "AE Tools settings",
     schema: 1,
-    productVersion: "2.9.6",
+    productVersion: "2.9.7",
     appearance: { theme: "Light", gap: 0 },
     layout: { order: ["sequence", "anchor"], hidden: ["workArea"], favorites: ["sequence"] },
     tools: { sequence: { overlap: 15 } },
@@ -221,4 +221,73 @@ test("panel CSS stays compatible with CEP 12 (Chromium 99) and avoids :has() sel
     const css = fs.readFileSync(file, "utf8");
     assert.equal(css.includes(":has("), false, file + " must not contain :has() (unsupported in CEP 12 / Chromium 99)");
   }
+});
+
+test("saved IDs survive startup before the host poll, snapshots, merge, legacy mapping and deletion", () => {
+  const id = "saved.f8a345bf-8092-4016-ad7d-8599a5dcadf4";
+  const old = "saved.1692012345678.5844.17";
+  const { ToolState: t, store } = makeToolState();
+  for (const key of ["order","hidden","wide","favorites"]) {
+    t.data[key].unshift(old, "saved.../oops", old);
+  }
+  t.data.buttonNames[old] = "Вступление";
+  t.data.buttonColors[old] = { ink: "#aaaaaa" };
+  t.data.iconOverrides[old] = "glyph:diamond";
+  const preset = t.savePreset("Title group", [old]);
+  t.save();
+  const { ToolState: reloaded } = makeToolState(Object.fromEntries(store));
+  reloaded.saveUserDefault("2.9.7");
+  assert.ok(reloaded.remapSaved(old,id));
+  const snapshot = plain(reloaded.exportSnapshot("2.9.7"));
+  for (const key of ["order","hidden","wide","favorites"]) {
+    assert.equal(snapshot.layout[key][0], id);
+    assert.equal(snapshot.layout[key].filter(s=>s.startsWith("saved.")).length, 1);
+  }
+  assert.equal(snapshot.buttonNames[id],"Вступление");
+  assert.deepEqual(snapshot.presets[preset].ids,[id]);
+  assert.equal(snapshot.icons[id],"glyph:diamond");
+  assert.equal(snapshot.buttonColors[id].ink,"#aaaaaa");
+  const { ToolState: restored } = makeToolState();
+  restored.importSettings(JSON.stringify(snapshot));
+  assert.equal(restored.data.buttonNames[id],"Вступление");
+  snapshot.buttonNames[id]="Opening";
+  restored.importSettings(JSON.stringify(snapshot), {mode:"merge"});
+  assert.equal(restored.data.buttonNames[id],"Opening");
+  assert.equal(reloaded.getUserDefault().buttonNames[id],"Вступление");
+  assert.ok(reloaded.remapSaved(id,null));
+  assert.equal(reloaded.data.activePreset,"all");
+  assert.ok(!JSON.stringify(reloaded.data).includes(id));
+  assert.ok(!JSON.stringify(reloaded.getUserDefault()).includes(id));
+});
+
+test("the full categorized gallery supports combined Russian and English aliases", () => {
+  const { DockIcons: icons } = makeToolState();
+  assert.ok(icons.glyphs.length>=150);
+  assert.ok(icons.categories.length>=13);
+  const hits=icons.categories.flatMap(filter=>[...icons.searchGlyphs("",filter)]);
+  assert.deepEqual([...hits].sort(),[...icons.glyphs].sort());
+  assert.ok(icons.searchGlyphs("камера объём").includes("camera"));
+  assert.ok(icons.searchGlyphs("ключи bezier","Keyframes").includes("curve-bezier"));
+  assert.equal(icons.searchGlyphs("камера","Audio").length,0);
+  let uniform=0;
+  for(const name of hits){
+    const svg=fs.readFileSync("panel/icons/"+name+".svg","utf8");
+    if(svg.includes('stroke-width="1.75"') && svg.includes('stroke="currentColor"') && svg.includes('viewBox="0 0 24 24"')) uniform++;
+    assert.doesNotMatch(svg, /<script\b|\bonload\s*=/i);
+  }
+  assert.ok(uniform>=108);
+});
+
+test("the CEP saved-button protocol admits only UUIDs and encoded metadata",async()=>{
+  const { DockIcons }=makeToolState(),calls=[];
+  const window={CATALOG:[],__adobe_cep__:{evalScript(payload,reply){calls.push(payload);reply("ok|Saved");}}};
+  vm.runInNewContext(fs.readFileSync("panel/ui/bridge.js","utf8"),{window,DockIcons,setTimeout,clearTimeout});
+  const run=window.AEBridge.run, id="saved.00000000-0000-4000-8000-000000000001";
+  await run("savedRename",[id,"'Текст' | x","a,b"]);
+  assert.ok(calls[0].includes("%27%D0") && calls[0].includes("%7C") && calls[0].includes("a%2Cb"));
+  await assert.rejects(run("recallSaved",["saved.012.01.9",1]),/Invalid/);
+  await assert.rejects(run("recallSaved",[id,2]),/Invalid/);
+  await assert.rejects(run("savedDelete",["../library.json"]),/Invalid/);
+  await assert.rejects(run("savedRename",[id,"x".repeat(81),""]),/Invalid/);
+  assert.equal(calls.length,1);
 });

@@ -1,17 +1,50 @@
-/* Only an allowlisted command ID and validated integers cross into JSX. */
+/* Numeric commands plus a narrow UUID protocol. User text is percent-encoded data. */
 window.AEBridge = (() => {
   const runtime = window.__adobe_cep__;
-  const ids = new Set(["compositionInfo","savedButtonList","recallSaved","ping", "animationSelection", "inspectMotion", "inspectAnimations", "editFader", "editReveal", ...window.CATALOG.map((t) => t.id)]);
+  const ids = new Set([
+    "savedImport",
+    "savedExport",
+    "savedRename",
+    "savedDelete",
+    "compositionInfo",
+    "savedButtonList",
+    "recallSaved",
+    "ping",
+    "animationSelection",
+    "inspectMotion",
+    "inspectAnimations",
+    "editFader",
+    "editReveal",
+    ...window.CATALOG.map((t) => t.id),
+  ]);
   const DEFAULT_TIMEOUT_MS = 30000;
   async function run(id, args = [], scope = "", options = {}) {
-    if (!runtime)
-      throw Error("Open AE Tools in After Effects to run this command.");
-    if (!ids.has(id) || !args.every((x) => Number.isSafeInteger(x) && x >= 0))
-      throw Error("Invalid command or parameter.");
+    if (!runtime) throw Error("Open AE Tools in After Effects to run this command.");
+    if (!ids.has(id) || !Array.isArray(args)) throw Error("Invalid command or parameter.");
+    let wire;
+    if (["recallSaved", "savedExport", "savedRename", "savedDelete"].includes(id)) {
+      if (typeof args[0] !== "string" || !DockIcons.globalId.test(args[0])) throw Error("Invalid saved button ID.");
+      const encode = (text) => encodeURIComponent(text).replace(/'/g, "%27");
+      if (
+        id === "savedRename" &&
+        args.length === 3 &&
+        typeof args[1] === "string" &&
+        typeof args[2] === "string" &&
+        args[1].length <= 80 &&
+        args[2].length <= 200
+      )
+        wire = args.map(encode).join(",");
+      else if (id === "recallSaved" && args.length === 2 && [0, 1].includes(args[1])) wire = args.join(",");
+      else if (["savedExport", "savedDelete"].includes(id) && args.length === 1) wire = args[0];
+      else throw Error("Invalid saved button parameters.");
+    } else {
+      if (!args.every((x) => Number.isSafeInteger(x) && x >= 0)) throw Error("Invalid command or parameter.");
+      wire = args.join(",");
+    }
     if (scope && !/^\d+:\d+(,\d+)*:\d+$/.test(scope)) throw Error("Invalid selection.");
     const rawTimeout = typeof options === "number" ? options : options?.timeoutMs;
     const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : DEFAULT_TIMEOUT_MS;
-    const payload = "AETools.run('" + id + "','" + args.join(",") + "','" + scope + "')";
+    const payload = "AETools.run('" + id + "','" + wire + "','" + scope + "')";
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (fn, value) => {
@@ -37,12 +70,9 @@ window.AEBridge = (() => {
             const fields = String(raw).split("|").map(decodeURIComponent);
             if (fields[0] === "ok") return finish(resolve, fields.slice(1));
             if (fields[0] !== "error")
-              throw Error(
-                "Host acknowledgement unavailable. Inspect the project before retrying.",
-              );
+              throw Error("Host acknowledgement unavailable. Inspect the project before retrying.");
             const [message, line, file, attempt, cleanup] = fields.slice(1);
-            const where =
-              file || line ? " [" + (file || "host.jsx") + ":" + line + "]" : "";
+            const where = file || line ? " [" + (file || "host.jsx") + ":" + line + "]" : "";
             throw Error(
               message +
                 where +

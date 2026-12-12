@@ -22,7 +22,7 @@ const tintFilters = new Set();
 const S = ToolState.data,
   A = S.appearance,
   byId = new Map(CATALOG.map((t) => [t.id, t])),
-  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.6",
+  PRODUCT_VERSION = window.PRODUCT_VERSION || "2.9.7",
   PRODUCT_LABEL = "AE Tools " + PRODUCT_VERSION.replace(/\.0$/, "");
 let favoritesOnly = false,
   busy = false,
@@ -252,7 +252,22 @@ function remember(id, p, v) {
   persist();
 }
 function ordered() {
-  return S.order.map((id) => byId.get(id));
+  const available = new Map(byId);
+  for (const tool of DockIcons.saved) available.set(tool.id,tool);
+  return [...new Set([...S.order,...available.keys()])].map(id=>available.get(id)).filter(Boolean);
+}
+function reconcileLibrary(saved) {
+  let changed=false;
+  for (const t of saved) {
+    if (!t.legacy) continue;
+    if (ToolState.remapSaved(t.legacy,t.id)) changed=true;
+    // The marker survives AEP imports even when AE has assigned another item ID.
+    const marker=t.legacy.slice(0,t.legacy.lastIndexOf(".")+1);
+    const slots=new Set([...S.order,...S.favorites,...S.wide,...S.hidden,...Object.keys(S.buttonNames),
+      ...Object.keys(S.buttonColors),...Object.keys(S.iconOverrides),...Object.values(S.presets).flatMap(p=>p.ids)]);
+    for (const id of slots) if (id.startsWith(marker) && ToolState.remapSaved(id,t.id)) changed=true;
+  }
+  return changed;
 }
 function buttonTitle(target) {
   return S.buttonNames[target.id] || target.title;
@@ -376,6 +391,7 @@ function card(t) {
       t.id,
     );
     run.className = "run";
+    if (t.saved) run.title=buttonTitle(t)+" · "+formatCommandSummary(t)+" · Alt+click to manage";
     run.classList.toggle("has-dock-art", !!run.querySelector(".dock-art"));
     if (t.id === "textReveal") run.title = t.title + " · Characters appear one by one until the In marker. · Alt+Click for options";
     else if (t.params?.length && t.id !== "textMotion" && t.id !== "transitionShifter")
@@ -410,7 +426,7 @@ function directionStrip() {
 }
 function formatCommandSummary(t, override) {
   if (!t) return "";
-  if (t.saved) return "Saved button";
+  if (t.saved) return (t.kind==="effects" ? "Effects" : "Layers") + " · CTI" + (t.tags ? " · "+t.tags : "");
   if (t.id === "anchor") {
     const idx = override?.[0] ?? ToolState.param(t, t.params[0]);
     return t.params[0].choices[idx] || "";
@@ -506,7 +522,7 @@ function render() {
     const list = el("div", "command-list");
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", "Commands");
-    const allTools = ordered().concat(DockIcons.saved);
+    const allTools = ordered();
     const recentSet = new Set(recentToolIds);
     const recentTools = recentToolIds
       .map((id) => allTools.find((t) => t.id === id))
@@ -641,7 +657,7 @@ function render() {
   const favSet = favoritesOnly ? new Set(S.favorites) : null;
   const byCategory = new Map();
   let total = 0;
-  for (const t of ordered().concat(DockIcons.saved)) {
+  for (const t of ordered()) {
     if (hiddenSet.has(t.id)) continue;
     if (presetSet && !presetSet.has(t.id)) continue;
     if (favSet && !favSet.has(t.id)) continue;
@@ -717,7 +733,10 @@ async function execute(t, override) {
     const layerOptions = byId.get("saveLayers");
     const recall = t.saved && [...t.saved, ToolState.param(layerOptions, layerOptions.params[0])];
     if (t.saved) logged = recall;
-    const [msg] = t.saved ? await AEBridge.run("recallSaved", recall) : await AEBridge.run(t.id, params);
+    const saving = t.id === "saveLayers" || t.id === "saveEffects";
+    const [msg] = t.saved
+      ? await AEBridge.run("recallSaved", recall, "", { timeoutMs: 150000 })
+      : await AEBridge.run(t.id, params, "", saving ? { timeoutMs: 150000 } : {});
     lastCommand = {
       id: t.id,
       title: buttonTitle(t),
@@ -908,6 +927,8 @@ function openSheet(title, preserveFocus = false, view = "") {
   dom.sheetTitle.textContent = title;
   dom.sheetBody.classList.remove("has-guide-search", "has-manager-actions");
   dom.sheetBody.replaceChildren();
+  if (!preserveFocus) dom.sheetBody.scrollTop = 0;
+  refreshIconTargets = null;
   dom.sheet.hidden = false;
   if ((wasHidden || (!preserveFocus && !pendingNavFocus)) && document.activeElement !== dom.close) {
     dom.close.focus({ preventScroll: true });
@@ -1678,7 +1699,7 @@ function slider(parent, label, min, max, value, change, scale = 1, baseline = va
   n.type = "number";
   n.inputMode = scale === 1 && hardMin >= 0 ? "numeric" : "decimal";
   n.min = hardMin / scale;
-  n.max = hardMax / scale;
+  if (hardMax < Number.MAX_SAFE_INTEGER) n.max = hardMax / scale;
   n.step = 1 / scale;
   n.addEventListener(
     "wheel",
@@ -2348,6 +2369,7 @@ function openImportSettings(container, status) {
     if (s.appearanceChanges) parts.push(s.appearanceChanges + " appearance");
     if (s.toolChanges) parts.push(s.toolChanges + " tool" + (s.toolChanges === 1 ? "" : "s"));
     if (s.presetChanges) parts.push(s.presetChanges + " preset" + (s.presetChanges === 1 ? "" : "s"));
+    if (s.nameChanges) parts.push(s.nameChanges + " button names");
     if (s.layoutChanges) parts.push(s.layoutChanges + " layout");
     if (s.iconChanges) parts.push(s.iconChanges + " icon" + (s.iconChanges === 1 ? "" : "s"));
     if (s.colorChanges) parts.push(s.colorChanges + " color" + (s.colorChanges === 1 ? "" : "s"));
@@ -2414,6 +2436,7 @@ function openImportSettings(container, status) {
       () => {
         try {
           ToolState.importSettings(field.value, { mode: importMode });
+          reconcileLibrary(DockIcons.saved);
           if (promoteAsDefault) {
             ToolState.saveUserDefault(PRODUCT_VERSION, importMode === "merge" ? undefined : field.value);
           }
@@ -2485,6 +2508,7 @@ function guide() {
     ["Keyboard shortcuts", "Dock: / focuses Search (works on EN & RU layouts) · Ctrl+K opens Command Mode (>) · Alt+Shift+R repeats the last command · ? opens this Guide. Search: Enter runs top match · Alt+Enter opens Quick Options. Tiles: Alt+Click opens Quick Options (or Icon Editor on Anchor) · Alt+Click Star switches Workflow Presets · Right-click customizes any icon. Modals: Esc steps back LIFO without losing drafts."],
     ["Update and open", "Close After Effects, run the Windows installer, or extract the portable CEP ZIP into %APPDATA%\\Adobe\\CEP\\extensions\\, then restart AE. Open Window → Extensions → AE Tools and dock the panel."],
     ["Smart Move In / Out", "Move In, Move Out and Move In + Out animate text (by line or word) and visual layers (shapes, footage, solids, precomps) together. Out defaults to the inverted pass-through side. Drag In or Out markers on any layer to retime."],
+    ["Global saved buttons", "Save layers or effects to your user library. Click the new button to recall it at the playhead. Right-click it to name, tag, export or delete it. Settings → Icons imports trusted button JSON. Ctrl+K also searches tags. For footage, keep the original files available."],
     ["Timing multiple layers", "Shift a transition with its layer edge, or move just its marker. Stagger uses the first ordered layer as the reference. Hold Shift on Earlier or Later for five times the displayed step. Out end is the last visible frame."],
     ["Freeze last frame & Reverse keyframes", "Freeze last frame samples the last visible frame cleanly without hitting the empty terminal keyframe and holds to comp end, work area end or current out point. Reverse keyframes swaps temporal ease and inverts spatial tangents across selected keys or properties."],
     ["Edit, remove and reapply", "Select layers and open Manage animations. Choose a family and phase. Remove animations on the dock clears all AE Tools animations by default. Set the button’s family and phase in Tool options."],
@@ -2557,12 +2581,12 @@ function tabs(active) {
     nav.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
   }
 }
-let selectedIcon = "parent";
+let selectedIcon = "parent", refreshIconTargets = null;
 function iconEditor(slot = selectedIcon) {
   if (!DockIcons.targets.has(slot)) slot = "parent";
   selectedIcon = slot;
-  refreshPreferences = () => iconEditor(selectedIcon);
-  const body = openSheet("Button icons");
+  refreshPreferences = () => refreshIconTargets?.();
+  const body = openSheet("Button icons", false, "icons");
   tabs("Icons");
   const workspace = el("div", "icon-workspace"),
     board = el("section", "tool-canvas"),
@@ -2641,7 +2665,13 @@ function iconEditor(slot = selectedIcon) {
     grid.append(b);
   }
   for (const category of categories) ordered().filter((t) => t.category === category).forEach((t) => addCell(t.id));
-  for (const target of DockIcons.targets.values()) if (target.group !== "Tools") addCell(target.id);
+  for (const target of DockIcons.targets.values())
+    if (target.group !== "Tools" && target.group !== "Saved buttons") addCell(target.id);
+  const libraryActions = el("div", "library-actions");
+  const importButton = button("Import button", () => manage("savedImport", []));
+  const libraryCount = el("span","sub",DockIcons.saved.length+" global buttons");
+  libraryActions.append(libraryCount,importButton);
+  board.insertBefore(libraryActions,pads);
   const inspectorHead = el("div", "inspector-head");
   const heading = el("h3", "inspector-name");
   const jumpOptions = button("Tool options…", () => {
@@ -2655,6 +2685,47 @@ function iconEditor(slot = selectedIcon) {
   nameInput.maxLength = 80;
   nameInput.setAttribute("aria-label", "Button name");
   nameRow.append(el("span", "", "Button name"), nameInput);
+  const tagRow=el("label","saved-name"), tagInput=el("input","field");
+  tagInput.maxLength=200;
+  tagInput.placeholder="Titles, client, intro…";
+  tagInput.setAttribute("aria-label","Button tags");
+  tagRow.append(el("span","","Tags"),tagInput);
+  const manageRow=el("div","library-actions");
+  const exportButton=button("Export button",()=>manage("savedExport",[selectedIcon]));
+  let deleting="";
+  const removeButton=button("Delete",()=>{
+    if(deleting!==selectedIcon) {
+      deleting=selectedIcon;removeButton.textContent="Confirm delete";
+      status.textContent="This removes the global button from every project.";
+      return;
+    }
+    manage("savedDelete",[selectedIcon]);
+  });
+  manageRow.append(exportButton,removeButton);
+  async function manage(command,args) {
+    status.textContent="Working…";
+    try {
+      const [message,id]=await SettingsWindow.library(command,args);
+      if (id && cells.has(id)) choose(id);
+      status.textContent=message;
+    } catch (e) { status.textContent=e.message; }
+    finally { deleting="";removeButton.textContent="Delete"; }
+  }
+  function saveMetadata() {
+    const current=DockIcons.saved.find(t=>t.id===selectedIcon);
+    if (current) manage("savedRename",[selectedIcon,nameInput.value.trim() || current.title,tagInput.value.trim()]);
+  }
+  tagInput.onchange=saveMetadata;
+  tagInput.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      const savedTags = DockIcons.saved.find((t) => t.id === selectedIcon)?.tags || "";
+      if (tagInput.value !== savedTags) {
+        e.preventDefault();
+        e.stopPropagation();
+        tagInput.value = savedTags;
+      }
+    }
+  };
   nameInput.onchange = () => {
     const value = nameInput.value.trim(),
       target = DockIcons.targets.get(selectedIcon);
@@ -2665,6 +2736,7 @@ function iconEditor(slot = selectedIcon) {
     cell.setAttribute("aria-label", "Edit " + target.group + " · " + cell.title);
     const lbl = cell.querySelector(".tool-name");
     if (lbl) lbl.textContent = cell.title;
+    saveMetadata();
     update("Button name updated.");
   };
   nameInput.onkeydown = (e) => {
@@ -2677,7 +2749,7 @@ function iconEditor(slot = selectedIcon) {
       }
     }
   };
-  page.append(inspectorHead, nameRow);
+  page.append(inspectorHead, nameRow,tagRow,manageRow);
   const drop = el("div", "icon-drop"),
     sample = el("div", "icon-sample"),
     actions = el("div", "icon-actions");
@@ -2698,7 +2770,7 @@ function iconEditor(slot = selectedIcon) {
     more = el("section", "icon-more");
   const search = el("input", "guide-search");
   search.type = "search";
-  search.placeholder = "Find a symbol or artwork";
+  search.placeholder = "Search icons · камера, ease, mask…";
   search.setAttribute("aria-label", "Find an icon");
   search.onkeydown = (e) => {
     if (e.key === "Escape" && search.value) {
@@ -2709,12 +2781,28 @@ function iconEditor(slot = selectedIcon) {
     }
   };
   const gallery = el("div", "icon-gallery");
-  more.append(el("h4", "canvas-heading", "Icon library"), search, gallery);
+  const filters=el("div","icon-filters"), count=el("span","gallery-count");
+  filters.setAttribute("role","group");
+  filters.setAttribute("aria-label","Icon categories");
+  let category="All";
+  for (const categoryName of ["All",...DockIcons.categories,...(DockIcons.art.size?["Frosted"]:[])]) {
+    const pill=button(categoryName,()=>{
+      category=categoryName;
+      for(const child of filters.children) child.setAttribute("aria-pressed",child===pill);
+      drawLibrary();
+    },"filter-pill");
+    pill.setAttribute("aria-pressed",category===categoryName);
+    pill.setAttribute("aria-label","Filter icons · "+categoryName);
+    filters.append(pill);
+  }
+  const galleryTitle=el("h4","canvas-heading","Icon library");
+  galleryTitle.append(count);
+  more.append(galleryTitle,search,filters,gallery);
   page.append(el("h4", "canvas-heading", "Suggested icons"), quick);
   const sizes = el("div", "icon-sizes");
   drop.after(sizes);
   const colorUpdates = [];
-  const swatches = ["#eeeeee", "#353535", "#64cfff", "#62dc9c", "#ffba69", "#df92ff", "#ff8188"];
+  const swatches = ["#ffffff", "#dedede", "#bcbcbc", "#999999", "#777777", "#555555", "#222222"];
   for (const [key, label] of [
     ["ink", "Icon color"],
     ["fill", "Button color"],
@@ -2748,30 +2836,39 @@ function iconEditor(slot = selectedIcon) {
     cells.forEach((_, id) => paintCell(id));
     update("Dock icon style updated.");
   });
-  page.append(status, more);
+  quick.after(more);
+  page.append(status);
   const pretty = (id) => id.replace(/-/g, " ").replace(/^./, (s) => s.toUpperCase());
-  const glyphItems = DockIcons.glyphs.map((glyph) => {
-    const label = pretty(glyph);
-    return [glyph, label, label.toLowerCase()];
-  });
   const artItems = Array.from(DockIcons.art, ([id, label]) => [id, label, label.toLowerCase()]);
   function option(value, label, visual) {
     const b = button("", () => setIcon(value), "art-option");
     b.title = label;
     b.setAttribute("aria-label", "Use " + label);
     b.dataset.art = value;
+    const showCandidate=()=>{ sample.replaceChildren(visual.cloneNode(true));sample.title=label; };
+    const restoreSelected=()=>{
+      const target=DockIcons.targets.get(selectedIcon);
+      if(target){ sample.replaceChildren(canvasGlyph(target));sample.title=buttonTitle(target); }
+    };
+    b.onmouseenter=b.onfocus=showCandidate;
+    b.onmouseleave=b.onblur=restoreSelected;
     b.append(visual);
     return b;
   }
   function drawLibrary() {
     const q = search.value.trim().toLowerCase(),
       frag = document.createDocumentFragment();
-    for (const [glyph, label, lower] of glyphItems) {
-      if (!q || lower.includes(q)) frag.append(option("glyph:" + glyph, label, icon(glyph)));
+    for (const glyph of DockIcons.searchGlyphs(q,category)) {
+      frag.append(option("glyph:"+glyph,pretty(glyph),icon(glyph)));
     }
-    for (const [id, label, lower] of artItems) {
-      if (!q || lower.includes(q)) frag.append(option(id, label, DockIcons.picture("icons/glass/" + id + ".webp")));
+    if (category==="All" || category==="Frosted") {
+      for (const [id,label,lower] of artItems) {
+        if (matchesQuery(lower+" frosted стекло матовый",q))
+          frag.append(option(id,label,DockIcons.picture("icons/glass/"+id+".webp")));
+      }
     }
+    count.textContent=String(frag.childElementCount);
+    gallery.scrollTop=0;
     if (!frag.childElementCount) frag.append(el("p", "hint", "No matching icons."));
     gallery.replaceChildren(frag);
     markOptions();
@@ -2796,9 +2893,10 @@ function iconEditor(slot = selectedIcon) {
     heading.textContent = buttonTitle(target);
     const tool = byId.get(selectedIcon);
     jumpOptions.hidden = !(tool && tool.id !== "textMotion" && tool.params?.length);
-    nameRow.hidden = target.group !== "Saved buttons";
+    nameRow.hidden = tagRow.hidden = manageRow.hidden = target.group !== "Saved buttons";
+    if (document.activeElement!==tagInput) tagInput.value=DockIcons.saved.find(t=>t.id===selectedIcon)?.tags || "";
     nameInput.placeholder = target.title;
-    nameInput.value = S.buttonNames[selectedIcon] || "";
+    if(document.activeElement!==nameInput) nameInput.value = S.buttonNames[selectedIcon] || "";
     sample.replaceChildren(canvasGlyph(target));
     slotColors(sample, selectedIcon);
     sizes.replaceChildren();
@@ -2848,6 +2946,7 @@ function iconEditor(slot = selectedIcon) {
     cells.get(selectedIcon)?.button.setAttribute("aria-pressed", "false");
     generation++;
     selectedIcon = id;
+    deleting="";removeButton.textContent="Delete";
     cells.get(id).button.setAttribute("aria-pressed", "true");
     status.textContent = "";
     suggestions();
@@ -2877,6 +2976,25 @@ function iconEditor(slot = selectedIcon) {
     if (cell) choose(cell.dataset.editSlot);
     accept(e.dataTransfer.files[0]);
   });
+  // Patch only changed saved cells. Keep search, filters, focus and both scroll containers alive.
+  refreshIconTargets = () => {
+    libraryCount.textContent=DockIcons.saved.length+" global buttons";
+    for (const [id,cell] of cells) {
+      if (!DockIcons.targets.has(id)) { cell.button.remove(); cells.delete(id);continue; }
+      const target=cell.target=DockIcons.targets.get(id);
+      if (target.group==="Saved buttons") {
+        cell.button.title=buttonTitle(target);
+        cell.button.setAttribute("aria-label","Edit Saved buttons · "+buttonTitle(target));
+        cell.button.querySelector(".tool-name").textContent=buttonTitle(target);
+      }
+      paintCell(id);
+    }
+    for (const t of DockIcons.saved) if (!cells.has(t.id)) addCell(t.id);
+    const savedPanel=panels.get("Saved buttons");
+    if (savedPanel) savedPanel.parentElement.hidden=!DockIcons.saved.length;
+    if (!cells.has(selectedIcon)) choose("parent");
+    else if (!page.contains(document.activeElement) || document.activeElement===search) preview();
+  };
   for (const { button } of cells.values()) button.setAttribute("aria-pressed", "false");
   choose(slot);
   drawLibrary();
@@ -2884,7 +3002,7 @@ function iconEditor(slot = selectedIcon) {
 
 function toolSettings() {
   refreshPreferences = toolSettings;
-  const body = openSheet("Settings", false, "toolSettings");
+  const body = openSheet("Tool options", false, "toolSettings");
   tabs("Tool options");
   const search = el("input", "guide-search");
   search.type = "search";
@@ -2901,16 +3019,16 @@ function toolSettings() {
         (tool) =>
           tool.category === category &&
           tool.id !== "textMotion" &&
-          (!q || matchesQuery((tool.title + " " + tool.category + " " + tool.help).toLowerCase(), q)),
+          (!q || matchesQuery((buttonTitle(tool) + " " + tool.category + " " + tool.help).toLowerCase(), q)),
       );
       if (!matches.length) continue;
       const list = el("div", "options-list");
       for (const t of matches) {
-        const item = button("", () => options(t));
-        item.setAttribute("aria-label", "Options for " + t.title);
+        const item = button("", () => t.saved ? iconEditor(t.id) : options(t));
+        item.setAttribute("aria-label", "Options for " + buttonTitle(t));
         const customized = Object.keys(S.params[t.id] || {}).length > 0;
         const starred = S.favorites.includes(t.id);
-        item.append(slotIcon(t.id, t.icon), el("span", "opt-title", t.title));
+        item.append(slotIcon(t.id, t.icon), el("span", "opt-title", buttonTitle(t)));
         if (customized) {
           const dot = el("span", "opt-dot");
           dot.title = "Custom defaults saved";
@@ -2973,7 +3091,7 @@ function animationDefaults(index = 0, focusSelector = "") {
   const inPlace = !$("sheet").hidden && $("sheet").dataset.view === "animation";
   const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => animationDefaults(index);
-  const body = openSheet("Settings", inPlace, "animation");
+  const body = openSheet("Animation defaults", inPlace, "animation");
   tabs("Animation");
   const ids = ["textMoveIn", "textMoveOut", "textMoveBoth"],
     safeIndex = Math.max(0, Math.min(ids.length - 1, index)),
@@ -3106,8 +3224,25 @@ function settings(statusText = "", focusSelector = "") {
   const inPlace = !$("sheet").hidden && $("sheet").dataset.view === "settings";
   const scroll = inPlace ? $("sheetBody").scrollTop : 0;
   refreshPreferences = () => settings();
-  const body = openSheet("Settings", inPlace, "settings");
+  const body = openSheet("Settings · Appearance", inPlace, "settings");
   tabs("Appearance");
+  const grid=el("div","settings-cards");
+  function card(title,glyph,where=grid) {
+    const group=el("section","settings-card");
+    const heading=el("h3","card-title");
+    heading.append(icon(glyph),el("span","",title));
+    group.append(heading);where.append(group);
+    return group;
+  }
+  const themeCard=card("Theme & icons","palette");
+  const layoutCard=card("Button layout","layout-grid");
+  const typeCard=card("Text & size","type");
+  const behaviorCard=card("Panel behavior","settings-2");
+  const snapshotCard=card("Snapshot","copy");
+  const left=el("div","settings-stack"), right=el("div","settings-stack");
+  left.append(themeCard,typeCard,snapshotCard);
+  right.append(layoutCard,behaviorCard);
+  grid.append(left,right);
   const actions = el("div", "actions-bar copy-settings"),
     result = el("span", "sub", typeof statusText === "string" ? statusText : ""),
     saveBadge = el("span", "save-badge");
@@ -3125,8 +3260,27 @@ function settings(statusText = "", focusSelector = "") {
     settings("Current settings saved as your default.", '[data-pref-action="saveDefault"]');
   });
   saveDefaultBtn.dataset.prefAction = "saveDefault";
+  const pasteButton=button("Paste snapshot", async () => {
+    try {
+      if(!navigator.clipboard?.readText) throw Error("Paste settings JSON below.");
+      const raw=await navigator.clipboard.readText();
+      if(!actions.isConnected) return;
+      ToolState.parseSettingsSnapshot(raw);
+      flushAppearanceSave();
+      ToolState.importSettings(raw);
+      reconcileLibrary(DockIcons.saved);
+      appearance();render();
+      const err=persist();
+      settings(err || "Settings imported.",'[data-pref-action="pasteSnapshot"]');
+    } catch (e) {
+      if (!actions.querySelector(".import-box")) openImportSettings(actions,result);
+      result.textContent="Paste settings JSON below or choose a file.";
+    }
+  });
+  pasteButton.dataset.prefAction="pasteSnapshot";
   actions.append(
     button("Copy settings", () => copySettings(actions, result), "primary"),
+    pasteButton,
     importBtn,
     saveDefaultBtn,
     button("Export JSON", () => {
@@ -3138,9 +3292,10 @@ function settings(statusText = "", focusSelector = "") {
     saveBadge,
     result,
   );
-  body.append(actions);
-  switchControl(body, "Open Settings in a separate window", A.detachedSettings, (v) => change("detachedSettings", v));
-  body.append(el("h3", "section-label", "Theme"));
+  snapshotCard.append(actions);
+  body.append(grid);
+  switchControl(behaviorCard, "Open Settings in a separate window", A.detachedSettings, (v) => change("detachedSettings", v));
+
   function change(k, v, immediate = true) {
     A[k] = v;
     if (k === "tile") A.height = v;
@@ -3155,7 +3310,7 @@ function settings(statusText = "", focusSelector = "") {
     }
   }
   const themeChoice = choices(
-    body,
+    themeCard,
     "Color scheme",
     ["Dark", "Light", "System"],
     ["Dark", "Light", "System"].indexOf(A.theme),
@@ -3212,9 +3367,11 @@ function settings(statusText = "", focusSelector = "") {
   });
   resetPaletteBtn.dataset.prefAction = "resetPalette";
   palette.append(resetPaletteBtn);
-  body.append(palette);
-  body.append(el("h3", "section-label", "Button layout"));
-  switchControl(body, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
+  choices(themeCard, "Dock icon style", ["Line","Frosted"], A.iconStyle==="Frosted"?1:0, (i)=>{
+    change("iconStyle",i?"Frosted":"Line");render();
+  });
+  themeCard.append(palette);
+  switchControl(layoutCard, "Fit tools to panel size", A.autoFit, (v) => change("autoFit", v));
   const presetNames = ["Compact", "Comfortable"];
   const presetWrap = el("div", "density-row");
   let presetCustomTag = el("span", "custom-pill", "Custom");
@@ -3233,14 +3390,14 @@ function settings(statusText = "", focusSelector = "") {
     },
   );
   presetGroup.group.append(presetCustomTag);
-  body.append(presetWrap);
+  layoutCard.append(presetWrap);
   function updateDensityUI() {
     const currentPreset = ToolState.densityPreset(A);
     presetGroup.setValue(presetNames.indexOf(currentPreset));
     presetCustomTag.hidden = currentPreset !== "Custom";
   }
   updateDensityUI();
-  body.append(el("p", "hint", "Double-click a slider track or use Reset to restore its default. Number fields accept exact values."));
+
   const labels = {
     tile: "Button size",
     gap: "Grid gap",
@@ -3251,7 +3408,7 @@ function settings(statusText = "", focusSelector = "") {
   const sliderCtrls = {};
   for (const k of Object.keys(labels)) {
     sliderCtrls[k] = slider(
-      body,
+      ["icon","font"].includes(k)?typeCard:layoutCard,
       labels[k] + " (px)",
       ToolState.bounds[k][0],
       ToolState.bounds[k][1],
@@ -3272,13 +3429,17 @@ function settings(statusText = "", focusSelector = "") {
     );
   }
   choices(
-    body,
+    typeCard,
     "Typeface",
     ["System", "Arial", "Mono"],
     ["System", "Arial", "Mono"].indexOf(A.family),
     (i) => change("family", ["System", "Arial", "Mono"][i]),
   );
-  switchControl(body, "Interface motion", A.motion, (v) => change("motion", v));
+  switchControl(behaviorCard, "Interface motion", A.motion, (v) => change("motion", v));
+  behaviorCard.append(el("p","hint","Double-click a slider to reset it. Type a value to extend its range."));
+  const shortcuts=el("div","shortcut-row");
+  shortcuts.append(el("kbd","","Ctrl K"),el("span","","Search commands and saved tags"));
+  behaviorCard.append(shortcuts);
   const bar = el("div", "actions-bar");
   const hasSavedDefault = ToolState.hasUserDefault();
   if (hasSavedDefault) {
@@ -3319,11 +3480,8 @@ function settings(statusText = "", focusSelector = "") {
     bar.append(resetAppBtn);
   }
   bar.append(button("Diagnostics", () => diagnostics(false)));
-  body.append(
-    bar,
-    el("h3", "section-label", "About"),
-    el("p", "about", PRODUCT_LABEL + " · Made by Nasaat"),
-  );
+  behaviorCard.append(bar);
+  body.append(el("p","settings-credit",PRODUCT_LABEL + " · Made by Nasaat"));
   $("sheetBody").scrollTop = scroll;
   if (inPlace) ensureSheetFocus(focusSelector ? body.querySelector(focusSelector) : null);
 }
@@ -3363,7 +3521,6 @@ function layout(focusId, focusAction, focusSelector = "") {
   presetMsg.setAttribute("role", "status");
   function doSavePreset() {
     const visibleIds = ordered()
-      .concat(DockIcons.saved)
       .filter((t) => !S.hidden.includes(t.id) && (!activePreset.ids || activePreset.ids.includes(t.id)))
       .map((t) => t.id);
     try {
@@ -3441,7 +3598,10 @@ function layout(focusId, focusAction, focusSelector = "") {
   }
   let dragged = null;
   function move(id, target) {
-    if (id === target || byId.get(id).category !== byId.get(target).category) return;
+    const tools = ordered();
+    const source=tools.find(t=>t.id===id),destination=tools.find(t=>t.id===target);
+    if (id===target || !source || !destination || source.category!==destination.category) return;
+    S.order=[...new Set([...S.order,...tools.map(t=>t.id)])];
     const pos = S.order.indexOf(target);
     S.order.splice(S.order.indexOf(id), 1);
     S.order.splice(pos, 0, id);
@@ -3457,6 +3617,7 @@ function layout(focusId, focusAction, focusSelector = "") {
     group.forEach((t, i) => {
       const row = el("div", "layout-row");
       row.draggable = true;
+      row.dataset.layoutId = t.id;
       row.ondragstart = () => {
         dragged = t.id;
         row.classList.add("dragging");
@@ -3466,7 +3627,7 @@ function layout(focusId, focusAction, focusSelector = "") {
         body.querySelectorAll(".layout-row.drag-over").forEach((n) => n.classList.remove("drag-over"));
       };
       row.ondragover = (e) => {
-        if (!dragged || dragged === t.id || byId.get(dragged).category !== t.category) return;
+        if (!dragged || dragged === t.id || ordered().find(tool=>tool.id===dragged)?.category !== t.category) return;
         e.preventDefault();
         row.classList.add("drag-over");
       };
@@ -3478,15 +3639,15 @@ function layout(focusId, focusAction, focusSelector = "") {
       };
       const buttons = el("div", "actions");
       const identity = el("span", "layout-icon");
-      identity.title = t.title;
+      identity.title = buttonTitle(t);
       identity.setAttribute("role", "img");
-      identity.setAttribute("aria-label", t.title);
+      identity.setAttribute("aria-label", buttonTitle(t));
       identity.append(slotIcon(t.id, t.icon));
       const name = el("span", "tool-identity");
-      name.append(identity, el("span", "tool-title-text", t.title));
+      name.append(identity, el("span", "tool-title-text", buttonTitle(t)));
       row.append(name, buttons);
       function control(action, glyph, fn, on, disabled = false) {
-        const b = glyphButton(glyph, action + " · " + t.title, fn);
+        const b = glyphButton(glyph, action + " · " + buttonTitle(t), fn);
         b.dataset.action = action;
         b.dataset.tool = t.id;
         b.disabled = disabled;
@@ -3955,6 +4116,10 @@ SettingsWindow.init(
     else if (view.startsWith("tool/") && byId.has(view.slice(5))) options(byId.get(view.slice(5)));
     else if (view === "layout") layout();
     else if (view === "guide") guide();
+    else if (view === "library") {
+      if (refreshIconTargets) refreshIconTargets();
+      else if (dom.sheetTitle.textContent==="Customize layout" && !dom.sheetBody.contains(document.activeElement)) layout();
+    }
     else if (view === "refresh") refreshPreferences();
     else settings();
   },
@@ -3982,6 +4147,41 @@ function logContextFailure(command, error) {
     contextError = text;
   }
 }
+let listGeneration = 0;
+async function refreshSavedButtons() {
+  const generation=++listGeneration;
+  const rows=await AEBridge.run("savedButtonList", [], "", { timeoutMs: 150000 });
+  if (generation!==listGeneration) return;
+  if (rows.length%5) throw Error("Incomplete saved button list.");
+  const signature=JSON.stringify(rows);
+  if (signature===contextSignature) return;
+  const saved=[];
+  for (let i=0;i<rows.length;i+=5) {
+    const [id,kind,legacy,title,tags]=rows.slice(i,i+5);
+    if (id==="warning") { logContextFailure("Migration", Error(title));continue; }
+    if (!DockIcons.globalId.test(id) || !["layers","effects"].includes(kind)) throw Error("Invalid saved button.");
+    saved.push({id,title,kind,legacy,tags,category:"Saved buttons",help:"Insert at playhead "+title+" "+tags,
+      icon:kind==="effects"?"sliders-horizontal":"layers-2",saved:[id]});
+  }
+  contextSignature=signature;
+  DockIcons.setSaved(saved);
+  if (reconcileLibrary(saved)) persist();
+  render();
+  SettingsWindow.sync();
+  if (!dom.sheet.hidden) {
+    if (refreshIconTargets) refreshIconTargets();
+    else if (dom.sheetTitle.textContent==="Customize layout" && !dom.sheetBody.contains(document.activeElement)) layout();
+  }
+}
+SettingsWindow.onLibrary(async (command,args)=>{
+  const reply=await AEBridge.run(command,args,"",{timeoutMs:150000});
+  if (command==="savedDelete") {
+    if (ToolState.remapSaved(args[0],null)) persist();
+    if (lastCommand?.id===args[0]) lastCommand=null;
+  }
+  if (command!=="savedExport") await refreshSavedButtons();
+  return reply;
+});
 async function refreshDockContext() {
   if (contextPending || busy || document.hidden || SettingsWindow.child || !AEBridge.available) return;
   contextPending = true;
@@ -4000,29 +4200,7 @@ async function refreshDockContext() {
     logContextFailure("compositionInfo", e);
   }
   try {
-    const rows = await AEBridge.run("savedButtonList");
-    if (rows.length % 5) throw Error("Incomplete saved button list.");
-    const signature = JSON.stringify(rows);
-    if (signature !== contextSignature) {
-      const saved = [];
-      for (let i = 0; i < rows.length; i += 5) {
-        const [item, kind, stamp, nonce, title] = rows.slice(i, i + 5),
-          id = "saved." + stamp + "." + nonce + "." + item;
-        saved.push({
-          id,
-          title,
-          category: "Saved buttons",
-          help: "Insert " + title,
-          icon: kind === "effects" ? "sliders-horizontal" : "layers-2",
-          saved: [Number(item), Number(stamp), Number(nonce)],
-        });
-      }
-      contextSignature = signature;
-      DockIcons.setSaved(saved);
-      render();
-      SettingsWindow.sync();
-      if (!dom.sheet.hidden && dom.sheetTitle.textContent === "Button icons") iconEditor();
-    }
+    await refreshSavedButtons();
   } catch (e) {
     logContextFailure("savedButtonList", e);
   } finally {

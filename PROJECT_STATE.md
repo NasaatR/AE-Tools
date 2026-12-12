@@ -1,6 +1,22 @@
-# AE Tools · 2.9.6
+# AE Tools · 2.9.7
 
 Canonical source: NasaatR/AE-Tools, main. Initial base 31800df, research milestone 26e367a, 2.8 integration 296ba70. Manifest com.nasaat.aetools.panel. Windows 11, AEFT 25–27, CEP 12 and ExtendScript. UI and metadata are English. Full feature and acceptance priorities: docs/ROADMAP.md.
+
+## 2.9.7 Global Cross-Project Saved Library, Monochrome Settings Redesign & 169-Icon Picker
+
+Built on `51068e7` (v2.8 and 2.9.5/2.9.6 release packages remain immutable).
+
+- **Global cross-project Saved Layers & Effects library (`host/modules/saved-json.jsx`, `saved-library.jsx`, `saved-properties.jsx`, `saved-scene.jsx`, `saved-buttons.jsx`, `host/core.jsx`):**
+  - Persists saved layer groups and effect presets externally under `Folder.userData/Nasaat/AE Tools/saved-buttons/` (`library.json` manifest + immutable `saved.<uuid>.json` payloads) instead of project-local `comp.id` template comps, using atomic write/verify/rename with `.previous` recovery and pure ES3 non-`eval` JSON parsing.
+  - Reconstructs text (including box text and mixed character ranges), vector shapes, masks, solids, nulls, adjustment layers, cameras, lights, linked footage, nested precomps (up to 24 levels), recursive property trees, keyframe interpolation/ease/spatial tangents/roving, separated Position axes, expressions, parent/matte graphs, Layer Control references, and native Layer Styles without touching AE clipboard copy/paste.
+  - Silently migrates legacy v1 project template comps (`07 BIN/AE Tools Buttons`) once via persistent marker receipts (preventing duplicates on subproject renumbering or resurrection after delete); supports right-click rename/tags/export/delete and **Settings → Icons → Import button**, plus `File.decode(f.name)` Cyrillic/space filename safety and non-interpolated Marker/TextDocument keyframe guards.
+- **Monochrome Settings redesign & 169-SVG categorized RU/EN Icon Picker (`panel/ui/panel.css`, `panel/ui/panel.js`, `panel/ui/state.js`, `panel/ui/windows.js`, `panel/ui/icon-library.js`, `panel/icon-keywords.json`, `panel/icons/*.svg`):**
+  - Redesigned **Settings → Appearance** with neutral pure `R=G=B` monochrome cards (`#dedede` accent, `12 px` readable font baseline, 2-column bounded card grid, **Dock icon style**, **Paste snapshot**, `buttonNames` included in full snapshots, zero colored accent borders, and color-accurate HSV `.color-popover` / swatch rendering without `grayscale` filter distortion).
+  - Expanded built-in monochrome SVG library from 61 to **169 SVGs** (+108 uniform 24×24 `stroke-width="1.75"` `currentColor` icons) across 13 categories with RU/EN alias search (`ё → е`), hover/focus live previews, and in-place saved-target patching that preserves search focus, filters, and scroll across background polls.
+  - Fixed all forensic state/layout/host edge cases: `saved.*` IDs preserved across startup, `layout()` drag/reorder, favorites/hidden/wide, and custom presets; `buttonNames` synced across snapshots & detached windows; LIFO `Escape` on tag drafts; `animation-manager` preflights locked/keyed/expression controls even when playhead value equals the edit.
+- **Validation:** 135 automated unit/contract/host/state/pack/window tests passed (`npm test`, including Acorn 8.15.0 strict ES3 checks across all 15 JSX sources, expressions, and compiled `host.jsx`), Playwright Chromium UI suite passed (`npm run test:ui`, zero console/page/request errors across `210–925 px`), and verified portable CEP ZIP (`214` files) mirrored to `D:\YandexDisk\GitHub\AE-Tools\`.
+- `host.jsx` SHA-256 `1d622f4046ffa3cacb21665f7bf8bf8f4b8b67cfb82cd57fa54508f9bb20c7d9`
+- `AE-Tools-2.9.7-CEP.zip` SHA-256 `a0a98f8481bbede18b5e3c4fde3273ba8e22e3451e79897a3287d496e950cbea`
 
 ## 2.9.6 Smart Unified Move In / Out / In + Out & Inverted Pass-Through Out
 

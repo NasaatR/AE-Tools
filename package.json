@@ -1,6 +1,6 @@
 {
   "name": "ae-tools",
-  "version": "2.9.6",
+  "version": "2.9.7",
   "private": true,
   "scripts": {
     "build": "node tools/build.js",
