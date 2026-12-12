@@ -760,23 +760,45 @@ function closeOverlays(restoreFocus = false) {
   activeOverlay = null;
   closeFn(restoreFocus);
 }
-function positionPopover(pop, anchor, minWidth = 0, maxLimit = 280) {
+function positionPopover(pop, anchor, minWidth = 0, maxLimit = 280, allowShift = false) {
   const rect = anchor.getBoundingClientRect();
   const margin = 8;
+  const gap = 4;
   const maxW = Math.max(160, window.innerWidth - margin * 2);
   pop.style.minWidth = Math.min(maxW, Math.max(minWidth, rect.width)) + "px";
   pop.style.maxWidth = maxW + "px";
+  pop.style.maxHeight = "";
   pop.style.left = "0px";
   pop.style.top = "0px";
   const box = pop.getBoundingClientRect();
-  const below = window.innerHeight - rect.bottom - margin;
-  const above = rect.top - margin;
-  const openUp = below < Math.min(box.height, maxLimit) && above > below;
-  const maxH = Math.max(110, Math.min(maxLimit, openUp ? above : below));
-  pop.style.maxHeight = maxH + "px";
-  const realBox = pop.getBoundingClientRect();
-  const top = openUp ? Math.max(margin, rect.top - realBox.height - 4) : Math.min(window.innerHeight - margin - realBox.height, rect.bottom + 4);
-  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - realBox.width - margin));
+  const below = window.innerHeight - rect.bottom - margin - gap;
+  const above = rect.top - margin - gap;
+  const viewportMaxH = Math.max(110, window.innerHeight - margin * 2);
+  const desiredH = Math.min(box.height, maxLimit);
+  let top, left;
+  if (allowShift && below < desiredH && above < desiredH && viewportMaxH > Math.max(above, below)) {
+    const maxH = Math.max(110, Math.min(maxLimit, viewportMaxH));
+    pop.style.maxHeight = maxH + "px";
+    const realBox = pop.getBoundingClientRect();
+    const rightSpace = window.innerWidth - rect.right - margin - gap;
+    const leftSpace = rect.left - margin - gap;
+    if (leftSpace >= realBox.width || rightSpace >= realBox.width) {
+      left = rightSpace >= realBox.width ? rect.right + gap : rect.left - realBox.width - gap;
+    } else {
+      left = Math.max(margin, Math.min(rect.left, window.innerWidth - realBox.width - margin));
+    }
+    const idealTop = rect.top + rect.height / 2 - realBox.height / 2;
+    top = Math.max(margin, Math.min(window.innerHeight - margin - realBox.height, idealTop));
+  } else {
+    const openUp = below < desiredH && above > below;
+    const maxH = Math.max(110, Math.min(maxLimit, openUp ? above : below));
+    pop.style.maxHeight = maxH + "px";
+    const realBox = pop.getBoundingClientRect();
+    top = openUp
+      ? Math.max(margin, rect.top - realBox.height - gap)
+      : Math.max(margin, Math.min(window.innerHeight - margin - realBox.height, rect.bottom + gap));
+    left = Math.max(margin, Math.min(rect.left, window.innerWidth - realBox.width - margin));
+  }
   pop.style.top = Math.round(top) + "px";
   pop.style.left = Math.round(left) + "px";
 }
@@ -1469,7 +1491,6 @@ function colorControl(parent, opts) {
     pop.append(head, sv, hue, chips, formatInput, readout);
     document.body.append(pop);
     swatchBtn.setAttribute("aria-expanded", "true");
-    positionPopover(pop, swatchBtn, 212, 360);
     function paintPicker(keepInput = false) {
       const currentHex = exactHex || rgbToHex(...hsvToRgb(h, s, v));
       const rgb = hexToRgb(currentHex);
@@ -1605,6 +1626,7 @@ function colorControl(parent, opts) {
     dom.sheetBody.addEventListener("scroll", onWinChange, { passive: true });
     window.addEventListener("resize", onWinChange);
     paintPicker();
+    positionPopover(pop, swatchBtn, 212, 480, true);
     sv.focus({ preventScroll: true });
     activeOverlay = {
       owner: swatchBtn,
