@@ -62,6 +62,7 @@ const ruSettings = Object.freeze({
   "Settings language": "Язык настроек",
   "Saved": "Сохранено",
   "Saving…": "Сохранение…",
+  "Preview…": "Просмотр…",
   "Tools": "Инструменты",
   "Suggested icons": "Подходящие значки",
   "Icon library": "Все значки",

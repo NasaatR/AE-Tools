@@ -244,6 +244,7 @@
   $('settings').onclick = () => settings(true);
   $('close').onclick = () => settings(false);
   $('query').oninput = () => draw(false);
+  $('query').onblur = () => { if (!$('query').value) main.classList.remove('finding'); };
   $('clear').onclick = clearSearch;
   for (const k of ['keepExtras','audio','jump','compact']) $(k).onchange = () => change({[k]:$(k).checked});
   $('interval').onchange = () => change({interval:+$('interval').value});
@@ -261,7 +262,7 @@
     if (! $('options').hidden) { if (e.code==='Escape') settings(false); return; }
     if (e.target===$('query')) {
       if (e.code==='Escape') { e.preventDefault(); clearSearch(); }
-      else if (e.code==='Enter' && filtered().length) { send(1,filtered()[0].id); $('query').blur(); }
+      else if ((e.code==='Enter' || e.code==='NumpadEnter') && filtered().length) { e.preventDefault(); send(1,filtered()[0].id); $('query').blur(); }
       return;
     }
     if (e.code==='ArrowUp' || e.code==='ArrowDown') step(e.code==='ArrowUp' ? -1 : 1);

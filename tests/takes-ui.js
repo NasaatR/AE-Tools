@@ -57,7 +57,7 @@ async function test() {
     await page.keyboard.press('KeyF');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'query');
     await page.keyboard.type('muse'); assert.equal(await page.locator('article').count(),1);
-    await page.keyboard.press('Enter'); await wait(5);
+    await page.keyboard.press('NumpadEnter'); await wait(5);
     await page.click('#clear');
     await page.dblclick('[data-id="2"] .choose');
     await page.waitForSelector('[data-id="2"] .picked');
@@ -99,6 +99,13 @@ async function test() {
       },null,{timeout:1500});
       await shot(width);
     }
+    await page.setViewportSize({width:220,height:170});
+    await page.locator('#list').focus();
+    await page.keyboard.press('KeyF');
+    assert.equal(await page.locator('nav').isVisible(),false);
+    await page.click('[data-id="1"] .choose');
+    await wait(1);
+    assert.equal(await page.locator('nav').isVisible(),true);
     await page.evaluate(()=>{ fixture.count=0;fixture.token++; });
     await page.waitForSelector('#empty');
     assert.ok(await page.isDisabled('#prev'));

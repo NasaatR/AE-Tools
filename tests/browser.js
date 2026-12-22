@@ -1360,6 +1360,14 @@ const path = require("node:path");
     });
     await regDone;
 
+    // AET-3: Ctrl+Shift+K and IME-composing events must not hijack dock search into Command Mode
+    await p.evaluate(() => {
+      document.getElementById("search").value = "";
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, isComposing: true, bubbles: true, cancelable: true }));
+    });
+    assert.equal(await p.locator("#search").inputValue(), "");
+
     await require("./saved-library-browser")(browser, trackPage);
     await require("./r3-browser")(browser, trackPage);
     assert.deepEqual(errors, []);

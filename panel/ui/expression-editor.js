@@ -171,7 +171,7 @@ function expressionEditor() {
     }
   }
   controls.onkeydown=e=>{
-    if(e.code==="Enter"&&!e.isComposing&&e.target.type==="text"&&!scanning){e.preventDefault();scan();}
+    if((e.code==="Enter"||e.code==="NumpadEnter")&&!e.isComposing&&e.target.type==="text"&&!scanning){e.preventDefault();scan();}
   };
   invalidate();find.focus();
 }

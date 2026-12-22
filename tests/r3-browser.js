@@ -18,7 +18,8 @@ module.exports=async function checkR3(browser,trackPage){
     assert.equal(await el("apply").isDisabled(),true);
     await el("find").fill("Title (\\d+)");
     await el("replacement").fill("Титр $1");
-    await el("regex").check();await el("preview").click();
+    await el("regex").check();
+    await el("find").focus();await p.keyboard.press("NumpadEnter");
     await p.waitForFunction(()=>document.querySelector(".expr-change,.expr-status.is-error"));
     assert.equal(await p.locator(".expr-change").count(),3,await p.locator(".expr-status").innerText());
     assert.match(await p.locator(".expr-now").first().innerText(),/Титр 01/);
@@ -48,6 +49,9 @@ module.exports=async function checkR3(browser,trackPage){
     await p.getByRole("heading",{name:"Настройки · Внешний вид"}).waitFor();
     assert.equal(await p.locator("#appearance-live .icon").count(),3);
     const gap=p.getByRole("slider",{name:"Интервал между кнопками (px)"});
+    await gap.evaluate(n=>{n.value="6";n.dispatchEvent(new Event("input",{bubbles:true}));});
+    assert.equal(await p.locator(".save-badge").textContent(),"Просмотр…");
+    await p.waitForFunction(()=>document.querySelector(".save-badge").textContent==="Сохранено");
     await gap.focus();await gap.press("Home");
     assert.equal(await p.locator(".appearance-strip").evaluate(n=>getComputedStyle(n).gap),"0px");
     await gap.dblclick();

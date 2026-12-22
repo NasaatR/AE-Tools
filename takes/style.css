@@ -100,7 +100,7 @@ header strong,.info strong{font-size:12px}
 @media(max-height:300px){
 :root{--gap:4px}
 main{padding-top:2px;padding-bottom:3px}
-nav button{height:28px}
+nav button,#filter{height:28px}
 article{min-height:34px;margin-bottom:1px}
 .meta{display:none}
 .num{height:22px}

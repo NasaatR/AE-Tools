@@ -164,12 +164,12 @@ function flushAppearanceSave() {
   if (!appearanceDirty) return "";
   appearanceDirty = false;
   const err = persist();
-  onSaveStatus?.(err ? "error" : "saved", err || "Saved");
+  onSaveStatus?.(err ? "error" : "saved", err || uiLabel("Saved"));
   return err;
 }
 function scheduleAppearanceSave() {
   appearanceDirty = true;
-  onSaveStatus?.("pending", "Preview…");
+  onSaveStatus?.("pending", uiLabel("Preview…"));
   if (appearanceSaveTimer) clearTimeout(appearanceSaveTimer);
   appearanceSaveTimer = setTimeout(flushAppearanceSave, 140);
 }
@@ -4089,6 +4089,7 @@ const searchIcon = icon("search");
 searchIcon.dataset.icon = "search";
 document.querySelector("[data-icon=search]").replaceWith(searchIcon);
 document.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
   if (!dom.sheet.hidden && !activeOverlay && libraryKeys) {
     libraryKeys(e);
     if (e.defaultPrevented) return;
@@ -4111,6 +4112,8 @@ document.addEventListener("keydown", (e) => {
     dom.sheet.hidden &&
     (e.ctrlKey || e.metaKey) &&
     !e.altKey &&
+    !e.shiftKey &&
+    !e.repeat &&
     e.code === "KeyK"
   ) {
     e.preventDefault();
