@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "build": "node tools/build.js",
+    "build:takes": "node tools/build-takes.js",
+    "test:takes": "node tests/takes-ui.js",
     "pack": "node tools/pack.js",
     "test": "node tools/build.js && node --test tests/*.test.js",
     "test:ui": "node tests/browser.js"

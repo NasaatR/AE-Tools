@@ -1,5 +1,7 @@
 # Mosaic Take Switcher
 
+Legacy ScriptUI edition. For automatic composition sync and the adaptive CEP extension, see [Mosaic Take Switcher CEP](../takes/README.md).
+
 Standalone AE 2027 ScriptUI panel. Independent of the AE Tools CEP build and catalog.
 
 Run Install-TakeSwitcher.ps1 in PowerShell 7. Use -Sync from this checkout to mirror the panel and installer to the studio sync folder. Auto updates the current installation or tries Program Files and falls back to the AE 27.0 user folder. No elevation, AE launch or duplicate menu entries. Restart AE and choose Window → Mosaic_TakeSwitcher.jsx. For a floating palette, run the JSX through File → Scripts → Run Script File.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.nasaat.mosaic.takes" ExtensionBundleVersion="1.0.0" ExtensionBundleName="Mosaic Take Switcher">
+  <ExtensionList><Extension Id="com.nasaat.mosaic.takes.panel" Version="1.0.0"/></ExtensionList>
+  <ExecutionEnvironment>
+    <HostList><Host Name="AEFT" Version="[27.0,27.99]"/></HostList>
+    <LocaleList><Locale Code="All"/></LocaleList>
+    <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="12.0"/></RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+    <Extension Id="com.nasaat.mosaic.takes.panel"><DispatchInfo>
+      <Resources><MainPath>./index.html</MainPath><ScriptPath>./host.jsx</ScriptPath></Resources>
+      <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
+      <UI><Type>Panel</Type><Menu>Mosaic Take Switcher</Menu><Geometry>
+        <Size><Height>440</Height><Width>350</Width></Size>
+        <MinSize><Height>170</Height><Width>220</Width></MinSize>
+      </Geometry></UI>
+    </DispatchInfo></Extension>
+  </DispatchInfoList>
+</ExtensionManifest>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Mosaic Take Switcher</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="icons.js"></script><script defer src="ui.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <span data-icon="layers-2"></span><strong id="comp">Connecting…</strong>
+  <button id="refresh" data-icon="rotate-cw" title="Refresh composition" aria-label="Refresh composition"></button>
+  <button id="settings" data-icon="settings-2" title="Settings" aria-label="Settings" aria-expanded="false"></button>
+</header>
+<nav aria-label="Take controls">
+  <button id="prev" title="Previous take (↑)" disabled><i data-icon="arrow-up"></i>Prev</button>
+  <button id="next" title="Next take (↓)" disabled><i data-icon="arrow-down"></i>Next</button>
+  <button id="swap" title="Switch between the last two takes (A)" disabled><i data-icon="arrow-left-right"></i>A/B</button>
+  <button id="off" title="Clear all solos (Esc). All enabled audio will play." disabled>Solo Off</button>
+</nav>
+<div id="filter">
+  <i data-icon="search"></i><input id="query" type="search" placeholder="Find take or engine" aria-label="Find take or engine" autocomplete="off" spellcheck="false">
+  <button id="clear" data-icon="x" aria-label="Clear search" title="Clear search" hidden></button>
+  <span id="count"></span>
+</div>
+<section id="list" aria-label="Video takes" tabindex="0">
+  <div id="empty">Connecting to After Effects…</div>
+</section>
+<footer>
+  <button id="render" title="Open every comp in 01 RENDER" disabled><i data-icon="folder-open"></i><span>Open 01 RENDER</span></button>
+  <button id="sound" title="Keep audio on for all takes" aria-pressed="true"><i data-icon="volume-2"></i><span>Audio on</span></button>
+</footer>
+</main>
+<section id="options" aria-label="Settings" hidden>
+  <header><strong>Settings</strong><button id="close" data-icon="x" aria-label="Close settings" title="Close settings"></button></header>
+  <div class="scroll">
+    <label>Keep all take audio on<input type="checkbox" id="audio"></label>
+    <label>Keep VO, text &amp; guides<input type="checkbox" id="keepExtras"></label>
+    <label>Jump to take in-point<input type="checkbox" id="jump"></label>
+    <label>Compact rows<input type="checkbox" id="compact"></label>
+    <label>Auto-sync<select id="interval"><option value="400">Fast</option><option value="750">Normal</option><option value="1600">Relaxed</option><option value="0">Off</option></select></label>
+    <p>Click a take to solo. Double-click or use the star to move it to layer 1 with a green label.</p>
+    <p>↑ ↓ navigate · A compares the last two takes · F finds a take · Esc clears solo.</p>
+    <div class="buttons"><button id="copy"><i data-icon="copy"></i>Copy snapshot</button><button id="reset">Reset</button></div>
+    <textarea id="snapshot" aria-label="Copy settings with Ctrl+C" hidden readonly></textarea>
+  </div>
+</section>
+<div id="notice" role="status" hidden></div>
+<template id="row">
+  <article>
+    <button class="choose">
+      <span class="num"></span>
+      <span class="info"><strong></strong><span class="meta"><span class="model"></span><span class="resolution"></span><span class="duration"></span><i class="speaker"></i></span></span>
+      <i class="solo" data-icon="audio-lines"></i>
+    </button>
+    <button class="top" data-icon="star"></button>
+  </article>
+</template>
+</body></html>
