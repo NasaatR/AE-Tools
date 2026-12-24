@@ -6,7 +6,7 @@
     $.evalFile(new File("HOST_PATH"));
     function check(ok, msg) { if (!ok) { throw new Error(msg); } }
     function run(op, ticket, id, flags) {
-        var result = MosaicTakes.run(op, ticket, id, flags);
+        var result = TakeSwitcher.run(op, ticket, id, flags);
         if (result.charAt(0) === "!") { throw new Error(decodeURIComponent(result.substr(1))); }
         return result.split("|");
     }
@@ -21,11 +21,11 @@
         c.openInViewer();
         before = app.project.revision;
         data = run(6, 0, 0, 5);
-        check(+data[1] === c.id && decodeURIComponent(data[2]) === c.name, "Tab detection");
+        check(data.length === 8 && +data[1] === c.id && decodeURIComponent(data[2]) === c.name, "Tab detection");
         ticket = +data[0];
         check(run(6, 0, 0, 5)[0] === "=" && app.project.revision === before, "Read changed project");
         if (prev) {
-            check(run(3, prev, 0, 5)[4] && app.project.revision === before, "Stale action executed");
+            check(run(3, prev, 0, 5)[7] && app.project.revision === before, "Stale action executed");
             stale++;
         }
         prev = ticket;
@@ -57,5 +57,5 @@
         for (k = 1; k <= c.numLayers; k++) { check(!c.layer(k).solo, "Solo off"); }
     }
     AE_HEADLESS_RESULT = {ok:true, comps:comps.length, takes:count, rejected:stale,
-        opened:decodeURIComponent(run(5,ticket,0,5)[4]), undo:true};
+        opened:decodeURIComponent(run(5,ticket,0,5)[7]), undo:true};
 })();

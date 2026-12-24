@@ -5,7 +5,7 @@ param(
     [string]$SyncFolder = 'D:\YandexDisk\Antigravity-Projects\_sync\scripts\ae-panels'
 )
 $ErrorActionPreference = 'Stop'
-$name = 'Mosaic_TakeSwitcher.jsx'
+$name = 'TakeSwitcher.jsx'
 $source = Join-Path $PSScriptRoot $name
 $root = Join-Path $env:ProgramFiles 'Adobe\Adobe After Effects 2027\Support Files'
 $machine = Join-Path $root 'Scripts\ScriptUI Panels'
@@ -37,6 +37,8 @@ function Copy-VerifiedPanelFile([string]$File, [string]$Folder) {
 if ($Sync) {
     Copy-VerifiedPanelFile $source $SyncFolder
     Copy-VerifiedPanelFile $PSCommandPath $SyncFolder
+    $legacySync = Join-Path $SyncFolder 'Mosaic_TakeSwitcher.jsx'
+    if (Test-Path -LiteralPath $legacySync -PathType Leaf) { Remove-Item -LiteralPath $legacySync -Force }
 }
 $hasUser = Test-Path -LiteralPath (Join-Path $user $name)
 $hasMachine = Test-Path -LiteralPath (Join-Path $machine $name)

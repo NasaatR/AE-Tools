@@ -9,9 +9,9 @@ const dest = path.join(root, 'build/takes');
 
 // Link only the tested layer controller. No ScriptUI or external script at runtime.
 function buildTakes() {
-  const script = read('scriptui/Mosaic_TakeSwitcher.jsx');
+  const script = read('scriptui/TakeSwitcher.jsx');
   const body = acorn.parse(script, {ecmaVersion:3}).body[0].expression.callee.body.body;
-  const shared = ['defaults','settings','engine','take','scan','apply','openRender'].map(name => {
+  const shared = ['defaults','settings','engine','take','buildSlots','slotAtTime','scan','apply','openRender'].map(name => {
     const fn = body.find(n => n.type === 'FunctionDeclaration' && n.id.name === name);
     if (!fn) throw Error('Missing layer controller function: ' + name);
     return script.slice(fn.start, fn.end);
@@ -23,8 +23,8 @@ function buildTakes() {
     fs.copyFileSync(path.join(root,'takes',file),path.join(dest,file));
   }
   const glyphs = {};
-  for (const name of ['arrow-up','arrow-down','arrow-left-right','audio-lines','check','copy','folder-open',
-    'layers-2','rotate-cw','search','settings-2','star','volume-2','volume-x','x','circle']) {
+  for (const name of ['arrow-up','arrow-down','arrow-left','arrow-right','arrow-left-right','audio-lines',
+    'check','copy','folder-open','layers-2','rotate-cw','search','settings-2','star','volume-2','volume-x','x','circle']) {
     glyphs[name] = read('panel/icons/'+name+'.svg').trim();
   }
   fs.writeFileSync(path.join(dest,'icons.js'), 'window.takeIcons = '+JSON.stringify(glyphs)+';\n');

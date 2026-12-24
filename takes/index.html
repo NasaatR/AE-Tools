@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
-<title>Mosaic Take Switcher</title>
+<title>Take Switcher</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="icons.js"></script><script defer src="ui.js"></script>
 </head>
@@ -21,6 +21,24 @@
   <button id="swap" title="Switch between the last two takes (A)" disabled><i data-icon="arrow-left-right"></i>A/B</button>
   <button id="off" title="Clear all solos (Esc). All enabled audio will play." disabled>Solo Off</button>
 </nav>
+<section id="timeline" aria-label="Mini timeline" hidden>
+  <div class="tl-bar">
+    <button id="prevShot" class="tl-step" data-icon="arrow-left" title="Previous shot (←)" aria-label="Previous shot"></button>
+    <span id="shotInfo" class="tl-info"></span>
+    <button id="nextShot" class="tl-step" data-icon="arrow-right" title="Next shot (→)" aria-label="Next shot"></button>
+    <button id="scope" class="tl-scope" aria-pressed="false" title="Show current shot at playhead or all takes"></button>
+  </div>
+  <div id="tlCanvas" class="tl-canvas">
+    <div id="tlStage" class="tl-stage">
+      <div id="tlRuler" class="tl-ruler" role="slider" tabindex="0" aria-label="Playhead position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to move playhead"></div>
+      <div id="tlTracks" class="tl-tracks">
+        <div id="tlSlotHl" class="tl-slot-hl" hidden></div>
+        <div id="tlLanes" class="tl-lanes"></div>
+      </div>
+      <div id="tlHead" class="tl-head" aria-hidden="true"></div>
+    </div>
+  </div>
+</section>
 <div id="filter">
   <i data-icon="search"></i><input id="query" type="search" placeholder="Find take or engine" aria-label="Find take or engine" autocomplete="off" spellcheck="false">
   <button id="clear" data-icon="x" aria-label="Clear search" title="Clear search" hidden></button>
@@ -39,13 +57,16 @@
   <div class="scroll">
     <label>Keep all take audio on<input type="checkbox" id="audio"></label>
     <label>Keep VO, text &amp; guides<input type="checkbox" id="keepExtras"></label>
+    <label>Follow playhead shot<input type="checkbox" id="followPlayhead"></label>
+    <label>Show mini-timeline<input type="checkbox" id="timelinePref"></label>
     <label>Jump to take in-point<input type="checkbox" id="jump"></label>
     <label>Compact rows<input type="checkbox" id="compact"></label>
-    <label>Auto-sync<select id="interval"><option value="400">Fast</option><option value="750">Normal</option><option value="1600">Relaxed</option><option value="0">Off</option></select></label>
-    <p>Click a take to solo. Double-click or use the star to move it to layer 1 with a green label.</p>
-    <p>↑ ↓ navigate · A compares the last two takes · F finds a take · Esc clears solo.</p>
+    <label>Auto-sync<select id="interval"><option value="300">Fast</option><option value="500">Normal</option><option value="1500">Relaxed</option><option value="0">Off</option></select></label>
+    <p>Click a take or timeline bar to switch its shot while keeping all other shots on. Double-click or use the star to promote it to the top of the shot.</p>
+    <p>↑ ↓ takes · ← → shots · A compares A/B · F finds a take · Shift+Click bar switches without seeking · Esc clears solo.</p>
     <div class="buttons"><button id="copy"><i data-icon="copy"></i>Copy snapshot</button><button id="reset">Reset</button></div>
     <textarea id="snapshot" aria-label="Copy settings with Ctrl+C" hidden readonly></textarea>
+    <p class="credit">Take Switcher · Made by Nasaat</p>
   </div>
 </section>
 <div id="notice" role="status" hidden></div>
@@ -53,7 +74,7 @@
   <article>
     <button class="choose">
       <span class="num"></span>
-      <span class="info"><strong></strong><span class="meta"><span class="model"></span><span class="resolution"></span><span class="duration"></span><i class="speaker"></i></span></span>
+      <span class="info"><span class="name"></span><span class="meta"><i class="swatch" aria-hidden="true"></i><span class="model"></span><span class="resolution"></span><span class="duration"></span><span class="range" hidden></span><i class="speaker"></i></span></span>
       <i class="solo" data-icon="audio-lines"></i>
     </button>
     <button class="top" data-icon="star"></button>
