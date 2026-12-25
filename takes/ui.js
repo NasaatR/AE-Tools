@@ -567,8 +567,9 @@
     schedule();
     if (prefs.interval && prefs.interval !== before.interval) send(0);
     const slot = isMultiSlot() ? activeSlotObj() : slots[0];
-    const cur = slot ? (activeBySlot.get(slot.index) || 0) : 0;
-    if (cur && before.keepExtras !== prefs.keepExtras) send(1, cur, flags() & ~2);
+    const hasSolo = rows.some(r => r.solo);
+    const soloRow = hasSolo ? ((slot && slot.rows.find(r => r.solo)) || rows.find(r => r.solo)) : null;
+    if (soloRow && before.keepExtras !== prefs.keepExtras) send(1, soloRow.id, flags() & ~2);
     else if (comp && prefs.audio && !before.audio) send(4);
   }
   function settings(open) {

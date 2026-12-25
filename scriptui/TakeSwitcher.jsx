@@ -45,18 +45,50 @@
     }
 
     function buildSlots(rows, fd, anySolo) {
-        var ordered = [], slots = [], i, j, k, r, s, best, bestScore, ov, durR, durS, minD, maxD, iou;
+        var ordered = [], slots = [], spanFlags = [], i, j, k, m, r, s, best, bestScore, ov, durR, durS, durJ, minD, maxD, iou;
         for (i = 0; i < rows.length; i++) { ordered.push(rows[i]); }
         ordered.sort(function (a, b) {
             return (a.effS - b.effS) || (a.effE - b.effE) || (a.index - b.index);
         });
+        // Detect multi-shot enclosing reference tracks BEFORE first-pass merging so [0,5]+[5,10]+[0,10] never collapse.
+        var covered, pRow, qRow, durP, durQ, ovPQ, isSpan;
         for (i = 0; i < ordered.length; i++) {
             r = ordered[i];
+            durR = Math.max(r.effE - r.effS, fd);
+            covered = [];
+            for (j = 0; j < ordered.length; j++) {
+                if (i === j) { continue; }
+                s = ordered[j];
+                durJ = Math.max(s.effE - s.effS, fd);
+                if (durJ >= durR - fd) { continue; }
+                ov = Math.min(r.effE, s.effE) - Math.max(r.effS, s.effS);
+                if (ov >= fd * 0.5 && ov / durJ >= 0.8) { covered.push(s); }
+            }
+            isSpan = false;
+            for (j = 0; j < covered.length && !isSpan; j++) {
+                pRow = covered[j];
+                durP = Math.max(pRow.effE - pRow.effS, fd);
+                for (k = j + 1; k < covered.length; k++) {
+                    qRow = covered[k];
+                    durQ = Math.max(qRow.effE - qRow.effS, fd);
+                    ovPQ = Math.min(pRow.effE, qRow.effE) - Math.max(pRow.effS, qRow.effS);
+                    if (ovPQ < fd * 0.5 || ovPQ / Math.max(Math.min(durP, durQ), fd) < 0.5) {
+                        isSpan = true;
+                        break;
+                    }
+                }
+            }
+            spanFlags.push(isSpan);
+        }
+        for (i = 0; i < ordered.length; i++) {
+            r = ordered[i];
+            isSpan = spanFlags[i];
             best = null;
             bestScore = -1;
             durR = Math.max(r.effE - r.effS, fd);
             for (j = 0; j < slots.length; j++) {
                 s = slots[j];
+                if (!!s.isSpan !== isSpan) { continue; }
                 ov = Math.min(r.effE, s.refE) - Math.max(r.effS, s.refS);
                 if (ov < fd * 0.5) { continue; }
                 durS = Math.max(s.refE - s.refS, fd);
@@ -72,11 +104,11 @@
                 if (r.effS < best.start) { best.start = r.effS; }
                 if (r.effE > best.end) { best.end = r.effE; }
             } else {
-                slots.push({refS: r.effS, refE: r.effE, start: r.effS, end: r.effE, rows: [r]});
+                slots.push({refS: r.effS, refE: r.effE, start: r.effS, end: r.effE, isSpan: isSpan, rows: [r]});
             }
         }
         // Coalesce a shorter clip inside a longer stack only when the longer stack does not span multiple shots.
-        var merged = true, guard = 0, a, b, durA, durB, ovAB, ovBC, hits, other;
+        var merged = true, guard = 0, a, b, durA, durB, durO, ovAB, ovBC, hits, other;
         while (merged && slots.length > 1 && guard++ < 32) {
             merged = false;
             for (i = 0; i < slots.length && !merged; i++) {
@@ -85,6 +117,7 @@
                 for (j = 0; j < slots.length && !merged; j++) {
                     if (i === j) { continue; }
                     b = slots[j];
+                    if (!!a.isSpan !== !!b.isSpan) { continue; }
                     durB = Math.max(b.end - b.start, fd);
                     if (durB < durA) { continue; }
                     ovAB = Math.min(a.end, b.end) - Math.max(a.start, b.start);
@@ -93,13 +126,16 @@
                     for (k = 0; k < slots.length; k++) {
                         if (k === j) { continue; }
                         other = slots[k];
+                        if (other.isSpan && !b.isSpan) { continue; }
+                        durO = Math.max(other.end - other.start, fd);
                         ovBC = Math.min(b.end, other.end) - Math.max(b.start, other.start);
-                        if (ovBC >= fd * 0.5 && ovBC / Math.max(Math.min(durB, other.end - other.start), fd) >= 0.5) {
+                        if (durO > durB + fd && ovBC / durB >= 0.8) { continue; }
+                        if (ovBC >= fd * 0.5 && ovBC / Math.max(Math.min(durB, durO), fd) >= 0.5) {
                             hits++;
                         }
                     }
                     if (hits === 1) {
-                        for (k = 0; k < a.rows.length; k++) { b.rows.push(a.rows[k]); }
+                        for (m = 0; m < a.rows.length; m++) { b.rows.push(a.rows[m]); }
                         if (a.start < b.start) { b.start = a.start; }
                         if (a.end > b.end) { b.end = a.end; }
                         slots.splice(i, 1);
@@ -457,7 +493,14 @@
             p = {audio: audio.value, keepExtras: extras.value, jump: jump.value};
             try { settings(store, p); }
             catch (e) { message("Cannot save settings: " + e); return; }
-            if (selected() && current() === bound) {
+            var c = current(), hasSolo = false, fresh, i;
+            if (c && c === bound && selected()) {
+                fresh = scan(c);
+                for (i = 0; i < fresh.length; i++) {
+                    if (fresh[i].solo) { hasSolo = true; break; }
+                }
+            }
+            if (hasSolo) {
                 var stay = p.jump;
                 p.jump = false;
                 try { run("solo"); } finally { p.jump = stay; }

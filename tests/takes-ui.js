@@ -189,6 +189,19 @@ async function test() {
     assert.equal(await page.locator('.tl-clip').count(), 14);
     assert.equal(await page.locator('.tl-clip.is-active').count(), 7);
     assert.equal(await page.isDisabled('#swap'), false); // Instant A/B enabled on 2-take shot!
+
+    // TS-2: Toggling keepExtras in a non-solo multi-shot comp MUST NOT invoke op 1 or enable solo!
+    const callsBeforeKeepExtras = await page.evaluate(() => fixture.calls.length);
+    await page.click('#settings');
+    await page.click('#keepExtras');
+    await page.waitForTimeout(40);
+    assert.equal(await page.evaluate(() => fixture.multi.anySolo), false);
+    assert.equal(
+      await page.evaluate(n => fixture.calls.slice(n).some(c => c.op === 1), callsBeforeKeepExtras),
+      false
+    );
+    await page.click('#keepExtras');
+    await page.click('#close');
     await shot('multi-360');
 
     // Press A -> flips Shot 1 from L2 to L1 while keeping Shots 2..7 ON (still 7 active bars on mini-timeline!)

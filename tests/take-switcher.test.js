@@ -264,3 +264,80 @@ test('Take Switcher ignores stale selection and closes one undo group on host fa
   assert.equal(l.locked, true);
   assert.deepEqual(undo, ['Take Switcher', 'end']);
 });
+
+test('TS-1 & TS-3: shorter take coalesces under full-comp ref and two-shot ref never collapses slots', () => {
+  // TS-1: 2s take inside 5s Shot 1 + Shots 2 & 3 + 15s full-comp boardomatic -> 4 slots (not 5!)
+  const layersTs1 = [
+    new AVLayer(1, 'S1_HW_5s', {inPoint: 0, outPoint: 5, audioEnabled: true}),
+    new AVLayer(2, 'S1_SD_2s', {inPoint: 0, outPoint: 2, audioEnabled: true}),
+    new AVLayer(3, 'S2_HW_5s', {inPoint: 5, outPoint: 10, audioEnabled: true}),
+    new AVLayer(4, 'S3_HW_5s', {inPoint: 10, outPoint: 15, audioEnabled: true}),
+    new AVLayer(5, 'Full_Boardomatic_15s', {inPoint: 0, outPoint: 15, enabled: false, audioEnabled: true}),
+  ];
+  const compTs1 = new CompItem(layersTs1, {frameDuration: 1 / 24, duration: 15, time: 1});
+  const rowsTs1 = host(compTs1).api.scan(compTs1);
+  assert.equal(rowsTs1.slots.length, 4);
+  const s1Slot = rowsTs1.slots.find(s => s.rows.some(r => r.id === 1));
+  assert.deepEqual(Array.from(s1Slot.rows).map(r => r.id), [1, 2]);
+
+  // TS-3: Two 5s shots [0,5], [5,10] + 10s reference [0,10] -> 3 separate slots (never collapses into 1!)
+  const layersTs3 = [
+    new AVLayer(1, 'Shot1_5s', {inPoint: 0, outPoint: 5, audioEnabled: true}),
+    new AVLayer(2, 'Shot2_5s', {inPoint: 5, outPoint: 10, audioEnabled: true}),
+    new AVLayer(3, 'Ref_10s', {inPoint: 0, outPoint: 10, enabled: false, audioEnabled: true}),
+  ];
+  const compTs3 = new CompItem(layersTs3, {frameDuration: 1 / 24, duration: 10, time: 2});
+  const rowsTs3 = host(compTs3).api.scan(compTs3);
+  assert.equal(rowsTs3.slots.length, 3);
+  assert.deepEqual(Array.from(rowsTs3.slots).map(s => Array.from(s.rows).map(r => r.id)), [[1], [3], [2]]);
+
+  // TS-3 with crossfade [0,5.4], [5,10] + 10s ref [0,10] -> 3 separate slots
+  const layersCross = [
+    new AVLayer(1, 'Shot1_XF', {inPoint: 0, outPoint: 5.4, audioEnabled: true}),
+    new AVLayer(2, 'Shot2_XF', {inPoint: 5.0, outPoint: 10.0, audioEnabled: true}),
+    new AVLayer(3, 'Ref_10s', {inPoint: 0, outPoint: 10.0, enabled: false, audioEnabled: true}),
+  ];
+  const compCross = new CompItem(layersCross, {frameDuration: 1 / 24, duration: 10, time: 2});
+  assert.equal(host(compCross).api.scan(compCross).slots.length, 3);
+
+  // Legitimate single-shot overlapping shorter takes [0,5], [0,3], [0,2] STILL merge into 1 slot
+  const layersSingle = [
+    new AVLayer(1, 'Take_5s', {inPoint: 0, outPoint: 5, audioEnabled: true}),
+    new AVLayer(2, 'Take_3s', {inPoint: 0, outPoint: 3, audioEnabled: true}),
+    new AVLayer(3, 'Take_2s', {inPoint: 0, outPoint: 2, audioEnabled: true}),
+  ];
+  const compSingle = new CompItem(layersSingle, {frameDuration: 1 / 24, duration: 5, time: 1});
+  const rowsSingle = host(compSingle).api.scan(compSingle);
+  assert.equal(rowsSingle.slots.length, 1);
+  assert.deepEqual(Array.from(rowsSingle.slots[0].rows).map(r => r.id), [1, 2, 3]);
+});
+
+test('TS-2: ScriptUI save does not force solo on non-solo multi-shot comp when toggling keepExtras', () => {
+  const layers = [
+    new AVLayer(1, 'S1_HW', {inPoint: 0, outPoint: 5, enabled: false, audioEnabled: true}),
+    new AVLayer(2, 'S1_SD', {inPoint: 0, outPoint: 5, enabled: true, audioEnabled: true}),
+    new AVLayer(3, 'S2_HW', {inPoint: 5, outPoint: 10, enabled: true, audioEnabled: true}),
+    new AVLayer(4, 'S2_SD', {inPoint: 5, outPoint: 10, enabled: true, audioEnabled: true}),
+    new AVLayer(5, 'VO', {inPoint: 0, outPoint: 10, hasVideo: false, audioEnabled: true}),
+  ];
+  const comp = new CompItem(layers, {frameDuration: 1 / 24, duration: 10, time: 2});
+  const {undo, build} = host(comp);
+  const w = build(), [, , , area, , extras] = w.children;
+  const list = area.children[0];
+  // Eye-inferred active row is selected, yet ZERO layers are soloed
+  assert.ok(list.selection);
+  assert.ok(comp.stack.every(l => !l.solo));
+  // Toggling keepExtras MUST NOT turn Solo ON across the comp
+  extras.value = !extras.value;
+  extras.onClick();
+  assert.ok(comp.stack.every(l => !l.solo));
+  assert.deepEqual(undo, []);
+  // Once a take IS actually soloed, toggling keepExtras updates VO solo normally
+  list.selection = list.items[0];
+  list.events.click();
+  assert.equal(comp.layer(1).solo, true);
+  assert.equal(comp.layer(5).solo, false);
+  extras.value = true;
+  extras.onClick();
+  assert.equal(comp.layer(5).solo, true);
+});
