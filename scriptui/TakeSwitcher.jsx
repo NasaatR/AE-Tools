@@ -244,15 +244,38 @@
     // Resolve live layer IDs before touching any switches. Undo invalidates layer references.
     function apply(c, id, action, p) {
         var rows = scan(c), slots = rows.slots, i, j, l, r, s;
-        var off = action === "off", soundOnly = action === "audio";
-        var target = null, targetRow = null, targetSlot = null, rowById = {}, wantTakeSolo = {};
+        var off = action === "off", soundOnly = action === "audio", extrasOnly = action === "extras";
+        var target = null, targetRow = null, targetSlot = null, rowById = {}, wantTakeSolo = {}, anyTakeSolo = false;
         for (i = 0; i < rows.length; i++) {
             r = rows[i];
             rowById[r.id] = r;
+            if (r.solo) { anyTakeSolo = true; }
             if (r.id === id) { targetRow = r; targetSlot = slots[r.slot]; }
         }
-        if (!off && !soundOnly) {
+        function uncoveredGaps(start, end, intervals, eps) {
+            var sorted = intervals.slice(0), merged = [], gaps = [], cur, idx, iv;
+            sorted.sort(function (a, b) { return (a[0] - b[0]) || (a[1] - b[1]); });
+            for (idx = 0; idx < sorted.length; idx++) {
+                iv = sorted[idx];
+                if (!merged.length || iv[0] > merged[merged.length - 1][1] + eps) {
+                    merged.push([iv[0], iv[1]]);
+                } else if (iv[1] > merged[merged.length - 1][1]) {
+                    merged[merged.length - 1][1] = iv[1];
+                }
+            }
+            cur = start;
+            for (idx = 0; idx < merged.length; idx++) {
+                if (merged[idx][0] > cur + eps) { gaps.push([cur, Math.min(end, merged[idx][0])]); }
+                if (merged[idx][1] > cur) { cur = merged[idx][1]; }
+                if (cur >= end - eps) { break; }
+            }
+            if (end > cur + eps) { gaps.push([cur, end]); }
+            return gaps;
+        }
+        if (extrasOnly && !anyTakeSolo) { return; }
+        if (!off && !soundOnly && !extrasOnly) {
             if (!targetRow) { throw new Error("Take changed. Refresh and retry."); }
+            var fdEps = (c.frameDuration > 0 ? c.frameDuration : 1 / 24) * 0.5;
             for (i = 0; i < slots.length; i++) {
                 s = slots[i];
                 if (s === targetSlot) {
@@ -260,23 +283,34 @@
                         wantTakeSolo[s.rows[j].id] = s.rows[j].id === id;
                     }
                 } else {
-                    var hasSoloInSlot = false;
+                    var chosenIntervals = [], gaps, gIdx, added;
                     for (j = 0; j < s.rows.length; j++) {
-                        if (s.rows[j].solo && s.rows[j].enabled) { hasSoloInSlot = true; break; }
-                    }
-                    if (hasSoloInSlot) {
-                        for (j = 0; j < s.rows.length; j++) {
-                            wantTakeSolo[s.rows[j].id] = !!s.rows[j].solo;
-                        }
-                    } else {
-                        var pickId = 0;
-                        for (j = 0; j < s.rows.length; j++) {
-                            if (s.rows[j].enabled) { pickId = s.rows[j].id; break; }
-                        }
-                        for (j = 0; j < s.rows.length; j++) {
-                            wantTakeSolo[s.rows[j].id] = s.rows[j].id === pickId;
+                        if (s.rows[j].solo && s.rows[j].enabled) {
+                            wantTakeSolo[s.rows[j].id] = true;
+                            chosenIntervals.push([s.rows[j].effS, s.rows[j].effE]);
+                        } else {
+                            wantTakeSolo[s.rows[j].id] = false;
                         }
                     }
+                    // Preserve full slot coverage so partial-duration soloed takes never leave black gaps.
+                    do {
+                        added = false;
+                        gaps = uncoveredGaps(s.start, s.end, chosenIntervals, fdEps);
+                        if (!gaps.length) { break; }
+                        for (j = 0; j < s.rows.length; j++) {
+                            r = s.rows[j];
+                            if (!r.enabled || wantTakeSolo[r.id]) { continue; }
+                            for (gIdx = 0; gIdx < gaps.length; gIdx++) {
+                                if (Math.min(r.effE, gaps[gIdx][1]) - Math.max(r.effS, gaps[gIdx][0]) > fdEps) {
+                                    wantTakeSolo[r.id] = true;
+                                    chosenIntervals.push([r.effS, r.effE]);
+                                    added = true;
+                                    break;
+                                }
+                            }
+                            if (added) { break; }
+                        }
+                    } while (added);
                 }
             }
         }
@@ -286,16 +320,16 @@
             video = !!rowById[l.id];
             if (video && l.id === id) { target = l; }
             active = l.enabled || (l instanceof AVLayer && l.hasAudio && l.audioEnabled);
-            if (soundOnly) { want = l.solo; }
+            if (soundOnly || (extrasOnly && video)) { want = l.solo; }
             else if (off) { want = false; }
             else if (video) { want = !!wantTakeSolo[l.id]; }
             else { want = !!(p.keepExtras && active); }
-            eyeNeed = video && !l.enabled && !soundOnly && (slots.length <= 1 || want);
+            eyeNeed = video && !l.enabled && !soundOnly && !extrasOnly && (slots.length <= 1 || want);
             job = {layer: l, solo: want, eye: eyeNeed,
-                audio: video && p.audio && l.hasAudio && !l.audioEnabled};
+                audio: video && p.audio && l.hasAudio && !l.audioEnabled && !extrasOnly};
             if (job.eye || job.audio || l.solo !== want) { changes.push(job); }
         }
-        if (!target && !soundOnly && !off) { throw new Error("Take changed. Refresh and retry."); }
+        if (!target && !soundOnly && !off && !extrasOnly) { throw new Error("Take changed. Refresh and retry."); }
         var slotTopLayer = null, promoteMove = false, topIdx;
         if (action === "top" && target) {
             if (slots.length <= 1) {
@@ -310,7 +344,7 @@
         }
         var promote = action === "top" && (promoteMove || target.label !== 9);
         var targetStart = target ? Math.min(target.inPoint, target.outPoint) : c.time;
-        var time = target && p.jump ? Math.max(0, Math.min(targetStart, Math.max(0, c.duration - c.frameDuration))) : c.time;
+        var time = !extrasOnly && target && p.jump ? Math.max(0, Math.min(targetStart, Math.max(0, c.duration - c.frameDuration))) : c.time;
         if (!changes.length && !promote && Math.abs(time - c.time) < 1e-6) { return; }
         if (!changes.length && !promote) {
             c.time = time;
@@ -480,9 +514,9 @@
             try {
                 if (!c) { return; }
                 if (delta) { row = step(scan(c), delta, c.time, c.duration, c.frameDuration); }
-                else if (action !== "off" && action !== "audio" && (bound !== c || !row)) { return; }
+                else if (action !== "off" && action !== "audio" && action !== "extras" && (bound !== c || !row)) { return; }
                 if (delta && !row) { return; }
-                apply(c, action === "off" || action === "audio" ? null : row.id, action, p);
+                apply(c, action === "off" || action === "audio" || action === "extras" ? null : row.id, action, p);
             } catch (e) { err = String(e); }
             finally {
                 sync();
@@ -490,21 +524,17 @@
             }
         }
         function save() {
+            var prevExtras = p.keepExtras, prevAudio = p.audio;
             p = {audio: audio.value, keepExtras: extras.value, jump: jump.value};
             try { settings(store, p); }
             catch (e) { message("Cannot save settings: " + e); return; }
-            var c = current(), hasSolo = false, fresh, i;
-            if (c && c === bound && selected()) {
-                fresh = scan(c);
-                for (i = 0; i < fresh.length; i++) {
-                    if (fresh[i].solo) { hasSolo = true; break; }
-                }
+            var c = current();
+            if (c && c === bound && prevExtras !== p.keepExtras) {
+                run("extras");
             }
-            if (hasSolo) {
-                var stay = p.jump;
-                p.jump = false;
-                try { run("solo"); } finally { p.jump = stay; }
-            } else if (p.audio) { run("audio"); }
+            if (c && c === bound && p.audio && !prevAudio) {
+                run("audio");
+            }
         }
 
         function makeList(width) {
@@ -544,7 +574,13 @@
             p.jump = jump.value;
             try { settings(store, p); } catch (e) { message(String(e)); }
         };
-        reset.onClick = function () { p = defaults(); reflect(); save(); };
+        reset.onClick = function () {
+            var d = defaults();
+            audio.value = d.audio;
+            extras.value = d.keepExtras;
+            jump.value = d.jump;
+            save();
+        };
         copy.onClick = function () { showSnapshot(p); };
         reflect();
         makeList(288);

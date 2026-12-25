@@ -93,11 +93,18 @@ var savedScene = (function () {
             if (depth >= 24) {
                 fail("Precomposition nesting exceeds 24 levels.");
             }
-            for (j = 1; j <= src.numLayers; j++) {
-                sub.push(src.layer(j));
+            var sceneKey = (src.id !== undefined && src.id !== null) ? ("c" + src.id) : null;
+            if (sceneKey && ctx.compSeen && ctx.compSeen[sceneKey]) {
+                a.sceneRef = sceneKey;
+            } else {
+                if (sceneKey && ctx.compSeen) { ctx.compSeen[sceneKey] = true; }
+                for (j = 1; j <= src.numLayers; j++) {
+                    sub.push(src.layer(j));
+                }
+                a.scene = capture(src, sub, "layers", null, depth + 1, ctx.warnings, ctx.compSeen);
+                a.scene.name = src.name;
+                if (sceneKey) { a.sceneId = sceneKey; }
             }
-            a.scene = capture(src, sub, "layers", null, depth + 1, ctx.warnings);
-            a.scene.name = src.name;
         }
         if (type === "text") {
             doc = l.property("ADBE Text Properties").property("ADBE Text Document").value;
@@ -142,7 +149,7 @@ var savedScene = (function () {
         }
         return a;
     }
-    function capture(comp, layers, kindName, indices, depth, warnings) {
+    function capture(comp, layers, kindName, indices, depth, warnings, compSeen) {
         var p = {
             schema: 1,
             kind: kindName,
@@ -156,7 +163,7 @@ var savedScene = (function () {
         if (!layers.length && !depth) {
             fail("The saved button is empty.");
         }
-        var ctx = { warnings: p.warnings, origin: 0 },
+        var ctx = { warnings: p.warnings, origin: 0, compSeen: compSeen || {} },
             i,
             rels,
             fx;
@@ -220,7 +227,7 @@ var savedScene = (function () {
                     out.threeD = true;
                 }
                 for (j = 0; j < a.groups.length; j++) { visit(a.groups[j]); }
-                if (a.type === "comp") { scene(a.scene); }
+                if (a.type === "comp" && a.scene) { scene(a.scene); }
             }
         }
         scene(p);
@@ -304,14 +311,15 @@ var savedScene = (function () {
             checkValue(n.value, n.layerRef);
         }
     }
-    function validate(p, depth) {
+    function validate(p, depth, seenScenes) {
         var i,
             j,
             a,
             g,
             seen = {},
             l,
-            k;
+            k,
+            sceneMap = seenScenes || {};
         if (
             !p ||
             p.schema !== 1 ||
@@ -397,7 +405,28 @@ var savedScene = (function () {
                 fail("Invalid box text size.");
             }
             if (a.type === "comp") {
-                validate(a.scene, (depth || 0) + 1);
+                if (a.sceneRef !== undefined) {
+                    if (
+                        typeof a.sceneRef !== "string" ||
+                        !/^c[0-9A-Za-z_-]+$/.test(a.sceneRef) ||
+                        a.scene !== undefined ||
+                        !sceneMap[a.sceneRef]
+                    ) {
+                        fail("Invalid shared precomposition reference.");
+                    }
+                } else {
+                    validate(a.scene, (depth || 0) + 1, sceneMap);
+                    if (a.sceneId !== undefined) {
+                        if (
+                            typeof a.sceneId !== "string" ||
+                            !/^c[0-9A-Za-z_-]+$/.test(a.sceneId) ||
+                            sceneMap[a.sceneId]
+                        ) {
+                            fail("Invalid shared precomposition ID.");
+                        }
+                        sceneMap[a.sceneId] = true;
+                    }
+                }
             }
             var groupSeen = {};
             for (j = 0; j < a.groups.length; j++) {
@@ -436,7 +465,7 @@ var savedScene = (function () {
             if (a.type === "footage" && !new File(a.file).exists) {
                 fail("Missing footage: " + a.file);
             }
-            if (a.type === "comp") {
+            if (a.type === "comp" && a.scene) {
                 media(a.scene);
             }
         }
@@ -485,9 +514,18 @@ var savedScene = (function () {
         } else if (a.type === "footage") {
             l = ls.add(footage(a.file, tx));
         } else if (a.type === "comp") {
-            var sub = app.project.items.addComp(c.name, c.width, c.height, c.aspect, c.duration, c.fps);
-            tx.items.push(sub);
-            restore(c, sub, 0, false, tx);
+            tx.sharedComps = tx.sharedComps || {};
+            tx.sceneDefs = tx.sceneDefs || {};
+            var sub, defKey = a.sceneRef || a.sceneId, defScene = a.scene || (defKey ? tx.sceneDefs[defKey] : null);
+            if (defKey && tx.sharedComps[defKey]) {
+                sub = tx.sharedComps[defKey];
+            } else {
+                if (!defScene) { fail("Missing shared precomposition: " + defKey); }
+                sub = app.project.items.addComp(defScene.name, defScene.width, defScene.height, defScene.aspect, defScene.duration, defScene.fps);
+                tx.items.push(sub);
+                if (defKey) { tx.sharedComps[defKey] = sub; }
+                restore(defScene, sub, 0, false, tx);
+            }
             l = ls.add(sub);
         }
         if (!l) {
@@ -501,6 +539,41 @@ var savedScene = (function () {
         l.name = a.name;
         return l;
     }
+    function collectSceneDefs(p, map) {
+        var i, a;
+        if (!p || !p.layers) { return; }
+        for (i = 0; i < p.layers.length; i++) {
+            a = p.layers[i];
+            if (a.type === "comp" && a.scene) {
+                if (a.sceneId) { map[a.sceneId] = a.scene; }
+                collectSceneDefs(a.scene, map);
+            }
+        }
+    }
+    function stripExprLiterals(code) {
+        return String(code || "").replace(
+            /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
+            function (tok) {
+                var ch = tok.charAt(0);
+                return (ch === '"' || ch === "'") ? '""' : " ";
+            }
+        );
+    }
+    function checkNumericLayerRefs(expressions, refs) {
+        var i, item, clean, re, m, idx, mapped;
+        for (i = 0; i < expressions.length; i++) {
+            item = expressions[i];
+            if (!item || !item.node || !item.node.active || !item.node.expression) { continue; }
+            clean = stripExprLiterals(item.node.expression);
+            re = /(?:thisComp\s*\.\s*|^|[^\w$.])layer\s*\(\s*(\d+)\s*\)/g;
+            while ((m = re.exec(clean))) {
+                idx = parseInt(m[1], 10);
+                if (refs[idx] && refs[idx].index !== idx) {
+                    fail("Saved expression references numeric layer(" + idx + "), which changed index on paste. Use layer names instead.");
+                }
+            }
+        }
+    }
     function restore(p, comp, time, adapt, tx) {
         var copies = [],
             i,
@@ -510,6 +583,8 @@ var savedScene = (function () {
             ctx = { comp: comp, time: time, refs: {}, warnings: tx.warnings, expressions: [] },
             n,
             root;
+        tx.sceneDefs = tx.sceneDefs || {};
+        collectSceneDefs(p, tx.sceneDefs);
         for (i = p.layers.length - 1; i >= 0; i--) {
             a = p.layers[i];
             l = createLayer(a, comp, tx);
@@ -552,6 +627,7 @@ var savedScene = (function () {
                 savedTree.apply(l.property(n.match), n, ctx);
             }
         }
+        checkNumericLayerRefs(ctx.expressions, ctx.refs);
         savedTree.finishExpressions(ctx);
         // AE can switch off the source of a track matte when the link is assigned.
         for (i = 0; i < copies.length; i++) {
@@ -603,6 +679,7 @@ var savedScene = (function () {
                         ctx.layer = targets[k];
                         ctx.refs = {};
                         ctx.refs[p.sourceIndex] = ctx.layer;
+                        var prevExprLen = ctx.expressions.length;
                         fx = ctx.layer.property("ADBE Effect Parade");
                         savedTree.prepare(fx, p.effects, ctx, true);
                         // Reacquire after addProperty / applyPreset. Preserve the target's master FX switch.
@@ -612,6 +689,7 @@ var savedScene = (function () {
                             if (!added || added.matchName !== children[j].match) { fail("Unexpected effect order."); }
                             savedTree.apply(added, children[j], ctx);
                         }
+                        checkNumericLayerRefs(ctx.expressions.slice(prevExprLen), ctx.refs);
                     }
                     savedTree.finishExpressions(ctx);
                     steps.message = "Effects applied to " + targets.length + " layer(s)." + warning(warn);

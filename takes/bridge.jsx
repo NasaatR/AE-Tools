@@ -54,12 +54,13 @@ var TakeSwitcher = (function () {
                 var rawT = Math.max(0, Math.min(id / 1000, maxT));
                 c.time = Math.max(0, Math.min(Math.round(rawT / fd) * fd, maxT));
             } else {
-                if (!c || !/^[1-4]$/.test(String(op)) || !/^[0-7]$/.test(String(flags))) {
+                if (!c || !/^[1-49]$/.test(String(op)) || !/^[0-7]$/.test(String(flags))) {
                     throw new Error("Open a composition and refresh the panel.");
                 }
                 p = {keepExtras: !!(flags & 1), jump: !!(flags & 2), audio: !!(flags & 4)};
+                var actionName = op === 9 ? "extras" : ["", "solo", "top", "off", "audio"][op];
                 var multi = op === 2 && scan(c).slots.length > 1;
-                apply(c, op < 3 ? id : null, ["", "solo", "top", "off", "audio"][op], p);
+                apply(c, op < 3 ? id : null, actionName, p);
                 if (op === 2) { note = multi ? "Promoted to top of shot" : "Promoted to layer 1"; }
             }
             c = current();

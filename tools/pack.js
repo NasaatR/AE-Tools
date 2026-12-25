@@ -138,7 +138,7 @@ function readZipEntries(zipBuf) {
   return extracted;
 }
 
-function pack({ mirrorDir, skipBuild = false } = {}) {
+function pack({ mirrorDir, skipBuild = false, outDir } = {}) {
   if (!skipBuild) build();
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const versionTag = pkg.version;
@@ -150,18 +150,17 @@ function pack({ mirrorDir, skipBuild = false } = {}) {
     data: fs.readFileSync(path.join(panelDir, rel)),
   }));
 
+  const destDir = outDir || path.join(root, "build");
+  fs.mkdirSync(destDir, { recursive: true });
   const zipName = "AE-Tools-" + versionTag + "-CEP.zip";
-  const zipPath = path.join(root, "build", zipName);
+  const zipPath = path.join(destDir, zipName);
   const shaPath = zipPath + ".sha256";
   const zipBytes = buildZip(entries);
-  fs.writeFileSync(zipPath, zipBytes);
-
   const sha256 = crypto.createHash("sha256").update(zipBytes).digest("hex");
   const shaLine = sha256 + "  " + zipName + "\n";
-  fs.writeFileSync(shaPath, shaLine, "utf8");
 
-  // Round-trip verify every archived file, manifest version, and packaged host.jsx ES3.
-  const verified = readZipEntries(fs.readFileSync(zipPath));
+  // Verify the in-memory ZIP completely (entries, hashes, manifest, ES3) BEFORE touching disk.
+  const verified = readZipEntries(zipBytes);
   if (verified.size !== entries.length) {
     throw new Error("ZIP entry count mismatch: expected " + entries.length + ", got " + verified.size);
   }
@@ -178,10 +177,36 @@ function pack({ mirrorDir, skipBuild = false } = {}) {
   }
   checkES3(verified.get(prefix + "host.jsx").toString("utf8"), zipName + " host.jsx");
 
+  // Atomically create without overwriting; allow existing only if identical SHA-256.
+  const writeImmutable = (target, bytes) => {
+    try {
+      fs.writeFileSync(target, bytes, { flag: "wx" });
+    } catch (err) {
+      if (err && err.code === "EEXIST") {
+        const existingHash = crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex");
+        if (existingHash !== sha256) {
+          throw new Error(
+            "Refusing to overwrite existing " +
+              target +
+              " with different bytes (" +
+              existingHash.slice(0, 12) +
+              " != " +
+              sha256.slice(0, 12) +
+              "). Bump package.json version first.",
+          );
+        }
+        return;
+      }
+      throw err;
+    }
+  };
+  writeImmutable(zipPath, zipBytes);
+  fs.writeFileSync(shaPath, shaLine, "utf8");
+
   if (mirrorDir) {
     fs.mkdirSync(mirrorDir, { recursive: true });
-    fs.copyFileSync(zipPath, path.join(mirrorDir, zipName));
-    fs.copyFileSync(shaPath, path.join(mirrorDir, zipName + ".sha256"));
+    writeImmutable(path.join(mirrorDir, zipName), zipBytes);
+    fs.writeFileSync(path.join(mirrorDir, zipName + ".sha256"), shaLine, "utf8");
   }
 
   console.log("Packed " + zipName + " (" + entries.length + " files, SHA256 " + sha256 + ")");

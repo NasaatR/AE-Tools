@@ -3942,6 +3942,7 @@ dom.close.append(icon("x"));
 dom.close.onclick = closeSheet;
 dom.search.oninput = render;
 dom.search.onkeydown = (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
   if (!dom.sheet.hidden) return;
   if (e.key === "ArrowDown") {
     const first = dom.groups.querySelector("button:not(:disabled), input:not(:disabled)");

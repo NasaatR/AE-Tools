@@ -58,7 +58,8 @@ const SettingsWindow = (() => {
   }
   let transfer = Math.floor(Math.random() * 1e9) * 1000;
   const partial = new Map(),
-    chunkSize = 12000;
+    chunkSize = 12000,
+    maxParts = 2048;
   function nativeEvent(data) {
     cep.dispatchEvent({
       type: eventName,
@@ -78,6 +79,7 @@ const SettingsWindow = (() => {
       }
       const token = ++transfer,
         count = Math.ceil(raw.length / chunkSize);
+      if (count > maxParts) throw Error("Settings payload is too large to send to the detached window.");
       for (let i = 0; i < count; i++)
         nativeEvent(
           JSON.stringify({ from, kind: "part", token, i, count, text: raw.slice(i * chunkSize, (i + 1) * chunkSize) }),
@@ -90,7 +92,7 @@ const SettingsWindow = (() => {
       !Number.isSafeInteger(m.token) ||
       !Number.isInteger(m.count) ||
       m.count < 1 ||
-      m.count > 128 ||
+      m.count > maxParts ||
       !Number.isInteger(m.i) ||
       m.i < 0 ||
       m.i >= m.count ||
@@ -123,7 +125,13 @@ const SettingsWindow = (() => {
       icons = state.iconOverrides || {};
     sent = { seq: edits, base: revision, icons: { ...icons } };
     if (JSON.stringify(icons) === confirmedIcons) delete state.iconOverrides;
-    send({ kind: "edit", seq: sent.seq, base: revision, state });
+    try {
+      send({ kind: "edit", seq: sent.seq, base: revision, state });
+    } catch (err) {
+      sent = null;
+      edits = 0;
+      onError?.(err.message || String(err));
+    }
   }
   function receive(m) {
     if (closed || !m || typeof m !== "object") return;

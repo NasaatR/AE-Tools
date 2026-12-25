@@ -153,6 +153,10 @@ var savedLibrary = (function () {
                     fail("Cannot back up " + name + ".");
                 }
                 moved = true;
+                // Re-verify the moved backup itself to close the check-to-rename race window.
+                if (guard) {
+                    guard(path + suffix);
+                }
             }
             if (!tmp.rename(name)) {
                 fail("Cannot install " + name + ".");
@@ -230,14 +234,15 @@ var savedLibrary = (function () {
         }
         return { root: root, path: path, raw: raw, data: m, byId: seen };
     }
-    function unchanged(tx) {
-        var now = new File(tx.path).exists ? readText(tx.path) : null;
+    function unchanged(tx, overridePath) {
+        var checkPath = overridePath || tx.path;
+        var now = new File(checkPath).exists ? readText(checkPath) : null;
         if (now !== tx.raw) { fail("Library changed during this operation. Let sync finish and retry."); }
     }
     function commit(tx) {
-        write(tx.path, tx.data, false, function () {
+        write(tx.path, tx.data, false, function (movedPath) {
             if (dir() !== tx.root) { fail("Library folder changed. Refresh and retry."); }
-            unchanged(tx);
+            unchanged(tx, movedPath);
         });
     }
     function selectLocation(reset) {

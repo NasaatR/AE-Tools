@@ -539,16 +539,54 @@
     const i = idx < 0 ? (delta > 0 ? 0 : items.length - 1) : (idx + delta + items.length) % items.length;
     chooseTake(items[i], 1, false);
   }
+  function slotSeekTime(slot) {
+    const fd = compFps > 0 ? 1 / compFps : 1 / 24;
+    const maxT = compDur > 0 ? Math.max(0, compDur - fd) : Math.max(0, slot.end - fd);
+    const start = Math.max(0, Math.min(slot.start, maxT));
+    const end = Math.max(start, Math.min(slot.end, maxT + fd));
+    const cand = [start];
+    const span = Math.max(0, end - start);
+    if (span > fd) {
+      cand.push(Math.max(start, Math.min(maxT, start + fd)));
+      cand.push(Math.max(start, Math.min(maxT, start + span * 0.5)));
+      const stepCount = Math.min(200, Math.floor(span / fd));
+      for (let i = 1; i <= stepCount; i++) {
+        cand.push(Math.max(start, Math.min(maxT, Math.round((start + i * fd) / fd) * fd)));
+      }
+      if (span / fd > 200) {
+        const stride = span / 200;
+        for (let i = 1; i < 200; i++) {
+          cand.push(Math.max(start, Math.min(maxT, Math.round((start + i * stride) / fd) * fd)));
+        }
+        cand.push(Math.max(start, Math.min(maxT, end - fd)));
+      }
+    }
+    for (const t of cand) {
+      if (findPlayheadSlot(slots, t, compDur, compFps) === slot.index) return t;
+    }
+    return null;
+  }
   function stepShot(delta) {
     if (slots.length < 2) return;
     const pos = slots.findIndex(s => s.index === currentSlot);
-    let target;
-    if (pos >= 0) target = slots[(pos + delta + slots.length) % slots.length];
-    else {
-      if (delta > 0) target = slots.find(s => s.start > compTime) || slots[0];
-      else target = slots.slice().reverse().find(s => s.start < compTime) || slots[slots.length - 1];
+    const order = [];
+    if (pos >= 0) {
+      for (let k = 1; k < slots.length; k++) {
+        order.push(slots[(pos + delta * k + slots.length * k) % slots.length]);
+      }
+    } else {
+      const forward = delta > 0
+        ? [...slots.filter(s => s.start > compTime), ...slots.filter(s => s.start <= compTime)]
+        : [...slots.filter(s => s.start < compTime).reverse(), ...slots.filter(s => s.start >= compTime).reverse()];
+      order.push(...forward);
     }
-    if (target) seekTo(Math.max(0, target.start));
+    for (const target of order) {
+      const t = slotSeekTime(target);
+      if (t !== null) {
+        seekTo(t);
+        return;
+      }
+    }
   }
   function clearSearch() {
     $('query').value = '';
@@ -566,11 +604,15 @@
     draw(false);
     schedule();
     if (prefs.interval && prefs.interval !== before.interval) send(0);
-    const slot = isMultiSlot() ? activeSlotObj() : slots[0];
     const hasSolo = rows.some(r => r.solo);
-    const soloRow = hasSolo ? ((slot && slot.rows.find(r => r.solo)) || rows.find(r => r.solo)) : null;
-    if (soloRow && before.keepExtras !== prefs.keepExtras) send(1, soloRow.id, flags() & ~2);
-    else if (comp && prefs.audio && !before.audio) send(4);
+    const needExtras = before.keepExtras !== prefs.keepExtras && hasSolo;
+    const needAudio = comp && prefs.audio && !before.audio;
+    if (needExtras) {
+      send(9, 0, flags() & ~2);
+      if (needAudio) send(4, 0, flags() & ~2);
+    } else if (needAudio) {
+      send(4);
+    }
   }
   function settings(open) {
     $('options').hidden = !open;

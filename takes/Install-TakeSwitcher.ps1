@@ -47,9 +47,39 @@ if ($Sync) {
     Copy-TakeBundle $mirror
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $SyncFolder 'Install-TakeSwitcher.ps1') -Force
     $legacySync = Join-Path (Split-Path -Parent $SyncFolder) 'MosaicTakeSwitcher'
-    if (Test-Path -LiteralPath $legacySync -PathType Container) {
-        Remove-Item -LiteralPath $legacySync -Recurse -Force
-        Write-Output "Removed legacy sync folder: $legacySync"
+    $syncFull = [IO.Path]::GetFullPath($SyncFolder).TrimEnd('\','/')
+    $legacyFull = [IO.Path]::GetFullPath($legacySync).TrimEnd('\','/')
+    if ($legacyFull -ne $syncFull -and (Test-Path -LiteralPath $legacySync -PathType Container)) {
+        $legacyManifest = Join-Path $legacySync 'extension\CSXS\manifest.xml'
+        $isVerifiedLegacy = $false
+        if (Test-Path -LiteralPath $legacyManifest -PathType Leaf) {
+            try {
+                $lm = [xml][IO.File]::ReadAllText($legacyManifest)
+                $allowedTop = @('extension','Install-TakeSwitcher.ps1','Install-MosaicTakeSwitcher.ps1','Install-MosaicTakes.ps1')
+                $topItems = @(Get-ChildItem -LiteralPath $legacySync -Force)
+                $onlyKnownTop = ($topItems | Where-Object {
+                    ($allowedTop -notcontains $_.Name) -or
+                    ($_.Name -eq 'extension' -and -not $_.PSIsContainer) -or
+                    ($_.Name -ne 'extension' -and $_.PSIsContainer)
+                }).Count -eq 0
+                $extItems = @(Get-ChildItem -LiteralPath (Join-Path $legacySync 'extension') -Force -Recurse -File)
+                $onlyKnownExt = ($extItems | Where-Object {
+                    $rel = $_.FullName.Substring((Join-Path $legacySync 'extension').Length).TrimStart('\','/')
+                    $files -notcontains $rel
+                }).Count -eq 0
+                $isVerifiedLegacy = ($lm.ExtensionManifest.ExtensionList.Extension.Id -eq $legacyId) -and $onlyKnownTop -and $onlyKnownExt
+            } catch {
+                $isVerifiedLegacy = $false
+            }
+        }
+        if ($isVerifiedLegacy) {
+            [void][IO.Directory]::CreateDirectory($archive)
+            $legacyArchive = Join-Path $archive "$stamp-legacy-Sync"
+            Move-Item -LiteralPath $legacySync -Destination $legacyArchive
+            Write-Output "Archived legacy sync folder: $legacyArchive"
+        } else {
+            Write-Warning "Skipped legacy sync folder with unexpected contents: $legacySync"
+        }
     }
 }
 

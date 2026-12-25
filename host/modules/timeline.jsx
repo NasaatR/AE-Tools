@@ -213,15 +213,32 @@ register("freezeLastFrame", function (args) {
         var targetOut = targetMode === 1 ? Math.max(layer.outPoint, comp.workAreaStart + comp.workAreaDuration) :
             targetMode === 2 ? layer.outPoint : Math.max(layer.outPoint, comp.duration);
         if (targetOut > 10800) { fail("Target out point exceeds the maximum timeline length."); }
-        var oldOut = layer.outPoint, oldStretch = layer.stretch, savedKeys = [], k;
+        var oldOut = layer.outPoint, oldStretch = layer.stretch, savedKeys = [], k, trSnap;
         if (wasEnabled && existingRemap) {
             for (k = 1; k <= existingRemap.numKeys; k++) {
-                savedKeys.push({
+                trSnap = {
                     time: existingRemap.keyTime(k),
                     value: existingRemap.keyValue(k),
                     inInterp: existingRemap.keyInInterpolationType ? existingRemap.keyInInterpolationType(k) : linearInterp,
-                    outInterp: existingRemap.keyOutInterpolationType ? existingRemap.keyOutInterpolationType(k) : linearInterp
-                });
+                    outInterp: existingRemap.keyOutInterpolationType ? existingRemap.keyOutInterpolationType(k) : linearInterp,
+                    inEase: null,
+                    outEase: null,
+                    temporalCont: undefined,
+                    temporalAuto: undefined,
+                    roving: undefined,
+                    label: undefined
+                };
+                try {
+                    if (existingRemap.keyInTemporalEase && existingRemap.keyOutTemporalEase) {
+                        trSnap.inEase = existingRemap.keyInTemporalEase(k);
+                        trSnap.outEase = existingRemap.keyOutTemporalEase(k);
+                    }
+                } catch (noEase) {}
+                try { if (existingRemap.keyTemporalContinuous) { trSnap.temporalCont = existingRemap.keyTemporalContinuous(k); } } catch (noCont) {}
+                try { if (existingRemap.keyTemporalAutoBezier) { trSnap.temporalAuto = existingRemap.keyTemporalAutoBezier(k); } } catch (noAuto) {}
+                try { if (existingRemap.keyRoving) { trSnap.roving = existingRemap.keyRoving(k); } } catch (noRove) {}
+                try { if (existingRemap.keyLabel) { trSnap.label = existingRemap.keyLabel(k); } } catch (noLabel) {}
+                savedKeys.push(trSnap);
             }
         }
         edits.push({
@@ -263,8 +280,28 @@ register("freezeLastFrame", function (args) {
                     var s = savedKeys[idx];
                     tr.setValueAtTime(s.time, s.value);
                     var keyIdx = findKeyAtTime(tr, s.time, eps);
-                    if (keyIdx && tr.setInterpolationTypeAtKey) {
-                        tr.setInterpolationTypeAtKey(keyIdx, s.inInterp, s.outInterp);
+                    if (keyIdx) {
+                        if (s.roving === false && tr.setRovingAtKey) {
+                            try { tr.setRovingAtKey(keyIdx, false); } catch (unroveErr) {}
+                        }
+                        if (tr.setInterpolationTypeAtKey) {
+                            tr.setInterpolationTypeAtKey(keyIdx, s.inInterp, s.outInterp);
+                        }
+                        if (tr.setTemporalEaseAtKey && s.inEase && s.outEase) {
+                            try { tr.setTemporalEaseAtKey(keyIdx, s.inEase, s.outEase); } catch (easeErr) {}
+                        }
+                        if (s.temporalCont !== undefined && tr.setTemporalContinuousAtKey) {
+                            try { tr.setTemporalContinuousAtKey(keyIdx, s.temporalCont); } catch (contErr) {}
+                        }
+                        if (s.temporalAuto !== undefined && tr.setTemporalAutoBezierAtKey) {
+                            try { tr.setTemporalAutoBezierAtKey(keyIdx, s.temporalAuto); } catch (autoErr) {}
+                        }
+                        if (s.roving === true && tr.setRovingAtKey) {
+                            try { tr.setRovingAtKey(keyIdx, true); } catch (roveErr) {}
+                        }
+                        if (s.label !== undefined && tr.setLabelAtKey) {
+                            try { tr.setLabelAtKey(keyIdx, s.label); } catch (labelErr) {}
+                        }
                     }
                 }
                 for (idx = tr.numKeys; idx >= 1; idx--) {
@@ -429,8 +466,7 @@ register("reverseKeys", function (args) {
             if (!containsTime(times, mt)) {
                 var existing = findKeyAtTime(prop, mt, eps);
                 if (existing && !seenIdx[existing]) {
-                    displaced.push(captureKey(prop, existing));
-                    displacedTimes.push(mt);
+                    fail("Cannot reverse selected keyframes because a mirrored time collides with an unselected keyframe.");
                 }
             }
         }
@@ -482,7 +518,8 @@ register("reverseKeys", function (args) {
     for (var i = 0; i < layers.length; i++) {
         (function (layerKey) {
             scanLayerProperties(layers[i], selectedOnly, function (p) {
-                try { planProp(p, layerKey); } catch (unreadableProp) {}
+                if (selectedOnly) { planProp(p, layerKey); }
+                else { try { planProp(p, layerKey); } catch (unreadableProp) {} }
             });
         }(layers[i].index));
     }

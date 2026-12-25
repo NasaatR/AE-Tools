@@ -12,6 +12,16 @@ function faderSchemaFields(matchName) {
 function ownedFaderChannel(p) {
     return p && p.expression && /^\/\/ AE Tools Auto Fader 1\.[56](?:\r\n?|\n)/.test(p.expression);
 }
+function unmodifiedFaderExpression(code) {
+    if (typeof fadeExpression !== "string" || !fadeExpression) { return true; }
+    var normalized = String(code || "").replace(/\r\n?/g, "\n");
+    var m = /^\/\/ AE Tools Auto Fader 1\.[56]\n([^\n]*)\n([\s\S]*)$/.exec(normalized);
+    if (!m) { return false; }
+    if (!/^var baseIn=[0-9.eE+-]+, baseOut=[0-9.eE+-]+, axis=(?:-2|-1|0|1)(?:, effectName="(?:\\.|[^"\\])*")?;$/.test(m[1])) {
+        return false;
+    }
+    return m[2] === fadeExpression.replace(/\r\n?/g, "\n");
+}
 function editableOffset(p,time) { return ownedFaderChannel(p)?p.valueAtTime(time,true):p.value; }
 function groupedFader(fx, match) {
     for (var i=1;i<=fx.numProperties;i++) {
@@ -75,7 +85,7 @@ function faderChannels(layer) {
     } else { channels.push({p:pos,axis:-1}); }
     for (var i=0;i<channels.length;i++) {
         var p=channels[i].p;
-        if (!p || !p.canSetExpression || (p.expression && !ownedFaderChannel(p))) {
+        if (!p || !p.canSetExpression || (p.expression && (!ownedFaderChannel(p) || !unmodifiedFaderExpression(p.expression)))) {
             fail("Layer motion needs editable Opacity and Position. A custom transform expression on "+layer.name+" was preserved.");
         }
     }
